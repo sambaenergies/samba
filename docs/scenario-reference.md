@@ -141,7 +141,8 @@ load:
 ```
 
 Load files have one column and no header row. SAMBA rejects a file with more columns,
-such as an hour number or a timestamp next to the load.
+such as an hour number or a timestamp next to the load, or with a value that is missing
+or not a number. An empty second column, from a comma at the end of every row, is ignored.
 
 ### `source: "monthly_total"`
 
@@ -295,8 +296,11 @@ Supported types: `flat`, `seasonal`, `monthly`, `tiered`, `seasonal_tiered`,
 Every hour of the year needs a rate. SAMBA rejects a schedule that leaves hours or
 months uncovered, and names them. If a rate really is zero, say so with
 `rate_per_kwh: 0`. The same applies to `sell` and to seasonal gas tariffs. A tariff that
-is not used, because its grid connection or gas supply is off, may have gaps. The last
-tier of a `tiered` rate must have no limit.
+is not used, because its grid connection or gas supply is off, may have gaps, except in
+`ul_tou` and `monthly_tiered` rates.
+
+Rates must be finite numbers. A tier without an upper limit has `limit_kwh: null` or
+`.inf`, or leaves it out. The last tier of a `tiered` rate must have no limit.
 
 #### Flat
 
@@ -689,7 +693,7 @@ tariff:
 # tiered: monthly blocks; the solver prices all gas at the first rate
 tariff:
   rate_type: "tiered"
-  tiered_limits_kwh_th: [500, 100000]
+  tiered_limits_kwh_th: [500, .inf]   # .inf: no upper limit
   tiered_rates: [0.03, 0.045]
 ```
 
