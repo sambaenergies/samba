@@ -88,6 +88,16 @@ def test_precedence(
     assert getattr(config, field) == default
 
 
+def test_defaults_without_the_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docker and the desktop app start the service without ``samba serve``."""
+    for _, variable, *_rest in _SETTINGS:
+        monkeypatch.delenv(variable, raising=False)
+    config = service_config.ServiceConfig()
+    assert {row[2]: getattr(config, row[2]) for row in _SETTINGS} == {
+        row[2]: row[5] for row in _SETTINGS
+    }
+
+
 def test_option_set_to_its_default_still_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     config, bound = _serve(monkeypatch, ["--port", "8000"], {"SAMBA_PORT": "9002"})
     assert config.port == bound["port"] == 8000
