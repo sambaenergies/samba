@@ -8,14 +8,19 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from threading import Event
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+import samba
 from samba.scenario.models import Scenario
+from samba.weather import stub_weather
+from samba_service import jobs
 from samba_service.app import app
 from samba_service.config import config
 from samba_service.paths import path_errors
@@ -111,3 +116,42 @@ def test_fields_in_nested_components_are_checked(tmp_path: Path) -> None:
 
     assert path_errors(Outer(), tmp_path)[0].startswith("ev.presence_csv_path: ")
     assert path_errors(Outer(), None) == []
+
+
+def test_the_solver_gets_an_absolute_data_dir(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Joined to ``.``, ``file:/x`` stays a URL and ``~/x`` the home directory."""
+    requests: list[Any] = []
+
+    def record(request: Any, _cancelled: Any) -> None:
+        requests.append(request)
+        raise RuntimeError("stop here")
+
+    monkeypatch.chdir(data_dir)
+    monkeypatch.setattr(config, "data_dir", Path())
+    monkeypatch.setattr(config, "run_base_dir", tmp_path / "runs")
+    monkeypatch.setattr("samba_service.worker.run_in_process", record)
+    jobs._run_job("paths", _request("file:/x.csv")["scenario"], None, Event())
+    assert requests[0].data_dir == data_dir.resolve()
+
+
+def test_the_ev_file_is_read_from_the_scenario_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _request("load.csv")["scenario"]
+    scenario["components"]["ev"] = {
+        "capacity_kwh": 40.0,
+        "max_charge_kw": 7.0,
+        "presence_source": "csv",
+        "presence_csv_path": "ev.csv",
+    }
+    (tmp_path / "ev.csv").write_text("only here\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path.parent)
+    with pytest.raises(ValueError, match="presence"):  # found, and refused for its content
+        samba.run(
+            Scenario.model_validate(scenario),
+            load_kw=np.ones(8760),
+            weather=stub_weather(),
+            scenario_dir=tmp_path,
+        )

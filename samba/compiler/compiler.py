@@ -191,7 +191,7 @@ class CompilerInputs:
     weather: WeatherData
     pv_per_kwp: np.ndarray | None = field(default=None)
     wind_power_kw: np.ndarray | None = field(default=None)
-    scenario_dir: Path | None = field(default=None)  # base dir for relative thermal CSV paths
+    scenario_dir: Path | None = field(default=None)  # base dir for relative CSV paths
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +366,7 @@ def _add_ac_side_components(
                 raise ConfigurationError(
                     "EV.presence_source='csv' requires presence_csv_path to be set."
                 )
-            presence = load_presence_csv(ev.presence_csv_path)
+            presence = load_presence_csv((inputs.scenario_dir or Path()) / ev.presence_csv_path)
         else:
             presence = build_presence_schedule(
                 arrival_hour=ev.arrival_hour,
