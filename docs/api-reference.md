@@ -55,7 +55,7 @@ Run the full SAMBA pipeline and return a `RunResult`.
 | `FileNotFoundError` | `scenario_or_path` does not exist |
 | `ScenarioValidationError` | YAML fails schema validation |
 | `SolverNotFoundError` | Configured solver is not installed |
-| `InfeasibleError` | LP problem is infeasible |
+| `InfeasibleError` | Problem is infeasible or unbounded |
 | `SolverTimeLimitError` | Solver hit the time limit without finding a solution |
 
 ---
@@ -173,7 +173,7 @@ Resolve all pre-processing arrays from a validated `Scenario`.
 RuntimeError
 └── SolverError                          # samba.solver.runner
     ├── SolverNotFoundError              # Solver binary/package not installed
-    ├── InfeasibleError                  # LP problem has no feasible solution
+    ├── InfeasibleError                  # Problem is infeasible or unbounded
     └── SolverTimeLimitError             # Solver hit time limit
 
 ValueError

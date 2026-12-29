@@ -219,7 +219,7 @@ def _solve(case: dict[str, Any], tmp_path: Path) -> tuple[float, dict[str, Any]]
     )
     results = solve(system, scenario, SolverConfig(solver_name="appsi_highs"))
     _, economics, _ = compute_kpis(scenario, extract_dispatch(system, results), tariff)
-    return float(results["objective"]), economics
+    return float(results.solver.objective), economics
 
 
 def _assert_reconciled(case: dict[str, Any], tmp_path: Path) -> None:

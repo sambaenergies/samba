@@ -1301,7 +1301,7 @@ wheels = [
 
 [[package]]
 name = "oemof-network"
-version = "0.5.2"
+version = "0.5.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "blinker" },
@@ -1310,14 +1310,14 @@ dependencies = [
     { name = "oemof-tools" },
     { name = "pandas" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/4a/24b415b0d2bd50a55fdf19ea81c795c26c11ddcd10ac79cbc26a44e0c2e7/oemof_network-0.5.2.tar.gz", hash = "sha256:0cc720402b29f26e4712a8121f337b6a0e1eee07b7908c2ef042313837ed95ac", size = 34001, upload-time = "2026-01-29T20:35:29.184Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/46/d09bb20fa1c9295988641aa2377b6867ed1b38930e33cb6dbd9fb4a36d38/oemof_network-0.5.3.tar.gz", hash = "sha256:12140c1cc11bac947978711ba6178f6aab1ebe9c0c88c2023d30f8dda1dce0d5", size = 35490, upload-time = "2026-08-24T07:10:10.737Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/26/32c19c52ee6e37fba90229cee5e892071794aa3d9a41adc6023e91c84a00/oemof_network-0.5.2-py3-none-any.whl", hash = "sha256:8fdcf37f7e7b1e3ed61b3b246465de1ace50029fe7bd25dcbd01573a6ee915c8", size = 19497, upload-time = "2026-01-29T20:35:27.342Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/0d/e2256a620b28de786195344f010f662517c15d5cba838cca0e2ddbeb01af/oemof_network-0.5.3-py3-none-any.whl", hash = "sha256:74badbf390bdfa58f038ec0daec622f534512512ccf446fa50ca2f55ccd35404", size = 19756, upload-time = "2026-08-24T07:10:09.102Z" },
 ]
 
 [[package]]
 name = "oemof-solph"
-version = "0.6.4"
+version = "0.6.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "blinker" },
@@ -1330,9 +1330,9 @@ dependencies = [
     { name = "pandas" },
     { name = "pyomo" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/d6/eb0e28c5fa32b74311a839aacdfa8882a8c285b9900d04a56a491bfb9851/oemof_solph-0.6.4.tar.gz", hash = "sha256:275d0f7fd963c0fe195730f0dbd9d1c63166e0dfab643eb2a4ebb053952ba5c5", size = 11984866, upload-time = "2026-04-17T06:49:38.921Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a6/18/3a976726672afdc58e548fbb995ad7d4faa236b3e1c697276fbc7ba974c6/oemof_solph-0.6.7.tar.gz", hash = "sha256:8a42bbd1393a0a5f505f871f0b738468ae9e772dcfe5e06d6c8eab90443d864c", size = 11788651, upload-time = "2026-11-20T12:16:53.353Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/29/17480280e45059da75df4c84ecd589a64ec026442d30febe075b6ac56f30/oemof_solph-0.6.4-py3-none-any.whl", hash = "sha256:f5d3392826a154bf453872f790bcc66898c78c877c5ca00aa46a5242fe1aabfa", size = 129491, upload-time = "2026-04-17T06:49:31.121Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/ac/aebe26832363b5c5d57ca2ea63ff4f123dab669c29b1d7ddc9fce6503c12/oemof_solph-0.6.7-py3-none-any.whl", hash = "sha256:f208c4aa725dc444175dfc694d886482f36d94ec7ef78ba6138c83ee70c4114e", size = 128825, upload-time = "2026-11-20T12:16:22.169Z" },
 ]
 
 [[package]]
@@ -1990,7 +1990,7 @@ requires-dist = [
     { name = "highspy", specifier = ">=1.5" },
     { name = "httpx", marker = "extra == 'service'", specifier = ">=0.24" },
     { name = "numpy", specifier = ">=1.24" },
-    { name = "oemof-solph", specifier = ">=0.6.2,<0.6.6" },
+    { name = "oemof-solph", specifier = ">=0.6.7,<0.6.8" },
     { name = "pandas", specifier = ">=2.0" },
     { name = "pvlib", specifier = ">=0.15.1" },
     { name = "pyarrow", specifier = ">=12.0" },

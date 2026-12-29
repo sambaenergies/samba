@@ -14,7 +14,12 @@ are listed for history without comparison links.
 
 - Fresh installs could not solve any scenario with the default HiGHS solver:
   `oemof-solph` 0.6.6 made `Model.solver_results` read-only, and the previous
-  `<0.7` bound let it in. The dependency is now capped at `<0.6.6`.
+  `<0.7` bound let it in. SAMBA now solves through `oemof-solph`'s own HiGHS
+  support and requires 0.6.7.
+- A solve that runs out of time before finding any solution now raises
+  `SolverTimeLimitError`. It was reported as infeasible.
+- An unbounded problem raises `InfeasibleError` with CBC and GLPK too, as it
+  already did with HiGHS. They raised a generic `SolverError`.
 - `validate_energy_balance` no longer reports a violation when surplus PV is
   dumped on the DC side of the inverter, which HiGHS 1.16 does where earlier
   versions dumped on the AC side.
