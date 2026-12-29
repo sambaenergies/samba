@@ -24,13 +24,13 @@
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "absolute",

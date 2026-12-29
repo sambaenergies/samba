@@ -20,13 +20,13 @@
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -50,8 +50,8 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "\u00b10.05 absolute"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "absolute",
@@ -60,8 +60,8 @@
     },
     "lpsp": {
       "type": "absolute",
-      "value": 0.01,
-      "note": "\u00b10.01 absolute \u2014 off-grid must be near zero"
+      "value": 0.001,
+      "note": "\u00b10.001 absolute \u2014 off-grid must be near zero"
     },
     "total_grid_bought": {
       "type": "absolute",

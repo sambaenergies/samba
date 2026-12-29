@@ -133,8 +133,8 @@ class TestGridOnlyScenario:
         df = dr.dispatch
         # At worst, unmet_load fills any gap (max_lpsp=0 here, so should be 0)
         assert float(df["unmet_load"].sum()) == pytest.approx(0.0, abs=1.0)
-        # Grid must supply something (PV is only 20 kW, load is 5 kW * 8760 total)
-        assert float(df["grid_buy"].sum()) >= 0.0
+        # 20 kW of PV covers the 5 kW load for 12 h a day; the grid supplies the rest
+        assert float(df["grid_buy"].sum()) == pytest.approx(5.0 * 12 * 365, rel=1e-4)
 
     def test_dispatch_has_8760_rows(self) -> None:
         scenario = _make_scenario()
@@ -306,13 +306,13 @@ class TestInvestmentModeRoundtrip:
             constraints={"max_lpsp": 0.05},
         )
 
-    def test_investment_capacities_positive(self) -> None:
-        """Optimiser should size PV and battery > 0 when RE is cheaper than grid."""
+    def test_pv_is_sized_to_the_daytime_load(self) -> None:
+        """PV at 900/kW beats 0.15/kWh import, but storing it at 300/kWh does not."""
         scenario = self._investment_scenario()
         _, dr = _compile_and_solve(scenario)
-        # At least PV or battery should be sized
-        total_cap = sum(dr.capacities.values())
-        assert total_cap >= 0.0  # non-negative (may be 0 if grid is cheapest)
+        # 5 kW of AC load behind a 96 % efficient inverter
+        assert dr.capacities["pv_kw"] == pytest.approx(5.0 / 0.96, rel=1e-3)
+        assert dr.capacities.get("battery_kwh", 0.0) == pytest.approx(0.0, abs=1e-3)
 
     def test_parquet_written_correctly(self, tmp_path: Any) -> None:
         """write_dispatch produces a valid parquet with 8760 rows."""

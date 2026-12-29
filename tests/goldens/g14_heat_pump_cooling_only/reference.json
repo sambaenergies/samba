@@ -17,18 +17,19 @@
     "annual_cool_produced_kwh": 35040.0,
     "mean_cop_cooling": 7.9178,
     "annual_cooling_demand_kwh_th": 35040.0,
-    "annual_hp_elec_kwh": 4443.5102
+    "annual_hp_elec_kwh": 4443.5102,
+    "total_emissions_kg": 3777.4041
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "absolute",
@@ -79,6 +80,11 @@
       "type": "relative",
       "value": 0.05,
       "note": "\u00b15%"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }

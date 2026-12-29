@@ -13,18 +13,19 @@
     "inverter_kw": 1.2401,
     "annual_pv_kwh": 2737.5,
     "renewable_fraction": 0.41794,
-    "annual_diesel_l": 0.0
+    "annual_diesel_l": 0.0,
+    "total_emissions_kg": 1463.9918
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "+-10% - LP regression gate"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "+-10%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -48,13 +49,18 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "+-0.05 absolute"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "absolute",
       "value": 50.0,
       "note": "+-50 L absolute - no DG"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }
