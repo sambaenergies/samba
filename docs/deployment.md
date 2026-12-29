@@ -43,8 +43,14 @@ Allow memory and CPU for that many solver processes, plus a few seconds of
 start-up time per job.
 
 If a solver process dies, for example because it ran out of memory, its job is
-marked `failed`. Deleting an unfinished job stops its solve. Stopping the server
-stops all solves and marks the unfinished jobs `failed`.
+marked `failed`. Stopping the server stops its solves and marks its unfinished
+jobs `failed`.
+
+Deleting an unfinished job stops its solve only when the request is handled by the
+server process that runs it. With several server processes on one job store, which
+includes `uvicorn --workers N`, another process may handle the request. The job
+then disappears from the list, but its solve keeps running and using one of the
+`SAMBA_MAX_CONCURRENT` places until it finishes or reaches its time limit.
 
 ## Job persistence
 
@@ -62,6 +68,9 @@ then stored in a SQLite database at `SAMBA_RUN_DIR/jobs.db`; artifacts live unde
 > `jobs.db.<id>.lock` file, and a `jobs.db.<id>.lock-journal` file beside it, next
 > to the database. It removes them when it stops, and the next server to start
 > removes those of a crashed server. Do not delete them while servers are running.
+>
+> During a rolling upgrade from a version without these lock files, a new server
+> marks jobs `failed` that an old server sharing the database is still running.
 
 ## Running without Docker
 
