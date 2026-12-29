@@ -16,8 +16,8 @@ docs do not match:
   inverter. ``docs/api-reference.md`` calls it the fraction of load met.
 
 The second case, further down, covers price escalation, wind, a gas boiler,
-battery degradation and vehicle-to-grid. In the first, the same day
-repeats 365 times. Energy in kWh, inverter efficiency 0.8:
+battery degradation, a heat pump and a car that also feeds the grid. In the first, the
+same day repeats 365 times. Energy in kWh, inverter efficiency 0.8:
 
 ======  ====================================  =======================
 Hours   Supply                                Use
@@ -277,27 +277,32 @@ def test_lcoe_divides_by_load_served() -> None:
 #   0-9    wind 8 DC (2 charge the battery, 6 through the inverter = 4.8 AC)
 #          serve the load of 4 and export 0.8 at 0.05
 #   10-13  battery 5 DC = 4 AC serve the load
-#   14-23  grid import 4 at 0.20 serves the load
+#   14-22  grid import 4 at 0.20 serves the load
+#   23     the load of 4 is not served
 #   14-15  the car also discharges 2, exported at 0.25
-#   16-17  the car also charges 2 from the grid at 0.20
+#   16-17  the car also charges 3 from the grid
+#   14-17  the heat pump also draws 0.5 on standby from the grid
+#   18-23  the heat pump also draws 1 from the grid to heat
 #
 # A gas boiler burns 2 kWh an hour at 0.04. Grid energy prices rise 2% a year, on
 # top of inflation, from the first year on. The monthly service charge does not.
 # The docs call the escalation rate nominal, which would be lower: #147 is to decide,
-# and may change the NPC and grid cost below. The cashflow table leaves it out.
+# and may change the NPC and grid cost below.
 #
-# Left out because of known errors: total emissions and LEM (no gas CO2, #136),
-# LCOE (no car charging in the denominator, #135), operating cost and the cashflow
-# table (no gas, #148).
+# Left out because of known errors: total emissions and LEM (no gas CO2, #136), and
+# load served, LCOE and LPSP (no heat pump or car charging in the demand, #135).
 _WIND = _HOUR < 10
 _BATTERY = (_HOUR >= 10) & (_HOUR < 14)
 _GRID_HOURS = _HOUR >= 14
 _CAR_OUT = (_HOUR >= 14) & (_HOUR < 16)
 _CAR_IN = (_HOUR >= 16) & (_HOUR < 18)
+_STANDBY = (_HOUR >= 14) & (_HOUR < 18)
+_HEATING = _HOUR >= 18
+_DARK = _HOUR == 23
 
 
 @pytest.fixture(scope="module")
-def reported_second() -> dict[str, Any]:
+def reported_second() -> tuple[dict[str, Any], dict[str, Any]]:
     components = {
         "inverter": {"capacity_kw": 8.0, "capex_per_kw": 0.0, "efficiency": 0.8},
         "wind_turbine": {
@@ -321,6 +326,7 @@ def reported_second() -> dict[str, Any]:
             "capex": 2000.0,
             "opex_per_year": 50.0,
             "lifetime_years": 3,
+            "co2_per_kwh_th": 0.2,
             "tariff": {"rate_type": "flat", "flat_rate": 0.04, "monthly_service_charge": 5.0},
         },
         "ev": {
@@ -328,18 +334,37 @@ def reported_second() -> dict[str, Any]:
             "max_charge_kw": 7.0,
             "max_discharge_kw": 7.0,
             "v2g_enabled": True,
+            "capex": 1200.0,
+            "opex_per_year": 30.0,
+            "lifetime_years": 4,
         },
-        "grid": {"capacity_kw": 20.0, "export_allowed": True, "export_capacity_kw": 10.0},
+        "heat_pump": {
+            "sizing": "fixed",
+            "mode": "heating_only",
+            "heating_capacity_kw": 6.0,
+            "capex": 900.0,
+            "opex_per_year": 20.0,
+            "lifetime_years": 10,
+        },
+        "grid": {
+            "capacity_kw": 20.0,
+            "export_allowed": True,
+            "export_capacity_kw": 10.0,
+            "emission_factor_kg_per_kwh": 0.4,
+        },
     }
     dispatch = {
         "eload": np.full(8760, 4.0),
         "wt_gen": 8.0 * _WIND,
         "batt_charge": 2.0 * _WIND,
         "batt_discharge": 5.0 * _BATTERY,
-        "grid_buy": 4.0 * _GRID_HOURS + 2.0 * _CAR_IN,
+        "grid_buy": 4.0 * (_GRID_HOURS & ~_DARK) + 3.0 * _CAR_IN + 0.5 * _STANDBY + 1.0 * _HEATING,
         "grid_sell": 0.8 * _WIND + 2.0 * _CAR_OUT,
         "ev_discharge_kw": 2.0 * _CAR_OUT,
-        "ev_charge_kw": 2.0 * _CAR_IN,
+        "ev_charge_kw": 3.0 * _CAR_IN,
+        "hp_standby_kw": 0.5 * _STANDBY,
+        "hp_elec_heating_kw": 1.0 * _HEATING,
+        "unmet_load": 4.0 * _DARK,
         "gas_boiler_input_kw_th": np.full(8760, 2.0),
     }
     tariff = TariffArrays(
@@ -347,8 +372,7 @@ def reported_second() -> dict[str, Any]:
         csell=np.where(_CAR_OUT, 0.25, 0.05),
         service_charge=np.full(12, 10.0),
     )
-    kpis, _ = _report(components, dispatch, tariff, {"wt_kw": 20.0}, grid_escalation_rate=0.02)
-    return kpis
+    return _report(components, dispatch, tariff, {"wt_kw": 20.0}, grid_escalation_rate=0.02)
 
 
 # Each year's energy bill is 2% above the last, starting with year 1.
@@ -366,24 +390,60 @@ _BATTERY_COST = 7_300 + 7_300 / 1.1**2 + 7_300 / 1.1**4 - 7_300 * 1 / 2 / 1.1**5
 # 48 kWh of gas a day and the monthly charge.
 _GAS_COST = 2_000 + 2_000 / 1.1**3 - 2_000 * 1 / 3 / 1.1**5 + (50 + 365 * 48 * 0.04 + 12 * 5) * _PWF
 
-# Per day: 44 kWh bought at 0.20, 8 sold at 0.05 and 4 at 0.25. Plus 10 a month.
-_SECOND_GRID = 365 * (44 * 0.20 - 8 * 0.05 - 4 * 0.25) * _ESCALATED_PWF + 12 * 10 * _PWF
+# The car charger lasts 4 years: replaced once, 3 of 4 years left. The heat pump
+# lasts 10: never replaced, 5 of 10 years left.
+_CAR_COST = 1_200 + 1_200 / 1.1**4 - 1_200 * 3 / 4 / 1.1**5 + 30 * _PWF
+_HEAT_PUMP_COST = 900 - 900 * 5 / 10 / 1.1**5 + 20 * _PWF
+
+# Per day: 36 kWh of import for the load, 6 for the car, 2 + 6 for the heat pump, all
+# at 0.20. 8 kWh are sold at 0.05 and 4 at 0.25. Plus 10 a month.
+_IMPORT = 36 + 6 + 2 + 6
+_SECOND_GRID = 365 * (_IMPORT * 0.20 - 8 * 0.05 - 4 * 0.25) * _ESCALATED_PWF + 12 * 10 * _PWF
+
+_SECOND_NPC = _WIND_COST + _BATTERY_COST + _GAS_COST + _CAR_COST + _HEAT_PUMP_COST + _SECOND_GRID
+
+# Two turbines, boiler, car charger, heat pump.
+_SECOND_OM_A_YEAR = 2 * 100 + 50 + 30 + 20
+_GAS_BILL_A_YEAR = 365 * 48 * 0.04 + 12 * 5
+
+# Turbines, battery, boiler, car charger, heat pump.
+_SECOND_SALVAGE = 10_000 * 3 / 4 + 7_300 * 1 / 2 + 2_000 * 1 / 3 + 1_200 * 3 / 4 + 900 * 5 / 10
 
 _EXPECTED_SECOND = {
-    "npc": _WIND_COST + _BATTERY_COST + _GAS_COST + _SECOND_GRID,
+    "npc": _SECOND_NPC,
     "gas_boiler_npc": _GAS_COST,
-    "total_om_cost": (2 * 100 + 50) * _PWF,
-    "total_replacement_cost": 10_000 / 1.1**4 + 7_300 / 1.1**2 + 7_300 / 1.1**4 + 2_000 / 1.1**3,
-    "total_salvage": (10_000 * 3 / 4 + 7_300 * 1 / 2 + 2_000 * 1 / 3) / 1.1**5,
+    "initial_investment": 10_000 + 7_300 + 2_000 + 1_200 + 900,
+    "total_om_cost": _SECOND_OM_A_YEAR * _PWF,
+    "total_replacement_cost": 10_000 / 1.1**4
+    + 7_300 / 1.1**2
+    + 7_300 / 1.1**4
+    + 2_000 / 1.1**3
+    + 1_200 / 1.1**4,
+    "total_salvage": _SECOND_SALVAGE / 1.1**5,
     "total_grid_cost_net": _SECOND_GRID,
+    # Level yearly payment for everything but capital, gas included.
+    "operating_cost": _SECOND_OM_A_YEAR + _GAS_BILL_A_YEAR + _SECOND_GRID / _PWF,
+    "annual_gas_co2_kg": 365 * 48 * 0.2,
     "battery_eol_year": 2,
     "annual_throughput_cycles": 100.0,
     "ev_v2g_revenue": 365 * 4 * 0.25,
-    # Per day on the AC side: wind 80 x 0.8 = 64, grid 44.
-    "renewable_fraction": 64 / (64 + 44),
+    # Per day on the AC side: wind 80 x 0.8 = 64, and the import.
+    "renewable_fraction": 64 / (64 + _IMPORT),
 }
 
 
 @pytest.mark.parametrize("name", _EXPECTED_SECOND)
-def test_second_case_matches_hand_calculation(name: str, reported_second: dict[str, Any]) -> None:
-    assert reported_second[name] == pytest.approx(_EXPECTED_SECOND[name], rel=1e-6, abs=1e-6)
+def test_second_case_matches_hand_calculation(
+    name: str, reported_second: tuple[dict[str, Any], dict[str, Any]]
+) -> None:
+    assert reported_second[0][name] == pytest.approx(_EXPECTED_SECOND[name], rel=1e-6, abs=1e-6)
+
+
+def test_second_cashflow_table_matches_hand_calculation(
+    reported_second: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """With gas and rising grid prices, the discounted rows still add up to NPC."""
+    table = reported_second[1]["cashflow_annual"]
+    assert table[5]["salvage"] == pytest.approx(_SECOND_SALVAGE)
+    total = sum(row["total"] / 1.1 ** row["year"] for row in table)
+    assert total == pytest.approx(_SECOND_NPC, rel=1e-6)
