@@ -10,6 +10,8 @@ are listed for history without comparison links.
 
 ## [Unreleased]
 
+## [6.0.1] - 2026-12-29
+
 ### Fixed
 
 - Fresh installs could not solve any scenario with the default HiGHS solver:
@@ -530,6 +532,7 @@ all v1/v2 scenarios remain valid.
 - Electrical loads only; thermal and EV deferred to v2/v3.
 - DG binary on/off constraints require MILP (v2); v1 uses LP relaxation.
 
-[Unreleased]: https://github.com/sambaenergies/samba/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/sambaenergies/samba/compare/v6.0.1...HEAD
+[6.0.1]: https://github.com/sambaenergies/samba/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/sambaenergies/samba/compare/v5.3.1...v6.0.0
 [5.3.1]: https://github.com/sambaenergies/samba/releases/tag/v5.3.1
