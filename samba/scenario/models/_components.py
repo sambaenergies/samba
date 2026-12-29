@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
+from samba.scenario.models._tariff import check_month_coverage
+
 __all__ = [
     "PV",
     "KiBaMParams",
@@ -640,6 +642,9 @@ class GasTariff(BaseModel):
                 raise ValueError(
                     "GasTariff: seasonal_schedule is required for rate_type='seasonal'"
                 )
+            check_month_coverage(
+                "seasonal_schedule", (m for s in self.seasonal_schedule for m in s.months), "rate"
+            )
         elif self.rate_type == "tiered":
             if self.tiered_limits_kwh_th is None or self.tiered_rates is None:
                 raise ValueError(

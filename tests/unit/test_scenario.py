@@ -156,7 +156,7 @@ class TestHappyPath:
         # tou
         BuyRate(
             type="tou",
-            tou_schedule=[TouPeriod(name="peak", hours=[8, 9, 10], rate_per_kwh=0.20)],
+            tou_schedule=[TouPeriod(name="all_day", hours=list(range(24)), rate_per_kwh=0.20)],
         )
         # ul_tou
         BuyRate(
@@ -168,7 +168,9 @@ class TestHappyPath:
 
         BuyRate(
             type="seasonal",
-            seasonal_schedule=[SeasonalRate(name="summer", months=[6, 7, 8], rate_per_kwh=0.15)],
+            seasonal_schedule=[
+                SeasonalRate(name="all_year", months=list(range(1, 13)), rate_per_kwh=0.15)
+            ],
         )
         # seasonal_tiered
         from samba.scenario.models import SeasonalTiers
@@ -177,8 +179,8 @@ class TestHappyPath:
             type="seasonal_tiered",
             seasonal_tiers=[
                 SeasonalTiers(
-                    name="winter",
-                    months=[12, 1, 2],
+                    name="all_year",
+                    months=list(range(1, 13)),
                     tiers=[TierLevel(limit_kwh=500.0, rate_per_kwh=0.09)],
                 )
             ],

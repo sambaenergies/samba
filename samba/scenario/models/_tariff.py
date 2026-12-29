@@ -9,6 +9,7 @@ Defines the leaf TOU/tier/seasonal structures and the top-level
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -103,6 +104,57 @@ class SeasonalTiers(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Coverage checks: an hour or month without a rate would be priced at 0
+# ---------------------------------------------------------------------------
+
+
+def _ranges(values: Iterable[int]) -> str:
+    """Format integers compactly, e.g. {0, 1, 2, 5} as ''"0-2, 5"''."""
+    runs: list[list[int]] = []
+    for v in sorted(values):
+        if runs and v == runs[-1][1] + 1:
+            runs[-1][1] = v
+        else:
+            runs.append([v, v])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
+def _check_tou_coverage(periods: list[TouPeriod]) -> None:
+    """Raise ''ValueError'' naming the hours that no period covers."""
+    missing: dict[tuple[str, frozenset[int]], list[int]] = {}
+    for month in range(1, 13):
+        in_month = [p for p in periods if month in p.months]
+        weekday = frozenset(range(24)).difference(*(p.hours for p in in_month if p.weekday))
+        weekend = frozenset(range(24)).difference(*(p.hours for p in in_month if p.weekend))
+        if weekday == weekend:
+            gaps = {"weekdays and weekends": weekday}
+        else:
+            gaps = {"weekdays": weekday, "weekends": weekend}
+        for days, hours in gaps.items():
+            if hours:
+                missing.setdefault((days, hours), []).append(month)
+    if missing:
+        gaps_text = "; ".join(
+            f"hours {_ranges(hours)} on {days} in months {_ranges(months)}"
+            for (days, hours), months in missing.items()
+        )
+        raise ValueError(
+            f"tou_schedule has no rate for {gaps_text}. Add periods that cover them, "
+            "with rate_per_kwh: 0 if the rate really is zero"
+        )
+
+
+def check_month_coverage(field: str, covered: Iterable[int], rate_field: str) -> None:
+    """Raise ''ValueError'' naming the months (1-12) of *field* that have no rate."""
+    missing = set(range(1, 13)).difference(covered)
+    if missing:
+        raise ValueError(
+            f"{field} has no rate for months {_ranges(missing)}. Add entries that cover them, "
+            f"with {rate_field}: 0 if the rate really is zero"
+        )
+
+
+# ---------------------------------------------------------------------------
 # BuyRate
 # ---------------------------------------------------------------------------
 
@@ -140,26 +192,45 @@ class BuyRate(BaseModel):
         elif t in ("tou", "ul_tou"):
             if not self.tou_schedule:
                 raise ValueError(f"tou_schedule is required when buy.type='{t}'")
+            _check_tou_coverage(self.tou_schedule)
         elif t == "tiered":
             if not self.tiers:
                 raise ValueError("tiers is required when buy.type='tiered'")
         elif t == "seasonal":
             if not self.seasonal_schedule:
                 raise ValueError("seasonal_schedule is required when buy.type='seasonal'")
+            check_month_coverage(
+                "seasonal_schedule",
+                (m for season in self.seasonal_schedule for m in season.months),
+                "rate_per_kwh",
+            )
         elif t == "seasonal_tiered":
             if not self.seasonal_tiers:
                 raise ValueError("seasonal_tiers is required when buy.type='seasonal_tiered'")
+            # As when pricing: the last entry for a month wins, so an empty one leaves it unpriced
+            tiers_by_month = {
+                m: season.tiers for season in self.seasonal_tiers for m in season.months
+            }
+            check_month_coverage(
+                "seasonal_tiers",
+                (m for m, tiers in tiers_by_month.items() if tiers),
+                "rate_per_kwh",
+            )
         elif t == "monthly":
             if self.monthly_rates is None or len(self.monthly_rates) != 12:
                 raise ValueError(
                     "monthly_rates must be a list of exactly 12 values when buy.type='monthly'"
                 )
-        elif t == "monthly_tiered" and (
-            self.monthly_tiers is None or len(self.monthly_tiers) != 12
-        ):
-            raise ValueError(
-                "monthly_tiers must be a list of exactly 12 tier lists "
-                "when buy.type='monthly_tiered'"
+        elif t == "monthly_tiered":
+            if self.monthly_tiers is None or len(self.monthly_tiers) != 12:
+                raise ValueError(
+                    "monthly_tiers must be a list of exactly 12 tier lists "
+                    "when buy.type='monthly_tiered'"
+                )
+            check_month_coverage(
+                "monthly_tiers",
+                (m for m, tiers in enumerate(self.monthly_tiers, start=1) if tiers),
+                "rate_per_kwh",
             )
         if self.endogenous_tiering and t not in ("tiered", "seasonal_tiered", "monthly_tiered"):
             raise ValueError(
@@ -190,6 +261,8 @@ class SellRate(BaseModel):
             raise ValueError("rate_per_kwh is required when sell.type='flat'")
         if self.type == "tou" and not self.tou_schedule:
             raise ValueError("tou_schedule is required when sell.type='tou'")
+        if self.type == "tou" and self.tou_schedule:
+            _check_tou_coverage(self.tou_schedule)
         if self.type == "monthly" and (self.monthly_rates is None or len(self.monthly_rates) != 12):
             raise ValueError(
                 "monthly_rates must be a list of exactly 12 values when sell.type='monthly'"

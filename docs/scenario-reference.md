@@ -272,7 +272,11 @@ components:
 ### `buy` — Buy Rate
 
 Supported types: `flat`, `seasonal`, `monthly`, `tiered`, `seasonal_tiered`,
-`monthly_tiered`, `tou`, `ultra_low_tou`.
+`monthly_tiered`, `tou`, `ul_tou`.
+
+Every hour of the year needs a rate. SAMBA rejects a schedule that leaves hours or
+months uncovered, and names them. If a rate really is zero, say so with
+`rate_per_kwh: 0`. The same applies to `sell` and to seasonal gas tariffs.
 
 #### Flat
 
@@ -305,8 +309,9 @@ tariff:
       # ... additional periods covering all 8760 hours
 ```
 
-Each `TouPeriod` must cover `months` × (`weekday`/`weekend`) × `hours`.
-Together all periods must cover all 8760 hours of the year.
+Each period covers `months` × (`weekday`/`weekend`) × `hours`. Together the periods
+must cover all 8760 hours of the year. Periods may overlap: the later one in the
+list wins, so you can start with an all-day base rate and add the exceptions after it.
 
 #### Tiered
 
@@ -365,7 +370,7 @@ tariff:
         weekend: true
         hours: [16,17,18,19,20]
         rate_per_kwh: 0.08
-      # ...
+      # ... additional periods covering all 8760 hours
 ```
 
 ### `service_charge`
@@ -651,7 +656,7 @@ rate:
   type: "flat"
   rate_per_kwh_th: 0.04
 
-# seasonal
+# seasonal: every month needs a rate
 rate:
   type: "seasonal"
   summer_rate_per_kwh_th: 0.035
