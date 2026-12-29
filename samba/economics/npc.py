@@ -130,8 +130,8 @@ def single_payment_pv(r: float, t: int) -> float:
 def escalated_present_worth_factor(r_real: float, escalation_rate: float, n: int) -> float:
     """Present-worth factor for a uniform series whose annual cost escalates.
 
-    Each year *t* the cost is multiplied by ''(1 + escalation_rate)^t'' relative
-    to year-1.  The series is then discounted at *r_real*.
+    In year *t* the cost is ``(1 + escalation_rate)^t`` times its value at today's
+    prices, so year 1 already carries one step.  The series is then discounted at *r_real*.
 
     When *escalation_rate* is 0 this reduces to :func:'present_worth_factor'.
 
