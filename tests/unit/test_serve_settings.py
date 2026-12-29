@@ -27,7 +27,7 @@ _SETTINGS = [
     ("--run-dir", "SAMBA_RUN_DIR", "run_base_dir", Path("cli"), Path("env"), Path("results")),
     ("--data-dir", "SAMBA_DATA_DIR", "data_dir", Path("cli"), Path("env"), Path.cwd()),
     ("--solver", "SAMBA_SOLVER", "solver", "cbc", "glpk", "appsi_highs"),
-    ("--time-limit", "SAMBA_TIME_LIMIT", "time_limit_s", 11, 12, 600),
+    ("--time-limit", "SAMBA_TIME_LIMIT", "time_limit_s", 11, 12, 1200),
     ("--max-concurrent", "SAMBA_MAX_CONCURRENT", "max_concurrent", 2, 3, 4),
     ("--api-key", "SAMBA_API_KEY", "api_key", "cli-key", "env-key", None),
     ("--cors-origins", "SAMBA_CORS_ORIGINS", "cors_origins", ["http://a"], ["http://b"], ["*"]),

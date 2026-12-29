@@ -17,7 +17,7 @@ SAMBA_ALLOW_ANY_PATH Let scenarios name files outside ``SAMBA_DATA_DIR``. Defaul
 SAMBA_HOST           Bind host for ''samba serve''.  Default: ''127.0.0.1''.
 SAMBA_PORT           Bind port for ''samba serve''.  Default: ''8000''.
 SAMBA_SOLVER         Pyomo solver name.  Default: ''appsi_highs''.
-SAMBA_TIME_LIMIT     Solver wall-clock time limit (seconds).  Default: ''600''.
+SAMBA_TIME_LIMIT     Solver wall-clock time limit (seconds).  Default: ''1200''.
 SAMBA_API_KEY        Optional API key for request authentication.  When set,
                      all non-health endpoints require the ''X-API-Key'' header
                      to match this value.  When unset (default), no auth is
@@ -82,7 +82,7 @@ class ServiceConfig:
     host: str = "127.0.0.1"
     port: int = 8000
     solver: str = "appsi_highs"
-    time_limit_s: int = 600
+    time_limit_s: int = 1200
     api_key: str | None = None
     cors_origins: list[str] = field(default_factory=lambda: ["*"])
     max_concurrent: int = 4

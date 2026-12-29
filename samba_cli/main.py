@@ -159,7 +159,7 @@ def serve(
         "appsi_highs", "--solver", envvar="SAMBA_SOLVER", help="LP solver name"
     ),
     time_limit: int = typer.Option(  # noqa: B008
-        600,
+        1200,
         "--time-limit",
         envvar="SAMBA_TIME_LIMIT",
         help="Solver time limit in seconds",
