@@ -67,8 +67,11 @@ onUnmounted(() => {
       </div>
 
       <p v-if="results.error" class="text-sm text-red-600" role="alert">{{ results.error }}</p>
+      <button v-if="runId && results.error && !results.pollingActive" class="btn mt-2" type="button" @click="results.loadResult(runId)">
+        Retry
+      </button>
 
-      <div v-else-if="results.job?.status === 'running' || results.job?.status === 'pending'" class="space-y-2">
+      <div v-if="!results.error && (results.job?.status === 'running' || results.job?.status === 'pending')" class="space-y-2">
         <p class="text-sm text-slate-600">Solver running…</p>
         <!-- The LP solve has no incremental progress signal; show an indeterminate bar. -->
         <div class="h-2 w-full overflow-hidden rounded bg-slate-200">

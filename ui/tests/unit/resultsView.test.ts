@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 
@@ -17,6 +17,10 @@ describe("ResultsView", () => {
     vi.clearAllMocks();
     pinia = createPinia();
     setActivePinia(pinia);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   function mountView(runId: string) {
@@ -45,6 +49,46 @@ describe("ResultsView", () => {
 
     expect(wrapper.text()).toContain("r2 broke");
     expect(wrapper.text()).not.toContain("r1 broke");
+    wrapper.unmount();
+  });
+
+  it("stops polling when the page is left", async () => {
+    vi.useFakeTimers();
+    getJobMock.mockResolvedValue({ run_id: "r1", status: "running" });
+    const wrapper = mountView("r1");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(getJobMock).toHaveBeenCalledTimes(2);
+
+    wrapper.unmount();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(getJobMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers a retry when the run cannot be loaded, and loads it on click", async () => {
+    getJobMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const wrapper = mountView("r1");
+    await flushPromises();
+
+    getJobMock.mockResolvedValue({ run_id: "r1", status: "failed", error: "r1 broke" });
+    await wrapper.find("button").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("r1 broke");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find("button").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("offers no retry while a failed poll is already being retried", async () => {
+    vi.useFakeTimers();
+    getJobMock.mockResolvedValueOnce({ run_id: "r1", status: "running" });
+    getJobMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const wrapper = mountView("r1");
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(wrapper.find('[role="alert"]').text()).toContain("retrying");
+    expect(wrapper.find("button").exists()).toBe(false);
     wrapper.unmount();
   });
 });
