@@ -33,6 +33,9 @@ from samba.scenario.models import (
 
 EXAMPLES_DIR: Path = Path(__file__).parent.parent.parent / "examples"
 
+#: The default scenario as the 6.0.0 UI exports it
+UI_6_0_0_EXPORT = Path(__file__).parents[1] / "fixtures" / "ui_export_6_0_0.yaml"
+
 
 def _minimal_scenario_dict() -> dict[str, Any]:
     """Return the smallest valid scenario dict."""
@@ -153,7 +156,7 @@ class TestHappyPath:
         # flat
         BuyRate(type="flat", rate_per_kwh=0.10)
         # tiered
-        BuyRate(type="tiered", tiers=[TierLevel(limit_kwh=300.0, rate_per_kwh=0.10)])
+        BuyRate(type="tiered", tiers=[TierLevel(rate_per_kwh=0.10)])
         # tou
         BuyRate(
             type="tou",
@@ -343,8 +346,56 @@ class TestValidationErrors:
         assert message in str(exc.value)
 
     def test_every_unused_load_field_is_reported(self) -> None:
-        with pytest.raises(ValueError, match="csv_path is not used.*; annual_kwh is not used"):
-            Load(source="generic", csv_path="l.csv", annual_kwh=1.0)
+        with pytest.raises(ValueError, match="template_name is not used.*; annual_kwh is not used"):
+            Load(source="generic", template_name="residential", annual_kwh=1.0)
+
+    def test_unused_csv_path_is_accepted_with_a_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        Load(source="hourly_csv", csv_path="l.csv")
+        assert caplog.messages == []
+        Load(source="generic", csv_path="l.csv")
+        assert caplog.messages == [
+            "load.csv_path is not used when load.source='generic'; ignoring 'l.csv'."
+        ]
+
+    @pytest.mark.parametrize(
+        ("source", "needs"),
+        [
+            ("hourly_csv", {}),
+            ("daily_csv", {}),
+            ("monthly_total", {"monthly_peak": [300.0] * 12}),
+            ("monthly_hourly_average", {}),
+            ("annual_hourly_average", {}),
+            ("annual_daily_average", {}),
+            ("generic_monthly", {"monthly_peak": [300.0] * 12}),
+            ("generic_annual", {}),
+            ("generic_annual_total", {"annual_kwh": 4000.0}),
+            ("generic", {}),
+            ("template", {"template_name": "residential", "annual_kwh": 4000.0}),
+        ],
+    )
+    def test_ui_6_0_0_export_loads_with_every_source(
+        self, tmp_path: Path, source: str, needs: dict[str, Any]
+    ) -> None:
+        """The 6.0.0 UI keeps the default csv_path whatever the source is."""
+        data = yaml.safe_load(UI_6_0_0_EXPORT.read_text(encoding="utf-8"))
+        data["load"].update(source=source, **needs)
+        path = tmp_path / "scenario.yaml"
+        path.write_text(yaml.dump(data), encoding="utf-8")
+        load = load_scenario(path).load
+        assert (load.source, load.csv_path) == (source, "content/load_residential_8760.csv")
+
+    @pytest.mark.parametrize("month", ["January", "July", " july ", "JANUARY"])
+    def test_peak_month_ignores_case(self, month: str) -> None:
+        load = Load(source="generic", peak_month=month)
+        assert load.peak_month == month.strip().capitalize()
+
+    @pytest.mark.parametrize("month", ["August", "Jul", "7", ""])
+    def test_unknown_peak_month_is_rejected(self, month: str) -> None:
+        """Every value but July used to mean a winter peak."""
+        with pytest.raises(ValueError, match="'January' for a winter peak or 'July' for a summer"):
+            Load(source="generic", peak_month=month)
 
     def test_load_fields_written_out_with_their_defaults_are_accepted(self) -> None:
         """The UI and dump_scenario write every field, used or not."""

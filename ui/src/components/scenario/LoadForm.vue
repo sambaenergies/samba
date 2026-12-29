@@ -4,41 +4,15 @@ import { computed } from "vue";
 import type { ScenarioDraft } from "@/api/types";
 import { useScenarioStore } from "@/stores/scenario";
 import { toNumberOrNull } from "@/utils/forms";
+import { clearUnusedLoadFields, SOURCE_FIELDS, type SourceField } from "@/utils/loadSources";
 
 const scenario = useScenarioStore();
 
 type Load = ScenarioDraft["load"];
-type SourceField = "csv_path" | "monthly_peak" | "annual_kwh" | "template_name" | "peak_month";
-
-// The fields each source uses. The backend rejects the others.
-const SOURCE_FIELDS: Record<Load["source"], readonly SourceField[]> = {
-  hourly_csv: ["csv_path"],
-  daily_csv: ["csv_path"],
-  monthly_total: ["monthly_peak"],
-  monthly_hourly_average: ["csv_path"],
-  annual_hourly_average: ["csv_path"],
-  annual_daily_average: ["csv_path"],
-  generic_monthly: ["monthly_peak", "peak_month"],
-  generic_annual: ["peak_month"],
-  generic_annual_total: ["annual_kwh", "peak_month"],
-  generic: ["peak_month"],
-  template: ["template_name", "annual_kwh"],
-};
 const TEMPLATES: readonly NonNullable<Load["template_name"]>[] = ["residential", "commercial", "industrial"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const uses = (field: SourceField) => SOURCE_FIELDS[scenario.draft.load.source]?.includes(field) ?? false;
-
-/** Drop what the new source does not use, or the backend rejects the scenario. */
-function clearUnusedFields() {
-  const load = scenario.draft.load;
-  load.daily_profile = null;
-  if (!uses("csv_path")) load.csv_path = null;
-  if (!uses("monthly_peak")) load.monthly_peak = null;
-  if (!uses("annual_kwh")) load.annual_kwh = null;
-  if (!uses("template_name")) load.template_name = null;
-  if (!uses("peak_month")) load.peak_month = "January";
-}
 
 function setMonth(index: number, event: Event) {
   // A month left blank stays null, which the backend reports as missing.
@@ -76,7 +50,7 @@ const thermalEnabled = computed({
           id="load-source"
           v-model="scenario.draft.load.source"
           class="w-full rounded-md border border-slate-300 px-3 py-2"
-          @change="clearUnusedFields"
+          @change="clearUnusedLoadFields(scenario.draft.load)"
         >
           <option v-for="(_, src) in SOURCE_FIELDS" :key="src" :value="src">{{ src }}</option>
         </select>

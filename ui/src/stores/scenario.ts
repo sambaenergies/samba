@@ -3,6 +3,7 @@ import { dump, load } from "js-yaml";
 
 import { validateScenario } from "@/api/validate";
 import type { ScenarioDraft, ValidationError } from "@/api/types";
+import { clearUnusedLoadFields } from "@/utils/loadSources";
 import { PYYAML_SCHEMA } from "@/utils/pyyamlSchema";
 import { fillScenarioDefaults } from "@/utils/schemaDefaults";
 
@@ -314,6 +315,7 @@ export const useScenarioStore = defineStore("scenario", {
         );
 
         const imported = fillScenarioDefaults(asRecord) as unknown as ScenarioDraft;
+        clearUnusedLoadFields(imported.load);
 
         this.draft = imported;
         this.baseline = cloneDraft(imported);

@@ -57,6 +57,25 @@ describe("YAML import", () => {
     });
   });
 
+  it("drops load fields the source does not use, which no input would show", async () => {
+    // The 6.0.0 UI kept csv_path and annual_kwh when the source changed, and exported them.
+    const leftovers = {
+      csv_path: "load.csv",
+      annual_kwh: 4000,
+      template_name: "residential",
+      monthly_peak: Array(12).fill(1),
+      daily_profile: Array(24).fill(1),
+    };
+    const { load } = await submittedFrom(JSON.stringify({ load: { source: "generic", scale_factor: 2, ...leftovers } }));
+    expect(load).toMatchObject({ source: "generic", scale_factor: 2 });
+    for (const field of Object.keys(leftovers)) {
+      expect(load[field]).toBeNull();
+    }
+
+    const csv = await submittedFrom("load: {source: hourly_csv, csv_path: load.csv, peak_month: July}");
+    expect(csv.load).toMatchObject({ csv_path: "load.csv", peak_month: "January" });
+  });
+
   it("fills gaps in an imported section with the schema defaults", async () => {
     const sent = await submittedFrom(
       "components: {inverter: {capex_per_kw: 1}, grid: {capacity_kw: 5}, pv: {capex_per_kw: 2}}",

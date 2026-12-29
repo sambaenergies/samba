@@ -179,7 +179,7 @@ def _missing_data_files(scene: Scenario, base_dir: Path) -> list[str]:
         or hp is not None
         or (thermal is not None and thermal.source == "degree_day")
     )
-    files: dict[str, str | None] = {"load.csv_path": load.csv_path}
+    files: dict[str, str | None] = {"load.csv_path": load.csv_path if load.reads_csv else None}
     if needs_weather and scene.weather.source == "csv":
         files["weather.csv_path"] = scene.weather.csv_path
     if thermal is not None and thermal.source == "csv":

@@ -359,6 +359,69 @@ class TestValidateCliRunner:
             "components.ev.presence_csv_path",
         ]
 
+    @pytest.mark.parametrize(
+        ("components", "load", "needed"),
+        [
+            ({"wind_turbine": {"turbine_model": "generic_100kw", "capex_per_unit": 1.0}}, {}, True),
+            ({}, {"thermal": {"source": "degree_day", "building_ua_kw_per_k": 0.5}}, True),
+            ({}, {"thermal": {"source": "csv", "heating_csv_path": "load.csv"}}, False),
+        ],
+        ids=["wind", "degree_day", "thermal_csv"],
+    )
+    def test_validate_checks_the_weather_file_for_wind_and_degree_days(
+        self, tmp_path: Path, components: dict[str, Any], load: dict[str, Any], needed: bool
+    ) -> None:
+        (tmp_path / "load.csv").touch()
+        grid_only = {"pv": None, "grid": {"capacity_kw": 9.0}}
+        missing = self._missing(tmp_path, components={**grid_only, **components}, load=load)
+        assert missing == (["weather.csv_path"] if needed else [])
+
+    def test_validate_ignores_files_of_sources_that_are_not_used(self, tmp_path: Path) -> None:
+        """Each path below is left over from a source that is no longer selected."""
+        ev = {"capacity_kwh": 40.0, "max_charge_kw": 7.0, "presence_csv_path": "ev.csv"}
+        heat_pump = {
+            "mode": "heating_only",
+            "cop_source": "fixed",
+            "fixed_cop_heating": 3.0,
+            "cop_dataset_path": "cop.csv",
+            "capex": 1.0,
+        }
+        thermal = {
+            "source": "degree_day",
+            "building_ua_kw_per_k": 0.5,
+            "heating_csv_path": "heat.csv",
+            "cooling_csv_path": "cool.csv",
+        }
+        assert (
+            self._missing(
+                tmp_path,
+                weather={"source": "nsrdb"},
+                load={"source": "generic", "thermal": thermal},
+                components={"ev": ev, "heat_pump": heat_pump},
+            )
+            == []
+        )
+
+    def test_validate_looks_for_the_ev_file_from_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """As a run does."""
+        (tmp_path / "load.csv").touch()
+        (tmp_path / "ev.csv").touch()
+        (tmp_path / "cwd").mkdir()
+        monkeypatch.chdir(tmp_path / "cwd")
+        ev = {
+            "capacity_kwh": 40.0,
+            "max_charge_kw": 7.0,
+            "presence_source": "csv",
+            "presence_csv_path": "ev.csv",
+        }
+        components = {"pv": None, "grid": {"capacity_kw": 9.0}, "ev": ev}
+        field = "components.ev.presence_csv_path"
+        assert self._missing(tmp_path, components=components) == [field]
+        (tmp_path / "cwd" / "ev.csv").touch()
+        assert self._missing(tmp_path, components=components) == []
+
     def test_validate_ignores_a_weather_file_the_run_does_not_read(self, tmp_path: Path) -> None:
         """Without PV, wind or thermal parts the weather file is never opened."""
         (tmp_path / "load.csv").touch()

@@ -10,6 +10,7 @@ respective sub-modules.
 
 from __future__ import annotations
 
+import logging
 import zoneinfo
 from typing import Literal
 
@@ -17,6 +18,8 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from samba.scenario.models._components import Components
 from samba.scenario.models._tariff import Tariff
+
+log = logging.getLogger(__name__)
 
 __all__ = [
     "SchemaVersion",
@@ -276,6 +279,16 @@ class Load(BaseModel):
             raise ValueError(f"monthly_peak must have exactly 12 elements, got {len(v)}")
         return v
 
+    @field_validator("peak_month")
+    @classmethod
+    def _peak_month(cls, v: str) -> str:
+        month = v.strip().capitalize()
+        if month not in ("January", "July"):
+            raise ValueError(
+                f"unknown value {v!r}. Use 'January' for a winter peak or 'July' for a summer peak"
+            )
+        return month
+
     @model_validator(mode="after")
     def _check_source_fields(self) -> Load:
         required = _LOAD_REQUIRED_FIELDS[self.source]
@@ -287,11 +300,19 @@ class Load(BaseModel):
         # and dump_scenario write every field out.
         unused = [
             name
-            for name in ("csv_path", "template_name", "daily_profile", "monthly_peak", "annual_kwh")
+            for name in ("template_name", "daily_profile", "monthly_peak", "annual_kwh")
             if name not in required and getattr(self, name) is not None
         ]
         if not self.source.startswith("generic") and self.peak_month != "January":
             unused.append("peak_month")
+        if self.csv_path is not None and not self.reads_csv:
+            # Accepted: the 6.0.0 UI exports a leftover csv_path with every source, and a
+            # path cannot be mistaken for a setting that changes the load.
+            log.warning(
+                "load.csv_path is not used when load.source='%s'; ignoring '%s'.",
+                self.source,
+                self.csv_path,
+            )
         if unused:
             raise ValueError(
                 "; ".join(
@@ -301,6 +322,11 @@ class Load(BaseModel):
                 )
             )
         return self
+
+    @property
+    def reads_csv(self) -> bool:
+        """Whether the source reads ''csv_path''."""
+        return "csv_path" in _LOAD_REQUIRED_FIELDS[self.source]
 
     @staticmethod
     def _alternative(name: str) -> str:
