@@ -15,30 +15,40 @@ const friendlyName = computed(() =>
   props.name.replace(/_/g, " ").replace(/\b\w/g, (match: string) => match.toUpperCase()),
 );
 
-// Components are heterogeneous; bind dynamically against the draft object.
+// Components are heterogeneous; bind dynamically against the draft object. An
+// optional component the scenario leaves out is null.
 const state = computed(
-  () => scenario.draft.components[props.name as keyof typeof scenario.draft.components] as Record<string, unknown>,
+  () => scenario.draft.components[props.name as keyof typeof scenario.draft.components] as Record<string, unknown> | null,
 );
 
 const fields = computed(() => COMPONENT_FIELDS[props.name] ?? []);
 
 // The inverter is a required component (no `enabled` flag): always shown.
-const hasToggle = computed(() => state.value != null && "enabled" in state.value);
-const isOn = computed(() => !hasToggle.value || state.value?.enabled === true);
+const hasToggle = computed(() => state.value == null || "enabled" in state.value);
+const isOn = computed({
+  get: () => !hasToggle.value || state.value?.enabled === true,
+  set: (on: boolean) => {
+    if (state.value) {
+      state.value.enabled = on;
+    } else if (on) {
+      scenario.addComponent(props.name);
+    }
+  },
+});
 </script>
 
 <template>
-  <div v-if="state" class="rounded-lg border border-slate-200">
+  <div class="rounded-lg border border-slate-200">
     <div class="flex items-center justify-between border-b border-slate-200 px-3 py-2">
       <h3 class="text-sm font-medium">{{ friendlyName }}</h3>
       <label v-if="hasToggle" class="inline-flex items-center gap-2 text-xs">
-        <input v-model="state.enabled" type="checkbox" />
+        <input v-model="isOn" type="checkbox" />
         <span>Enabled</span>
       </label>
       <span v-else class="text-xs text-slate-400">required</span>
     </div>
 
-    <div v-if="isOn" class="grid grid-cols-2 gap-3 px-3 py-3">
+    <div v-if="isOn && state" class="grid grid-cols-2 gap-3 px-3 py-3">
       <div v-for="field in fields" :key="field.key">
         <label class="mb-1 block text-xs font-medium">{{ field.label }}</label>
 

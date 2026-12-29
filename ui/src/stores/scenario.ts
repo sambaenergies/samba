@@ -1,8 +1,9 @@
 import { defineStore } from "pinia";
-import { dump, load } from "js-yaml";
+import { dump, load, YAML11_SCHEMA } from "js-yaml";
 
 import { validateScenario } from "@/api/validate";
 import type { ScenarioDraft, ValidationError } from "@/api/types";
+import { fillScenarioDefaults } from "@/utils/schemaDefaults";
 
 const COMPONENT_ORDER = [
   "pv",
@@ -30,8 +31,9 @@ const TOP_LEVEL_KEYS: Array<keyof ScenarioDraft> = [
 ];
 
 // A complete, schema-valid default scenario (validated against the backend
-// `/validate` endpoint — 0 errors, Run enabled). All components are present so
-// the editor cards always bind a real object; `enabled` flags select what's on.
+// `/validate` endpoint — 0 errors, Run enabled). All components are present;
+// `enabled` flags select what's on. An imported scenario may leave components
+// out (null), and `addComponent` then takes its starting values from here.
 // Mirrors examples/base_scenario.yaml (off-grid PV + battery + diesel).
 function createDefaultDraft(): ScenarioDraft {
   return {
@@ -184,53 +186,6 @@ function cloneDraft(draft: ScenarioDraft): ScenarioDraft {
   return JSON.parse(JSON.stringify(draft)) as ScenarioDraft;
 }
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-/** Recursively overlay `source` onto `target` (arrays/primitives replace). */
-function deepMerge(
-  target: Record<string, unknown>,
-  source: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...target };
-  for (const [key, value] of Object.entries(source)) {
-    out[key] = isPlainObject(value) && isPlainObject(out[key])
-      ? deepMerge(out[key] as Record<string, unknown>, value)
-      : value;
-  }
-  return out;
-}
-
-/**
- * Merge an imported scenario onto a full default draft so omitted fields keep
- * sensible defaults. Components the YAML omits (or sets null) are kept as
- * bindable default objects turned **off**, preserving the editor's
- * "every component present" invariant without changing the imported scenario's
- * meaning.
- */
-function mergeImportedDraft(imported: Record<string, unknown>): ScenarioDraft {
-  const merged = deepMerge(
-    createDefaultDraft() as unknown as Record<string, unknown>,
-    imported,
-  ) as unknown as ScenarioDraft;
-
-  const importedComps = isPlainObject(imported.components) ? imported.components : {};
-  const defaults = createDefaultDraft().components as unknown as Record<string, Record<string, unknown>>;
-  const comps = merged.components as unknown as Record<string, Record<string, unknown> | null>;
-  for (const name of COMPONENT_ORDER) {
-    const provided = name in importedComps && importedComps[name] != null;
-    if (!provided) {
-      const fallback = { ...defaults[name] };
-      if ("enabled" in fallback) {
-        fallback.enabled = false;
-      }
-      comps[name] = fallback;
-    }
-  }
-  return merged;
-}
-
 function normalizeValidationErrors(errors: unknown): ValidationError[] {
   if (!Array.isArray(errors)) {
     return [];
@@ -337,9 +292,16 @@ export const useScenarioStore = defineStore("scenario", {
       this.updateDirtyFlag();
       this.scheduleValidate();
     },
+    /** Switch on a component the scenario does not have, starting from the editor's defaults. */
+    addComponent(name: string) {
+      const components = this.draft.components as unknown as Record<string, unknown>;
+      const defaults = createDefaultDraft().components as unknown as Record<string, object>;
+      components[name] = { ...defaults[name], enabled: true };
+    },
     async importYaml(text: string) {
       try {
-        const parsed = load(text);
+        // The backend's loader reads YAML 1.1, where `on`/`no` are booleans and `<<` merges.
+        const parsed = load(text, { schema: YAML11_SCHEMA });
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
           this.validationErrors = [{ path: [], message: "YAML must be a scenario object.", severity: "error" }];
           return;
@@ -350,10 +312,10 @@ export const useScenarioStore = defineStore("scenario", {
           (key) => !TOP_LEVEL_KEYS.includes(key as keyof ScenarioDraft),
         );
 
-        const merged = mergeImportedDraft(asRecord);
+        const imported = fillScenarioDefaults(asRecord) as unknown as ScenarioDraft;
 
-        this.draft = merged;
-        this.baseline = cloneDraft(merged);
+        this.draft = imported;
+        this.baseline = cloneDraft(imported);
         this.isDirty = false;
         this.validationErrors = unknownKeys.map((key) => ({
           path: [key],

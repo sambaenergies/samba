@@ -43,4 +43,22 @@ describe("ComponentCard", () => {
     expect(options).toContain("monofacial");
     expect(options).toContain("bifacial");
   });
+
+  it("offers a component the scenario leaves out as off, and adds it when switched on", async () => {
+    const store = useScenarioStore();
+    store.draft.components.grid = null;
+
+    const wrapper = mount(ComponentCard, {
+      props: { name: "grid" },
+      global: { plugins: [pinia] },
+    });
+
+    const toggle = wrapper.find('input[type="checkbox"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+    expect(store.draft.components.grid).toBeNull();
+
+    await toggle.setValue(true);
+    expect(store.draft.components.grid).toMatchObject({ enabled: true, capacity_kw: 100 });
+    expect(wrapper.findAll('input[type="number"]').length).toBeGreaterThan(0);
+  });
 });
