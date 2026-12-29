@@ -71,16 +71,14 @@ All monetary values are in the scenario's `project.currency`.
 ## `sizing.csv`
 
 ```csv
-component,capacity,unit
-pv,6.3,kW
-battery_energy,12.4,kWh
-inverter,4.8,kW
-wind_turbine,0.0,kW
-diesel_generator,0.0,kW
+component,capacity,unit,count,capital_cost
+pv,6.3,kW,1,5670.0
+battery_energy,12.4,kWh,1,2480.0
+inverter,4.8,kW,1,960.0
 ```
 
-Components with capacity `0.0` were either disabled in the scenario or sized to zero
-by the optimiser.
+A component has a row only if its capacity or capital cost is above zero. Components
+that are absent, disabled, or sized to zero at no cost are left out.
 
 ---
 

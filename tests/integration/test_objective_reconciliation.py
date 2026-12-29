@@ -15,7 +15,7 @@ the project, so that annuity-versus-salvage differences do not enter.
 
 ``KNOWN_MISMATCHES`` lists features that are priced differently today. They are
 strict expected failures: fixing one makes its test fail until it is moved to
-``RECONCILED``.
+``RECONCILED``. The list covers the features tried here and is not exhaustive.
 """
 
 from __future__ import annotations
@@ -142,15 +142,14 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
         "escalation is applied only in the report",
         _case({"grid": _GRID}, project={"grid_escalation_rate": 0.03}),
     ),
-    "wind_turbine_count": (
-        "the solver may build part of the fleet, the report bills every unit",
+    "wind_turbine": (
+        "the solver may build none or part of the fleet, the report bills every unit",
         _case(
             {
                 "grid": _GRID,
                 "pv": _FIXED_PV,
                 "wind_turbine": {
                     "turbine_model": "generic_10kw",
-                    "count": 2,
                     "capex_per_unit": 450_000.0,
                     "lifetime_years": _LIFETIME,
                 },

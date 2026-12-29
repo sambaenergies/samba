@@ -540,6 +540,7 @@ class TestDisabledComponents:
             GasSupply,
             Grid,
             HeatPump,
+            ThermalStorage,
             WindTurbine,
         )
 
@@ -558,6 +559,7 @@ class TestDisabledComponents:
             "ev": EV(capacity_kwh=60.0, max_charge_kw=7.0, capex=2_000.0),
             "heat_pump": HeatPump(capex=8_000.0, model_name="any"),
             "gas_supply": GasSupply(),
+            "thermal_storage": ThermalStorage(),
         }
 
     @staticmethod
@@ -583,7 +585,17 @@ class TestDisabledComponents:
         return compute_kpis(scenario, _dispatch_result({}, eload=np.full(8760, 1.0)), tariff)
 
     @pytest.mark.parametrize(
-        "name", ["pv", "battery", "wind_turbine", "grid", "ev", "heat_pump", "gas_supply"]
+        "name",
+        [
+            "pv",
+            "battery",
+            "wind_turbine",
+            "grid",
+            "ev",
+            "heat_pump",
+            "gas_supply",
+            "thermal_storage",
+        ],
     )
     def test_disabled_equals_absent(self, name: str) -> None:
         off = self._blocks()[name].model_copy(update={"enabled": False})
