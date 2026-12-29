@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 dependencies = [
-    "oemof-solph>=0.6.2,<0.7",  # 0.6.2: nominal_capacity API, minimum/maximum Flow kwargs, Results class; <0.7 until 0.7.x API verified
+    "oemof-solph>=0.6.2,<0.6.6",  # 0.6.2: nominal_capacity API, minimum/maximum Flow kwargs, Results class; 0.6.6 makes Model.solver_results read-only, which the HiGHS path assigns to
     "pyomo>=6.0",
     "highspy>=1.5",         # HiGHS LP/MIP solver — pip-installable, cross-platform
     "pydantic>=2.0",

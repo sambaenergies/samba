@@ -38,7 +38,8 @@ def _calendar() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def _winter_summer_season(day_of_year: np.ndarray) -> np.ndarray:
     """A 1.0-mean seasonal multiplier peaking in winter and summer (two humps)."""
     # cos with period of half a year gives peaks near Jan and Jul.
-    return 1.0 + 0.20 * np.cos(4.0 * np.pi * (day_of_year - 15) / 365.0)
+    season: np.ndarray = 1.0 + 0.20 * np.cos(4.0 * np.pi * (day_of_year - 15) / 365.0)
+    return season
 
 
 def build_template_profile(name: str) -> np.ndarray:

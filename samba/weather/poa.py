@@ -113,7 +113,8 @@ def calc_cell_temp(
     np.ndarray, shape (8760,)
         Cell temperature [degC].
     """
-    return tamb_c + ((noct_celsius - 20.0) / 800.0) * poa
+    t_cell: np.ndarray = tamb_c + ((noct_celsius - 20.0) / 800.0) * poa
+    return t_cell
 
 
 def calc_pv_power_per_kwp(
@@ -147,4 +148,5 @@ def calc_pv_power_per_kwp(
         Per-unit power output [kWh per kW_p], clipped to [0, 1].
     """
     power = (poa / 1000.0) * (1.0 + temp_coeff * (t_cell - 25.0)) * derating
-    return np.clip(power, 0.0, 1.0)
+    clipped: np.ndarray = np.clip(power, 0.0, 1.0)
+    return clipped

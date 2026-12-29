@@ -10,6 +10,15 @@ are listed for history without comparison links.
 
 ## [Unreleased]
 
+### Fixed
+
+- Fresh installs could not solve any scenario with the default HiGHS solver:
+  `oemof-solph` 0.6.6 made `Model.solver_results` read-only, and the previous
+  `<0.7` bound let it in. The dependency is now capped at `<0.6.6`.
+- `validate_energy_balance` no longer reports a violation when surplus PV is
+  dumped on the DC side of the inverter, which HiGHS 1.16 does where earlier
+  versions dumped on the AC side.
+
 ## [6.0.0] - 2026-08-24
 
 Contract release. The HTTP surface, its error envelope, and the published
