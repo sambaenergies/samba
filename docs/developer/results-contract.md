@@ -134,9 +134,14 @@ Top-level structure:
   "npc": 82451.23,
   "lcoe": 0.187,
   "crf": 0.0707,
-  "cashflow_table": [ ... ]
+  "cashflow_annual": [ ... ]
 }
 ```
+
+`cashflow_annual` has one row per year from 0 to the project lifetime, in real terms.
+Discounting its `total` column at the real discount rate gives `npc`. The `fuel` column
+holds diesel and gas, including the gas service charge; the separate `fuel` block covers
+diesel only.
 
 ---
 

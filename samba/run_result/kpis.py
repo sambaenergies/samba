@@ -378,13 +378,15 @@ def compute_kpis(
     _gs_on = gs is not None and bool(getattr(gs, "enabled", False))
     annual_gas_kwh_th = float(_gas_econ.get("annual_consumption_kwh_th", 0.0))
     annual_gas_cost_usd = float(_gas_econ.get("annual_cost_usd", 0.0))
+    total_gas_cost = float(_gas_econ.get("fuel_npv", 0.0)) + float(
+        _gas_econ.get("service_npv", 0.0)
+    )
     _gas_co2 = gs.co2_per_kwh_th if _gs_on and gs is not None else 0.205
     annual_gas_co2_kg = annual_gas_kwh_th * _gas_co2
     gas_boiler_capex = float(_gas_econ.get("capex", 0.0))
     gas_boiler_npc = (
         gas_boiler_capex
-        + float(_gas_econ.get("fuel_npv", 0.0))
-        + float(_gas_econ.get("service_npv", 0.0))
+        + total_gas_cost
         + (economics["replacement_schedule"].get("gas_boiler", {}).get("npv", 0.0))
         + float(economics["om_annual_npv"].get("gas_boiler", 0.0))
         - float(economics["salvage"].get("gas_boiler", 0.0))
@@ -395,7 +397,9 @@ def compute_kpis(
     lcoe = annual_cost / total_load_served if total_load_served > 0.0 else 0.0
 
     # Operating cost: annualised non-capital costs
-    operating_cost = (total_om_cost + total_fuel_cost + total_grid_cost_net) * crf_val
+    operating_cost = (
+        total_om_cost + total_fuel_cost + total_gas_cost + total_grid_cost_net
+    ) * crf_val
 
     monthly_grid_kwh, monthly_grid_cost = _monthly_grid_statistics(dispatch, tariff_arrays)
 

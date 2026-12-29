@@ -419,6 +419,18 @@ _ECONOMICS_TOP_KEYS = {
     "cashflow_annual",
 }
 
+_ALL_COMPONENTS = (
+    "pv",
+    "battery",
+    "wind_turbine",
+    "diesel_generator",
+    "grid",
+    "ev",
+    "heat_pump",
+    "gas_supply",
+    "thermal_storage",
+)
+
 _SIZING_COLS = {"component", "capacity", "unit", "count", "capital_cost"}
 
 
@@ -748,6 +760,107 @@ class TestThermalAndEvCosts:
             "kW",
             900.0,
         ]
+
+
+# ===========================================================================
+# Cashflow table against NPC
+# ===========================================================================
+
+
+class TestCashflowTableEqualsNpc:
+    """Discounting the cashflow table must give the reported NPC."""
+
+    @staticmethod
+    def _run(components: dict[str, Any], **project: Any) -> tuple[Any, Any]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, DemandCharge, DieselGenerator, Inverter
+
+        base: dict[str, Any] = {
+            "inverter": Inverter(capacity_kw=5.0, capex_per_kw=200.0, opex_per_kw_yr=4.0),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=5.0, capex_per_kw=500.0, opex_per_kw_yr=9.0, fuel_price_per_l=0.9
+            ),
+        }
+        scenario = _make_scenario()
+        scenario = scenario.model_copy(
+            update={
+                "components": Components(**(base | components)),
+                "project": scenario.project.model_copy(update=project),
+                "tariff": scenario.tariff.model_copy(
+                    update={"demand_charge": DemandCharge(rate_per_kw_month=8.0)}
+                ),
+            }
+        )
+        dispatch = _dispatch_result(
+            {"wt_kw": 20.0, "thermal_storage_heating_kwh_th": 30.0},
+            eload=np.full(8760, 5.0),
+            dg_gen=np.full(8760, 1.0),
+            grid_buy=np.full(8760, 3.0 if "grid" in components else 0.0),
+            grid_sell=np.full(8760, 1.0 if "grid" in components else 0.0),
+            gas_boiler_input_kw_th=np.full(8760, 2.0),
+        )
+        tariff = _tariff_arrays()
+        tariff.service_charge = np.full(12, 25.0)
+        kpis, econ, _ = compute_kpis(scenario, dispatch, tariff)
+        return kpis, econ
+
+    @staticmethod
+    def _blocks() -> dict[str, Any]:
+        """One block of every type, with lifetimes that give replacement and salvage."""
+        from samba.scenario.models import GasSupply, GasTariff, ThermalStorage
+
+        blocks = TestDisabledComponents._blocks()
+        blocks["gas_supply"] = GasSupply(
+            lifetime_years=10,
+            tariff=GasTariff(rate_type="flat", flat_rate=0.05, monthly_service_charge=12.0),
+        )
+        blocks["thermal_storage"] = ThermalStorage(opex_per_year=30.0)
+        blocks["heat_pump"] = blocks["heat_pump"].model_copy(update={"opex_per_year": 150.0})
+        blocks["ev"] = blocks["ev"].model_copy(update={"opex_per_year": 40.0})
+        return blocks
+
+    @staticmethod
+    def _discounted(econ: dict[str, Any], column: str = "total") -> float:
+        # The scenario's rate, not the rounded one in the report.
+        r = (0.08 - 0.025) / 1.025
+        return sum(row[column] / (1 + r) ** row["year"] for row in econ["cashflow_annual"])
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            ("diesel_generator",),
+            ("pv",),
+            ("battery",),
+            ("wind_turbine",),
+            ("grid",),
+            ("ev",),
+            ("heat_pump",),
+            ("gas_supply",),
+            ("gas_supply", "thermal_storage"),
+            tuple(_ALL_COMPONENTS),
+        ],
+        ids=lambda names: "all" if len(names) > 2 else names[-1],
+    )
+    def test_every_component(self, names: tuple[str, ...]) -> None:
+        blocks = self._blocks()
+        _, econ = self._run({name: blocks[name] for name in names})
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_with_incentive(self) -> None:
+        _, econ = self._run(self._blocks(), re_incentive_rate=0.3)
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_operating_cost_includes_gas(self) -> None:
+        gas = self._blocks()["gas_supply"]
+        with_gas, _ = self._run({"gas_supply": gas})
+        without, _ = self._run({})
+
+        # Boiler O&M, 2 kW of gas at 0.05 all year, and twelve service charges.
+        assert with_gas["operating_cost"] - without["operating_cost"] == pytest.approx(
+            100 + 8760 * 2 * 0.05 + 12 * 12, abs=0.001
+        )
 
 
 # ===========================================================================

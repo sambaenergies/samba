@@ -275,7 +275,8 @@ def build_economics(
         n=n,
         total_investment=total_investment,
         costs=costs,
-        fuel_annual=fuel_annual_cost,
+        # Gas is a fuel: its purchase and service charges share the fuel column.
+        fuel_annual=fuel_annual_cost + annual_gas_cost,
         grid_annual=grid_breakdown["annual_energy_net_yr1"]
         + grid_breakdown["annual_service_charge"]
         + grid_breakdown["annual_demand_charge_yr1"],
