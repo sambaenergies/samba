@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import re
 
 import numpy as np
 import pytest
@@ -137,9 +138,10 @@ class TestSingleColumn:
         "text",
         [
             "\n".join(f"{h},0.6" for h in range(8760)),
+            "\n".join(f"3,{h % 24}" for h in range(8760)),
             "timestamp,kw\n" + "\n".join(f"2025-01-01 {h % 24}:00,0.6" for h in range(8760)),
         ],
-        ids=["hour index", "timestamp with header"],
+        ids=["hour index", "hour after a whole number", "timestamp with header"],
     )
     def test_two_column_load_is_rejected(self, tmp_path: pathlib.Path, text: str) -> None:
         """The first column, an hour index, used to be read as the load."""
@@ -168,6 +170,54 @@ class TestSingleColumn:
         (tmp_path / "d.csv").write_text("0.6,\n" * 24)
         arr = expand_load(Load(source="daily_csv", csv_path="d.csv"), base_dir=tmp_path)
         assert np.all(arr == 0.6)
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ("load_kw\n" + "0.6\n" * 24, r"has 'load_kw' where a number .* with no header row"),
+            ('"0,6"\n' * 24, "has '0,6' where a number .* with a decimal point"),
+            ("1,5\n" * 24, r"2 columns .* If these are decimal commas \(1,5\), write"),
+            ("load_kw\n" + "1,5\n" * 24, "cannot read"),
+            ("", "cannot read"),
+        ],
+        ids=["header", "quoted decimal comma", "decimal comma", "header and two values", "empty"],
+    )
+    def test_bad_load_csv_message(self, tmp_path: pathlib.Path, text: str, message: str) -> None:
+        from samba.load_profiles import expand_load
+        from samba.scenario.models import Load
+
+        (tmp_path / "d.csv").write_text(text)
+        with pytest.raises(ValueError, match=r"^load.csv_path: ") as exc:
+            expand_load(Load(source="daily_csv", csv_path="d.csv"), base_dir=tmp_path)
+        assert "d.csv'" in str(exc.value)
+        assert re.search(message, str(exc.value))
+        assert "Remove" not in str(exc.value)
+
+    @pytest.mark.parametrize(
+        ("header", "end"), [("heat", ""), ("heat", ","), ("heat,", ","), ("heat,", "")]
+    )
+    def test_one_column_thermal_load(self, tmp_path: pathlib.Path, header: str, end: str) -> None:
+        from samba.load_profiles.thermal import load_thermal_loads
+        from samba.scenario.models import ThermalLoad
+
+        rows = [f"{h % 7}.5{end}" for h in range(8760)]
+        (tmp_path / "t.csv").write_text("\n".join([header, *rows]))
+        thermal = ThermalLoad(source="csv", heating_csv_path="t.csv")
+        heating = load_thermal_loads(thermal, base_dir=tmp_path).heating
+        np.testing.assert_array_equal(heating, np.arange(8760) % 7 + 0.5)
+
+    @pytest.mark.parametrize("header", ["heat", "heat,hour"])
+    def test_thermal_load_followed_by_the_hour_is_rejected(
+        self, tmp_path: pathlib.Path, header: str
+    ) -> None:
+        """With one header name, pandas takes the first column as the index."""
+        from samba.load_profiles.thermal import load_thermal_loads
+        from samba.scenario.models import ThermalLoad
+
+        (tmp_path / "t.csv").write_text("\n".join([header, *(f"1.5,{h}" for h in range(8760))]))
+        thermal = ThermalLoad(source="csv", heating_csv_path="t.csv")
+        with pytest.raises(ValueError, match="has 2 columns.*Remove the others"):
+            load_thermal_loads(thermal, base_dir=tmp_path)
 
     @pytest.mark.parametrize("field", ["heating_csv_path", "cooling_csv_path"])
     def test_two_column_thermal_load_is_rejected(self, tmp_path: pathlib.Path, field: str) -> None:

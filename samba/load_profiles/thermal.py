@@ -21,9 +21,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
-from samba.load_profiles.expander import single_column
+from samba.load_profiles.expander import read_single_column
 
 if TYPE_CHECKING:
     from samba.scenario.models import ThermalLoad
@@ -91,7 +90,7 @@ def _read_single_csv(path: str | Path, field: str) -> np.ndarray:
     The CSV must have exactly one header row followed by 8760 rows of numeric
     data (same convention as test helpers and documentation examples).
     """
-    arr = single_column(pd.read_csv(path), path, field, "after a header row")
+    arr = read_single_column(path, field, header=True)
     if len(arr) != _HOURS_PER_YEAR:
         raise ValueError(f"Thermal CSV '{path}' must have {_HOURS_PER_YEAR} rows; got {len(arr)}.")
     if np.any(arr < 0.0):

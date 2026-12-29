@@ -29,30 +29,59 @@ HOURS_IN_YEAR = 8760
 # ---------------------------------------------------------------------------
 
 
-def single_column(
-    df: pd.DataFrame, path: str | pathlib.Path, field: str, header: str
-) -> np.ndarray:
-    """Return the only column of the load file *df*.
+def _looks_like_decimal_commas(df: pd.DataFrame) -> bool:
+    """Whether the two columns of *df* could be numbers such as ''1,5'' split at the comma."""
+    if df.shape[1] != 2 or not all(pd.api.types.is_numeric_dtype(t) for t in df.dtypes):
+        return False
+    whole = bool((df.dropna() % 1 == 0).all(axis=None))
+    counts_up = (df.diff() == 1).mean() > 0.5  # an hour or row number
+    return whole and not counts_up.any()
 
-    *field* names its scenario setting and *header* says whether the file has a header row.
 
-    Raises ''ValueError'' if there are more, rather than guess which one is the load.
+def read_single_column(path: str | pathlib.Path, field: str, *, header: bool) -> np.ndarray:
+    """Read the only column of a load file.
+
+    *field* names its scenario setting; *header* says whether the first row is a header.
+
+    Raises ''ValueError'' if there are more columns, rather than guess which one is the load.
     """
+    row_rule = "after a header row" if header else "with no header row"
+    try:
+        df = pd.read_csv(path, header=0 if header else None)
+    except ValueError as exc:  # includes the pandas parser errors
+        raise ValueError(f"{field}: cannot read '{path}': {exc}") from exc
+    if not isinstance(df.index, pd.RangeIndex):
+        df = df.reset_index()  # rows longer than the header: pandas took the first values as index
     df = df.dropna(axis="columns", how="all")  # a trailing comma adds an empty column
+    if df.empty:
+        raise ValueError(f"{field}: '{path}' has no values.")
     if df.shape[1] != 1:
+        if _looks_like_decimal_commas(df):
+            advice = " If these are decimal commas (1,5), write decimal points (1.5)."
+        else:
+            advice = " Remove the others, such as hour numbers or timestamps."
         raise ValueError(
             f"{field}: '{path}' has {df.shape[1]} columns but must have one: the load, "
-            f"one value per row {header}. Remove the others, such as hour numbers or timestamps."
+            f"one value per row {row_rule}.{advice}"
         )
-    values: np.ndarray = df.iloc[:, 0].to_numpy(dtype=np.float64)
+    column = df.iloc[:, 0]
+    bad = column[pd.to_numeric(column, errors="coerce").isna() & column.notna()]
+    if not bad.empty:
+        raise ValueError(
+            f"{field}: '{path}' has {bad.iloc[0]!r} where a number is expected. It must have one "
+            f"value per row {row_rule}, with a decimal point and no unit."
+        )
+    values: np.ndarray = column.to_numpy(dtype=np.float64)
     return values
 
 
 def _read_csv_1d(path: pathlib.Path, expected_rows: int | None) -> np.ndarray:
     """Read a single-column CSV.  Raises ''ValueError'' if row count mismatches."""
-    arr = single_column(pd.read_csv(path, header=None), path, "load.csv_path", "with no header row")
+    arr = read_single_column(path, "load.csv_path", header=False)
     if expected_rows is not None and len(arr) != expected_rows:
-        raise ValueError(f"CSV '{path}' must have exactly {expected_rows} rows; found {len(arr)}.")
+        raise ValueError(
+            f"load.csv_path: '{path}' must have exactly {expected_rows} rows; found {len(arr)}."
+        )
     return arr
 
 
