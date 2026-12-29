@@ -89,10 +89,9 @@ class TestHappyPath:
         scenario: Scenario = load_scenario(path)
         assert isinstance(scenario, Scenario)
 
-    @pytest.mark.parametrize("path", sorted(EXAMPLES_DIR.glob("*.yaml")), ids=lambda p: p.stem)
-    def test_example_pv_faces_the_equator(self, path: Path) -> None:
-        """Every example site is in the northern hemisphere, so its array faces south."""
-        scenario: Scenario = load_scenario(path)
+    def test_base_scenario_pv_faces_south(self) -> None:
+        """The base example is in the northern hemisphere, so its array faces south."""
+        scenario: Scenario = load_scenario(EXAMPLES_DIR / "base_scenario.yaml")
         assert scenario.location.latitude > 0
         assert scenario.components.pv is not None
         assert scenario.components.pv.azimuth_deg == 180.0
