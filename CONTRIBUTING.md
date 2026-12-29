@@ -182,11 +182,11 @@ service, with the newest dependencies `pyproject.toml` allows, for a build of
 `main` and for the release on PyPI. If only the PyPI jobs fail, users are
 affected until the next release. One more job uses the oldest allowed versions;
 if it fails, raise the minimum in `pyproject.toml` to a version that works.
-To run it locally:
+To check the release on PyPI locally:
 
 ```bash
-uv run --no-project --isolated --with "samba-core[cli]" \
-  python scripts/smoke_test_install.py
+uv run --no-project --isolated --with "samba-core[cli,service]" \
+  python scripts/smoke_test_install.py --service
 ```
 
 ## Branch protection & CI gates

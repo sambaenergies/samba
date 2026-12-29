@@ -91,8 +91,8 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           wheel=$(ls "$GITHUB_WORKSPACE"/dist/*.whl)
-          uv run --no-project --isolated --python "$PYTHON_VERSION" --with "${wheel}[cli]" \
-            python "$GITHUB_WORKSPACE/scripts/smoke_test_install.py" --tag "$TAG"
+          uv run --no-project --isolated --python "$PYTHON_VERSION" --with "${wheel}[cli,service]" \
+            python "$GITHUB_WORKSPACE/scripts/smoke_test_install.py" --service --tag "$TAG"
 
   publish-testpypi:
     name: Publish to TestPyPI (dry run)
