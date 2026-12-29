@@ -4,7 +4,7 @@
   "source": "samba_lp",
   "samba_version": "3.0.0",
   "run_date": "2026-03-03",
-  "notes": "LP sizes PV~2.2 kW, no battery. Thermal storage invested (~479 USD capex). Gas boiler installed as backup but unused (annual_gas_consumption=0). Invariant: renewable_fraction>0.25, gas_unused.",
+  "notes": "LP sizes PV~1.6 kW, no battery. Thermal storage invested (~454 USD capex). Gas boiler installed as backup but unused (annual_gas_consumption=0). Invariant: renewable_fraction>0.20, gas_unused.",
   "kpis": {
     "npc": 36000.7571,
     "lcoe": 0.239907,

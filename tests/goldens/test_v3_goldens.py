@@ -355,7 +355,7 @@ def test_g18_full_coupled_pv_hp_gas_kpis_and_invariants() -> None:
     """g18: Full integration — PV + Battery + Grid + HP + Thermal Storage + Gas Boiler.
 
     LP sizes PV; gas boiler is installed but economically unused (PV+HP cheaper).
-    renewable_fraction > 0.25; annual_gas_consumption ≈ 0.
+    renewable_fraction > 0.20; annual_gas_consumption ≈ 0.
     """
     scenario_dir = _scenario_dir("g18_full_coupled_pv_hp_gas")
     scenario = load_golden_scenario(scenario_dir)
