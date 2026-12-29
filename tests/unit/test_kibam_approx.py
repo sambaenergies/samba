@@ -39,12 +39,12 @@ class TestComputeKiBaMlimits:
         assert limits["c_rate_ch_limit"] < 1.0
 
     def test_limits_positive(self) -> None:
-        """All returned limits must be non-negative."""
+        """A usable battery has a real charge and discharge limit."""
         limits = compute_kibam_limits(_DEFAULT_KIBAM, capacity_kwh=20.0, soc_min=0.1, soc_max=0.95)
-        assert limits["c_rate_dch_limit"] >= 0.0
-        assert limits["c_rate_ch_limit"] >= 0.0
-        assert limits["pdch_max_kw"] >= 0.0
-        assert limits["pch_max_kw"] >= 0.0
+        assert limits["c_rate_dch_limit"] > 0.0
+        assert limits["c_rate_ch_limit"] > 0.0
+        assert limits["pdch_max_kw"] > 0.0
+        assert limits["pch_max_kw"] > 0.0
 
     def test_absolute_and_relative_consistent(self) -> None:
         """c_rate_dch_limit * capacity_kwh == pdch_max_kw."""

@@ -80,7 +80,7 @@ thermal) are solved by SAMBA and pinned as regression baselines. Each must satis
 
 - Energy balance satisfied (supply = demand + losses at every timestep)
 - Reliability constraints satisfied (LPSP ≤ target)
-- KPI agreement with the pinned baseline within tolerance: LCOE ±10%, component sizing ±20%, generation/consumption ±5%
+- KPI agreement with the pinned baseline within the tolerances in each `reference.json`; NPC and LCOE may differ by at most 1%
 - All deviations explainable by physical or formulation reasoning
 
 Baselines are re-captured whenever a model is intentionally changed, with the reason
@@ -93,4 +93,4 @@ A PyPI package (`samba-core`) with:
 - `pip install samba-core[cli]`
 - `samba run scenario.yaml` produces a complete, reproducible results directory
 - Full documentation: installation, quickstart, results interpretation, known limitations
-- 22 golden scenarios passing in CI (electrical, EV, thermal, demand-charge/NEM, bifacial)
+- Golden scenarios passing in CI (electrical, EV, thermal, demand-charge/NEM, bifacial)

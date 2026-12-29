@@ -57,6 +57,7 @@ def _extract_v3_kpis(result: Any) -> dict[str, Any]:
     kpis["renewable_fraction"] = float(result.kpis.get("renewable_fraction", 0.0))
     kpis["annual_diesel_l"] = float(result.kpis.get("dg_fuel_consumption_liters", 0.0))
     kpis["total_grid_bought"] = float(result.kpis.get("total_grid_bought", 0.0))
+    kpis["total_emissions_kg"] = float(result.kpis.get("total_emissions_kg", 0.0))
 
     # v3 thermal — heat pump
     kpis["annual_heat_produced_kwh"] = float(result.kpis.get("annual_heat_produced_kwh", 0.0))

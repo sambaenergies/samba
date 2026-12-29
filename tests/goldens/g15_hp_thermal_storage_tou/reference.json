@@ -19,18 +19,19 @@
     "annual_heating_demand_kwh_th": 43800.0,
     "annual_hp_elec_kwh": 9256.6092,
     "thermal_storage_capex": 45.42,
-    "annual_thermal_storage_cycles": 596.5791
+    "annual_thermal_storage_cycles": 596.5791,
+    "total_emissions_kg": 6102.6437
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "absolute",
@@ -91,6 +92,11 @@
       "type": "relative",
       "value": 0.15,
       "note": "\u00b115% \u2014 cycle counting depends on dispatch"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }

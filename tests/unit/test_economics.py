@@ -477,13 +477,12 @@ class TestComputeKpis:
         assert isinstance(sizing, pd.DataFrame)
 
     def test_lcoe_decreases_with_higher_load(self) -> None:
-        """More served load → lower LCOE (same capital cost)."""
+        """Same cost spread over 20 times the load gives a 20 times lower LCOE."""
         kpis_low, _, _ = self._run(eload_kw=1.0)
         kpis_high, _, _ = self._run(eload_kw=20.0)
-        # When load served is non-zero in both cases (no unmet), higher load → lower LCOE
-        # But here eload is just set and no actual generation follows it, so total_load_served
-        # increases while NPC stays same → LCOE decreases.
-        assert kpis_high["total_load_served"] > kpis_low["total_load_served"]
+        # eload is set without matching generation, so NPC is the same in both runs.
+        assert kpis_high["npc"] == kpis_low["npc"]
+        assert kpis_low["lcoe"] == pytest.approx(20 * kpis_high["lcoe"], rel=1e-4)
 
     def test_re_incentive_reduces_investment(self) -> None:
         from samba.run_result.kpis import compute_kpis

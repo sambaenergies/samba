@@ -153,7 +153,7 @@ class TestDecliningBlockSchemaRejection:
 class TestGridOnlyEndogenousSolve:
     @skip_no_solver
     def test_solve_completes(self) -> None:
-        """Endogenous tiered tariff with grid-only (no battery) solves without error."""
+        """The grid carries the whole load when it is the only supply."""
         scenario = _base_scenario(
             tariff={
                 "buy": {
@@ -163,8 +163,8 @@ class TestGridOnlyEndogenousSolve:
                 }
             }
         )
-        dr, _, kpis = _compile_solve_extract(scenario)
-        assert dr is not None
+        dr, _, _ = _compile_solve_extract(scenario)
+        np.testing.assert_allclose(dr.dispatch["grid_buy"], _LOAD_KW, atol=1e-6)
 
     @skip_no_solver
     def test_monthly_grid_kwh_is_12_values(self) -> None:
@@ -185,12 +185,14 @@ class TestGridOnlyEndogenousSolve:
         assert sum(kpis["monthly_grid_kwh"]) == pytest.approx(kpis["total_grid_bought"], rel=1e-3)
 
     @skip_no_solver
-    def test_all_monthly_grid_kwh_non_negative(self) -> None:
+    def test_monthly_grid_kwh_follows_the_calendar(self) -> None:
+        """A flat 3 kW load imports 72 kWh for each day of the month."""
         scenario = _base_scenario(
             tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
         )
         _, _, kpis = _compile_solve_extract(scenario)
-        assert all(v >= 0 for v in kpis["monthly_grid_kwh"])
+        days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        assert kpis["monthly_grid_kwh"] == pytest.approx([72.0 * d for d in days], rel=1e-4)
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +237,7 @@ class TestV1V2Equivalence:
 class TestEndogenousWithBattery:
     @skip_no_solver
     def test_solve_completes_with_battery_pv(self) -> None:
-        """Endogenous tiered tariff with battery + PV solves without error."""
+        """Endogenous tiered tariff with battery + PV solves and uses the PV."""
         scenario = _base_scenario(
             components={
                 "inverter": {"capex_per_kw": 200.0, "capacity_kw": 50.0},
@@ -251,7 +253,9 @@ class TestEndogenousWithBattery:
             tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}},
         )
         dr, _, kpis = _compile_solve_extract(scenario)
-        assert dr is not None
+        # 8 kW of PV covers every day hour, and the battery trims the night import
+        assert 0.0 < kpis["total_grid_bought"] < 3.0 * 12 * 365
+        assert float(dr.dispatch["unmet_load"].sum()) == pytest.approx(0.0, abs=1e-3)
 
     @skip_no_solver
     def test_monthly_grid_kwh_consistent_with_dispatch(self) -> None:

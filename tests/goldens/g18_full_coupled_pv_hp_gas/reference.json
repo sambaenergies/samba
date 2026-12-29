@@ -24,18 +24,19 @@
     "annual_gas_consumption_kwh_th": 0.0,
     "thermal_storage_capex": 501.65,
     "gas_boiler_capex": 2000.0,
-    "gas_boiler_npc": 3368.5202
+    "gas_boiler_npc": 3368.5202,
+    "total_emissions_kg": 3232.6111
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.05,
-      "note": "\u00b15%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -59,8 +60,8 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "\u00b15 pp"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "absolute",
@@ -121,6 +122,11 @@
       "type": "relative",
       "value": 0.05,
       "note": "\u00b15%"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }

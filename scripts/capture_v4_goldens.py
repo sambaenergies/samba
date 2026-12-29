@@ -29,6 +29,15 @@ DIRS = ["g20_demand_charge", "g21_nem_net_billing", "g22_bifacial_pv"]
 _REL = {"type": "relative", "value": 0.02}
 _ABS = {"type": "absolute", "value": 0.5}
 
+# The headline KPIs have their own limits: those above would hide real changes.
+_HEADLINE = {
+    "npc": {"type": "relative", "value": 0.01},
+    "lcoe": {"type": "relative", "value": 0.01},
+    "total_emissions_kg": {"type": "relative", "value": 0.01},
+    "renewable_fraction": {"type": "absolute", "value": 0.01},
+    "lpsp": {"type": "absolute", "value": 0.001},
+}
+
 
 def _sz(sizing: Any, comp: str) -> float:
     if sizing is None or sizing.empty:
@@ -62,10 +71,13 @@ def capture(name: str) -> None:
         "annual_energy_net_usd": round(k.get("annual_energy_net_usd", 0.0), 2),
         "annual_throughput_cycles": round(k.get("annual_throughput_cycles", 0.0), 4),
         "battery_eol_year": int(k.get("battery_eol_year", 0)),
+        "total_emissions_kg": round(k.get("total_emissions_kg", 0.0), 4),
     }
     tolerances: dict[str, dict[str, Any]] = {}
     for key, val in kpis.items():
-        if key in ("pv_kw", "battery_kwh", "inverter_kw", "annual_diesel_l", "lpsp"):
+        if key in _HEADLINE:
+            tolerances[key] = dict(_HEADLINE[key])
+        elif key in ("pv_kw", "battery_kwh", "inverter_kw", "annual_diesel_l"):
             tolerances[key] = dict(_ABS) if abs(val) < 1.0 else dict(_REL)
         elif key == "battery_eol_year":
             tolerances[key] = {"type": "absolute", "value": 0.5}
