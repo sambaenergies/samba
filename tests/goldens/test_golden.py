@@ -77,6 +77,10 @@ _MAX_COST_TOLERANCE = 0.01
 _FAST_GOLDENS = ("g05_grid_only_baseline", "g11_kibam_battery", "g22_bifacial_pv")
 
 
+#: Buys grid energy, but its total emissions are wrong until gas CO2 is counted (#136).
+_EMISSIONS_NOT_CHECKED = {"g16_gas_vs_hp"}
+
+
 def _extract_samba_kpis(result: samba.run_result.reader.RunResult) -> dict[str, float]:  # type: ignore[name-defined]
     """Map a :class:`~samba.run_result.reader.RunResult` into the flat KPI dict
     expected by :func:`~conftest.assert_within_tolerance`.
@@ -229,6 +233,15 @@ def test_reference_json_valid(scenario_dir: Path) -> None:
         assert isinstance(series_value, list), (
             f"{scenario_dir.name}/reference.json: series_kpis {series_name!r} must be a list"
         )
+
+
+@pytest.mark.parametrize("scenario_dir", golden_scenario_dirs(), ids=lambda p: p.name)
+def test_goldens_that_buy_from_the_grid_check_emissions(scenario_dir: Path) -> None:
+    grid = load_golden_scenario(scenario_dir).components.grid
+    if grid is None or not grid.enabled or scenario_dir.name in _EMISSIONS_NOT_CHECKED:
+        return
+    assert grid.emission_factor_kg_per_kwh > 0.0
+    assert load_reference(scenario_dir)["kpis"].get("total_emissions_kg", 0.0) > 0.0
 
 
 # ---------------------------------------------------------------------------
