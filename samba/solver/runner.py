@@ -281,9 +281,9 @@ def solve(
         # error, etc.) -- NOT non-optimal termination (that never raises when
         # allow_nonoptimal=True).
         msg = str(exc).lower()
-        # HiGHS (appsi) raises RuntimeError("A feasible solution was not found
-        # ...") when infeasible.  Check this BEFORE the generic "not found" test
-        # so it isn't mis-classified as SolverNotFoundError.
+        # Some solver interfaces raise "A feasible solution was not found".
+        # Check this BEFORE the generic "not found" test so it isn't
+        # mis-classified as SolverNotFoundError.
         if "feasible solution was not found" in msg or "infeasible" in msg:
             raise InfeasibleError(
                 f"Solver '{config.solver_name}' reported infeasibility: {exc}"
@@ -315,6 +315,11 @@ def solve(
         raise InfeasibleError(
             "Problem is infeasible. Check that there is sufficient generation "
             "capacity to meet demand (or relax max_lpsp > 0)."
+        )
+    if "unbounded" in tc:
+        raise InfeasibleError(
+            "Problem is unbounded: cost can fall without limit. Check for "
+            "negative prices or export revenue with no capacity limit."
         )
     # "maxtimelimit", "timelimit", "time" are all CBC / pyomo variants
     if "time" in tc:

@@ -423,7 +423,7 @@ class TestLPRegression:
 #
 # Closes audit item C1: prior to this, MILP unit commitment was only ever
 # exercised at the 168-h horizon (TestMILP* above), so the full-year MILP path
-# a real ``samba run`` takes was untested.  oemof-solph 0.6.4 solves the
+# a real ``samba run`` takes was untested.  oemof-solph 0.6.7 solves the
 # 8760-h MILP correctly; these tests lock that in and guard against regression.
 #
 # Counting note: these scenarios set ``min_load_fraction = 0.3`` so the DG flow
