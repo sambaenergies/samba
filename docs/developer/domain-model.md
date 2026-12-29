@@ -349,6 +349,8 @@ Where $CRF = \frac{ir \cdot (1+ir)^n}{(1+ir)^n - 1}$ and $E_{tot} = \sum(E_{load
 
 $$LEM = \frac{DG_{emissions} + Grid_{emissions} + Gas_{emissions}}{E_{tot}}$$
 
+Exported energy earns no emissions credit: what was emitted to supply it stays in the total.
+
 ### Discount Rate
 
 Real discount rate from nominal and inflation:

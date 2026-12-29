@@ -86,6 +86,8 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
   covers demand that is already counted or is exported.
 - Curtailed energy and stationary battery losses are not load served. Neither is sold
   energy: its revenue already lowers `npc`, so dividing by it as well would credit it twice.
+- `lem` gives no credit for sold energy: the emissions of electricity that is generated or
+  bought and then exported stay in the total.
 - `renewable_fraction` is a share of supply, not of load: renewable energy that is
   exported or curtailed counts.
 - `lcoe` and `lem` are 0 when no electricity is served, which means undefined, not free.
@@ -182,4 +184,6 @@ diesel only.
 
 The results contract follows the scenario schema version. Breaking changes (new
 required fields, renamed fields, changed units) require a schema version bump. The
-`metadata.json` `samba_version` field allows consumers to detect version mismatches.
+`metadata.json` `samba_version` field allows consumers to detect version mismatches. The
+`kpi_contract_version` field in `kpis.json` changes its major number when a KPI is removed or
+redefined.
