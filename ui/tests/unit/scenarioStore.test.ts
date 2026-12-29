@@ -19,6 +19,12 @@ describe("scenario store", () => {
     expect(store.isDirty).toBe(true);
   });
 
+  it("defaults to a south-facing array at the northern-hemisphere default site", () => {
+    const store = useScenarioStore();
+    expect(store.draft.location.latitude).toBeGreaterThan(0);
+    expect(store.draft.components.pv?.azimuth_deg).toBe(180);
+  });
+
   it("imports valid YAML", async () => {
     const store = useScenarioStore();
     await store.importYaml("schema_version: '1.0'\nproject:\n  name: Imported\n");

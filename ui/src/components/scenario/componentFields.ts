@@ -22,7 +22,7 @@ export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
     { key: "opex_per_kw_yr", label: "Opex /kW·yr", kind: "number" },
     { key: "lifetime_years", label: "Lifetime (yr)", kind: "number" },
     { key: "tilt_deg", label: "Tilt °", kind: "number" },
-    { key: "azimuth_deg", label: "Azimuth °", kind: "number" },
+    { key: "azimuth_deg", label: "Azimuth ° (0 = N, 180 = S)", kind: "number" },
     { key: "derating_factor", label: "Derating", kind: "number", step: 0.01 },
     { key: "module_type", label: "Module", kind: "select", options: ["monofacial", "bifacial"] },
   ],

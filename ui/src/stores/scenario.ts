@@ -71,7 +71,7 @@ function createDefaultDraft(): ScenarioDraft {
         lifetime_years: 25,
         derating_factor: 0.9,
         tilt_deg: 15.0,
-        azimuth_deg: 0.0,
+        azimuth_deg: 180.0,
         module_type: "monofacial",
       },
       battery: {

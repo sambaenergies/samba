@@ -101,7 +101,7 @@ components:
     lifetime_years: 25               # int; replacement trigger in cash-flow model
     derating_factor: 0.90            # float in (0, 1]; accounts for soiling, wiring, mismatch
     tilt_deg: 15.0                   # float in [0, 90]; panel tilt from horizontal
-    azimuth_deg: 0.0                 # float in [0, 360]; 0/360 = North, 180 = South
+    azimuth_deg: 180.0               # float in [0, 360]; 0/360 = North, 180 = South
     module_type: "monofacial"        # "monofacial" | "bifacial"
     noct_celsius: 45.0               # float; Nominal Operating Cell Temperature
     temp_coeff_pmax: -0.004          # float per °C; typically -0.003 to -0.005

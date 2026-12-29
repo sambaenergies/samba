@@ -89,6 +89,13 @@ class TestHappyPath:
         scenario: Scenario = load_scenario(path)
         assert isinstance(scenario, Scenario)
 
+    def test_base_scenario_pv_faces_south(self) -> None:
+        """The base example is in the northern hemisphere, so its array faces south."""
+        scenario: Scenario = load_scenario(EXAMPLES_DIR / "base_scenario.yaml")
+        assert scenario.location.latitude > 0
+        assert scenario.components.pv is not None
+        assert scenario.components.pv.azimuth_deg == 180.0
+
     def test_round_trip(self, tmp_path: Path) -> None:
         """dump_scenario then load_scenario produces an identical model."""
         original: Scenario = load_scenario(EXAMPLES_DIR / "base_scenario.yaml")

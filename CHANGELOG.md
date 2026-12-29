@@ -31,6 +31,11 @@ are listed for history without comparison links.
   connection.
 - The Docker image builds again: the `Dockerfile` did not copy `LICENSE`, which the
   package metadata requires. CI now builds the image and checks `/health`.
+- New scenarios in the UI and `examples/base_scenario.yaml` had a north-facing PV
+  array (`azimuth_deg: 0`) at a northern-hemisphere site. Both now face south, and
+  the UI field states the convention. Results for the example change.
+  Importing a YAML file that leaves out `azimuth_deg` in the UI now also gives
+  south, as the backend does.
 
 ## [6.0.0] - 2026-08-24
 
