@@ -112,7 +112,8 @@ additions below.
 
 Electrical load specification.
 
-Each `source` needs certain fields and rejects the ones it does not use:
+Each `source` needs certain fields and rejects the ones it does not use. A leftover
+`csv_path` is ignored with a warning:
 
 | `source` | Needs | Load |
 |---|---|---|
@@ -127,7 +128,7 @@ Each `source` needs certain fields and rejects the ones it does not use:
 
 - `scale_factor` (default 1.0) multiplies the load from any source.
 - `peak_month` applies to the generic sources: `"January"` (the default) peaks in
-  winter and `"July"` in summer.
+  winter and `"July"` in summer. Other months are rejected.
 - `monthly_peak` holds 12 monthly totals in **kWh**, despite its name.
 
 ### `source: "hourly_csv"`
@@ -293,7 +294,9 @@ Supported types: `flat`, `seasonal`, `monthly`, `tiered`, `seasonal_tiered`,
 
 Every hour of the year needs a rate. SAMBA rejects a schedule that leaves hours or
 months uncovered, and names them. If a rate really is zero, say so with
-`rate_per_kwh: 0`. The same applies to `sell` and to seasonal gas tariffs.
+`rate_per_kwh: 0`. The same applies to `sell` and to seasonal gas tariffs. A tariff that
+is not used, because its grid connection or gas supply is off, may have gaps. The last
+tier of a `tiered` rate must have no limit.
 
 #### Flat
 
@@ -659,35 +662,35 @@ components:
     capex: 2000.0                   # $/unit installation cost
     opex_per_year: 50.0             # $/yr fixed O&M
     lifetime_years: 20
-    co2_per_kwh_th_gas: 0.205       # kg CO2 / kWh_th gas (LHV basis)
-    rate:
-      type: "flat"                  # "flat" | "seasonal" | "tiered"
-      rate_per_kwh_th: 0.04
+    co2_per_kwh_th: 0.205           # kg CO2 / kWh_th gas (LHV basis)
+    tariff:
+      rate_type: "flat"             # "flat" | "seasonal" | "tiered"
+      unit: "per_kwh_th"            # "per_kwh_th" | "per_gj" | "per_mcf" | "per_therm"
+      flat_rate: 0.04               # $/unit
 ```
 
-**`rate.type` options:**
+**`tariff.rate_type` options:**
 
 ```yaml
 # flat
-rate:
-  type: "flat"
-  rate_per_kwh_th: 0.04
+tariff:
+  rate_type: "flat"
+  flat_rate: 0.04
 
 # seasonal: every month needs a rate
-rate:
-  type: "seasonal"
-  summer_rate_per_kwh_th: 0.035
-  winter_rate_per_kwh_th: 0.050
-  summer_months: [5, 6, 7, 8, 9, 10]
+tariff:
+  rate_type: "seasonal"
+  seasonal_schedule:
+    - months: [5, 6, 7, 8, 9, 10]
+      rate: 0.035
+    - months: [11, 12, 1, 2, 3, 4]
+      rate: 0.050
 
-# tiered (monthly blocks)
-rate:
-  type: "tiered"
-  tiers:
-    - limit_kwh_th: 500
-      rate_per_kwh_th: 0.03
-    - limit_kwh_th: null
-      rate_per_kwh_th: 0.045
+# tiered: monthly blocks; the solver prices all gas at the first rate
+tariff:
+  rate_type: "tiered"
+  tiered_limits_kwh_th: [500, 100000]
+  tiered_rates: [0.03, 0.045]
 ```
 
 **Added KPIs:** `annual_gas_consumption_kwh_th`, `annual_gas_cost_usd`,
