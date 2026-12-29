@@ -13,6 +13,7 @@ SAMBA_RUN_DIR        Base directory where run artifacts are written.
                      Default: ''results''.
 SAMBA_DATA_DIR       Base directory for resolving relative CSV paths in scenarios.
                      Default: current working directory at service start.
+SAMBA_ALLOW_ANY_PATH Let scenarios name files outside ``SAMBA_DATA_DIR``. Default: off.
 SAMBA_HOST           Bind host for ''samba serve''.  Default: ''127.0.0.1''.
 SAMBA_PORT           Bind port for ''samba serve''.  Default: ''8000''.
 SAMBA_SOLVER         Pyomo solver name.  Default: ''appsi_highs''.
@@ -47,6 +48,9 @@ class ServiceConfig:
         Base directory used to resolve relative ''csv_path'' values declared
         inside a scenario.  Set this to the directory that contains your CSV
         data files when hosting the service.
+    allow_any_path:
+        When ``True``, a scenario may name any file on this computer.  The desktop
+        app sets it.  Leave it off when others can reach the service.
     host:
         Bind host passed to ''uvicorn'' by ''samba serve''.
     port:
@@ -74,6 +78,7 @@ class ServiceConfig:
 
     run_base_dir: Path = field(default_factory=lambda: Path("results"))
     data_dir: Path = field(default_factory=Path.cwd)
+    allow_any_path: bool = False
     host: str = "127.0.0.1"
     port: int = 8000
     solver: str = "appsi_highs"
@@ -89,6 +94,8 @@ class ServiceConfig:
             self.run_base_dir = Path(v)
         if v := os.getenv("SAMBA_DATA_DIR"):
             self.data_dir = Path(v)
+        if v := os.getenv("SAMBA_ALLOW_ANY_PATH"):
+            self.allow_any_path = v.strip().lower() in ("1", "true", "yes", "on")
         if v := os.getenv("SAMBA_HOST"):
             self.host = v
         if v := os.getenv("SAMBA_PORT"):

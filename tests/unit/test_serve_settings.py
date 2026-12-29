@@ -58,7 +58,8 @@ def _serve(
 
 def test_every_field_with_an_option_is_covered() -> None:
     fields = {f.name for f in dataclasses.fields(service_config.ServiceConfig)}
-    assert fields - {row[2] for row in _SETTINGS} == {"job_ttl_hours", "persist_jobs"}
+    without_option = {"allow_any_path", "job_ttl_hours", "persist_jobs"}
+    assert fields - {row[2] for row in _SETTINGS} == without_option
 
 
 @pytest.mark.parametrize(

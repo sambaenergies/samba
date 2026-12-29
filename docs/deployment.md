@@ -26,7 +26,8 @@ over the environment variable:
 |---|---|---|
 | `SAMBA_HOST` / `SAMBA_PORT` | `127.0.0.1` / `8000` | Bind address |
 | `SAMBA_RUN_DIR` | `results` | Where per-run artifacts are written |
-| `SAMBA_DATA_DIR` | cwd | Base dir for resolving scenario `csv_path`s |
+| `SAMBA_DATA_DIR` | cwd | Base dir for scenario `csv_path`s. Files outside it are refused |
+| `SAMBA_ALLOW_ANY_PATH` | off | Accept files outside `SAMBA_DATA_DIR`. Only for a service nobody else can reach |
 | `SAMBA_SOLVER` | `appsi_highs` | Solver name |
 | `SAMBA_TIME_LIMIT` | `600` | Solver time limit in seconds |
 | `SAMBA_API_KEY` | _(unset)_ | When set, all non-health routes require `X-API-Key` |
