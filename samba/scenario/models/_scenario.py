@@ -430,3 +430,15 @@ class Scenario(BaseModel):
         if grid is not None and grid.export_allowed and self.tariff.sell is None:
             raise ValueError("tariff.sell is required when components.grid.export_allowed is True")
         return self
+
+    @model_validator(mode="after")
+    def _check_tariff_coverage(self) -> Scenario:
+        grid, ev = self.components.grid, self.components.ev
+        grid_on = grid is not None and grid.enabled and not self.constraints.force_grid_disconnect
+        if grid_on:
+            self.tariff.buy.check_coverage("tariff.buy")
+        # Vehicle-to-grid discharge earns the sell rate even without a grid
+        v2g_on = ev is not None and ev.enabled and ev.v2g_enabled
+        if self.tariff.sell is not None and (grid_on or v2g_on):
+            self.tariff.sell.check_coverage("tariff.sell")
+        return self

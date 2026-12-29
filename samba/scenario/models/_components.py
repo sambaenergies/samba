@@ -612,7 +612,7 @@ class ThermalStorage(BaseModel):
 class GasSeasonalRate(BaseModel):
     """A gas rate band that applies to a fixed set of calendar months."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     months: list[int]  # 1-12 inclusive
     rate: float  # $/unit (same unit as parent GasTariff.unit)
@@ -637,7 +637,7 @@ class GasSeasonalRate(BaseModel):
 class GasTariff(BaseModel):
     """Gas tariff structure -- supports flat, seasonal, and tiered pricing."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     rate_type: Literal["flat", "seasonal", "tiered"] = "flat"
     unit: Literal["per_kwh_th", "per_gj", "per_mcf", "per_therm"] = "per_kwh_th"
@@ -664,9 +664,6 @@ class GasTariff(BaseModel):
                 raise ValueError(
                     "GasTariff: seasonal_schedule is required for rate_type='seasonal'"
                 )
-            check_month_coverage(
-                "seasonal_schedule", (m for s in self.seasonal_schedule for m in s.months), "rate"
-            )
         elif self.rate_type == "tiered":
             if self.tiered_limits_kwh_th is None or self.tiered_rates is None:
                 raise ValueError(
@@ -708,6 +705,11 @@ class GasSupply(BaseModel):
 
     @model_validator(mode="after")
     def _validate_gas_supply(self) -> GasSupply:
+        seasons = self.tariff.seasonal_schedule
+        if self.enabled and self.tariff.rate_type == "seasonal" and seasons:
+            check_month_coverage(
+                "tariff.seasonal_schedule", (m for s in seasons for m in s.months), "rate"
+            )
         if not (0.0 < self.boiler_efficiency <= 1.0):
             raise ValueError("GasSupply: boiler_efficiency must be in (0, 1]")
         if self.max_output_kw_th is not None and self.max_output_kw_th <= 0:
