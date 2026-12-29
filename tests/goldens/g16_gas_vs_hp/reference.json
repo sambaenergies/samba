@@ -20,7 +20,7 @@
     "gas_boiler_npc": 21140.1388,
     "annual_heating_demand_kwh_th": 43800.0,
     "annual_heat_produced_kwh": 6145.0,
-    "total_emissions_kg": 8390.5163
+    "total_emissions_kg": 11166.7593
   },
   "tolerances": {
     "npc": {
@@ -96,7 +96,7 @@
     "total_emissions_kg": {
       "type": "relative",
       "value": 0.01,
-      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
+      "note": "\u00b11% \u2014 gas CO2 plus grid import at 0.4 kg/kWh"
     }
   }
 }
