@@ -222,6 +222,7 @@ def inject_tiered_cost(
     energy_system: Any,
     tier_specs: list[TierSpec],
     dt_h: float = 1.0,
+    price_factor: float = 1.0,
 ) -> None:
     """Inject monthly tiered-cost PWL constraints into the Pyomo *model*.
 
@@ -254,6 +255,8 @@ def inject_tiered_cost(
         :func:'validate_tier_specs'.
     dt_h:
         Timestep duration in hours.  ''1.0'' for an 8760-hour annual model.
+    price_factor:
+        Multiplier on every tier rate, to level grid price escalation.
     """
     import pyomo.environ as pyo
 
@@ -331,7 +334,7 @@ def inject_tiered_cost(
     # ---------------------------------------------------------------
     # 6. Augment Pyomo objective with tiered grid cost
     # ---------------------------------------------------------------
-    tiered_cost_expr = pyo.quicksum(
+    tiered_cost_expr = price_factor * pyo.quicksum(
         tier_specs[m].rates[i] * tier_var[m, i]
         for m in range(12)
         for i in range(len(tier_specs[m].rates))

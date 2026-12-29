@@ -192,6 +192,7 @@ def solve(
     # ------------------------------------------------------------------
     _buy = scenario.tariff.buy
     if _buy.endogenous_tiering and _buy.type in ("tiered", "seasonal_tiered", "monthly_tiered"):
+        from samba.economics.npc import grid_price_factor
         from samba.tariff.endogenous import (  # lazy import to avoid circular deps
             build_tier_specs,
             inject_tiered_cost,
@@ -200,7 +201,9 @@ def solve(
 
         _specs = build_tier_specs(_buy)
         validate_tier_specs(_specs)
-        inject_tiered_cost(model, energy_system, _specs)
+        inject_tiered_cost(
+            model, energy_system, _specs, price_factor=grid_price_factor(scenario.project)
+        )
         log.info("Endogenous PWL tiered tariff injected (%d months)", 12)
 
     # ------------------------------------------------------------------

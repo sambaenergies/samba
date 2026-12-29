@@ -56,6 +56,7 @@ from samba.compiler.builders.thermal_load import ThermalLoadBuilder
 from samba.compiler.builders.thermal_storage import ThermalStorageBuilder
 from samba.compiler.builders.wind import WindBuilder
 from samba.compiler.buses import build_buses
+from samba.economics.npc import grid_price_factor
 from samba.load_profiles.ev_presence import build_presence_schedule, load_presence_csv
 from samba.load_profiles.thermal import load_thermal_loads
 from samba.tariff import TariffArrays
@@ -342,13 +343,15 @@ def _add_ac_side_components(
             if endogenous_tiering
             else inputs.tariff_arrays.cbuy
         )
+        # Level price escalation over the project life, as the report's NPC does.
+        price_factor = grid_price_factor(scenario.project)
         nodes.extend(
             GridBuilder().build(
                 scenario,
                 bus_set.dc,
                 bus_set.ac,
-                cbuy=cbuy_for_grid,
-                csell=inputs.tariff_arrays.csell,
+                cbuy=cbuy_for_grid * price_factor,
+                csell=inputs.tariff_arrays.csell * price_factor,
                 alpha=alpha,
             )
         )

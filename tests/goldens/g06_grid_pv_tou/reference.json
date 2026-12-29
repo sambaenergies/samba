@@ -4,18 +4,18 @@
   "source": "samba_lp",
   "notes": [
     "Internally-consistent LP-optimal regression baseline for the SAMBA NPC formulation (full present-value cashflows: bought - sold + service over the project lifetime).",
-    "The LP installs the cheapest PV size. The renewable-fraction constraint does not bind: it compares PV output with the load and so differs from the reported renewable_fraction (#140); KPIs are re-baselined against SAMBA's own re-sourced weather/POA/load models."
+    "The LP installs the cheapest PV size for grid prices that rise 2%/yr above inflation: it weighs them by their average level over the 25 years, 1.27 times today's. The renewable-fraction constraint does not bind: it compares PV output with the load and so differs from the reported renewable_fraction (#140); KPIs are re-baselined against SAMBA's own re-sourced weather/POA/load models."
   ],
   "kpis": {
-    "npc": 72364.0712,
-    "lcoe": 0.41112,
-    "pv_kw": 3.4508,
+    "npc": 71885.3289,
+    "lcoe": 0.4084,
+    "pv_kw": 4.7762,
     "battery_kwh": 0.0,
-    "inverter_kw": 2.5878,
-    "annual_pv_kwh": 5740.5138,
-    "renewable_fraction": 0.468938,
+    "inverter_kw": 3.6587,
+    "annual_pv_kwh": 7945.5142,
+    "renewable_fraction": 0.562251,
     "annual_diesel_l": 0.0,
-    "total_emissions_kg": 2496.3904
+    "total_emissions_kg": 2375.4602
   },
   "tolerances": {
     "npc": {
