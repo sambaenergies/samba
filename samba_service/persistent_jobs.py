@@ -119,12 +119,12 @@ class PersistentJobStore(JobStore):
     def _is_alive(self, owner: str) -> bool:
         """Return whether the server process *owner* still holds its lock."""
         path = self._lock_path(owner)
+        # Connecting would create a missing file.  A "file:" URI could forbid that,
+        # but SQLite rejects URIs for Windows network paths.
         if not path.exists():
             return False
         try:
-            probe = sqlite3.connect(
-                f"{path.resolve().as_uri()}?mode=rw", uri=True, timeout=0, isolation_level=None
-            )
+            probe = sqlite3.connect(str(path), timeout=0, isolation_level=None)
             with contextlib.closing(probe):
                 probe.execute("BEGIN EXCLUSIVE")
         except sqlite3.OperationalError:

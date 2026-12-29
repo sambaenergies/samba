@@ -12,6 +12,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -280,3 +281,24 @@ class TestLockFiles:
         assert _lock_files(tmp_path)
         job = cleaning.get("run-1")
         assert job is not None and job.status == JobStatus.PENDING
+
+    def test_works_where_sqlite_rejects_uris(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """As it does for a database on a Windows network share."""
+        real_connect = sqlite3.connect
+
+        def connect(database: str, **kwargs: Any) -> sqlite3.Connection:
+            if kwargs.get("uri"):
+                raise sqlite3.OperationalError("invalid uri authority: server")
+            return real_connect(database, **kwargs)
+
+        monkeypatch.setattr(sqlite3, "connect", connect)
+        old = _store(tmp_path)
+        old.create("run-1")
+        old.close()
+        assert _store(tmp_path).fail_interrupted() == 1
+
+    def test_checking_an_owner_creates_no_file(self, tmp_path: Path) -> None:
+        assert _store(tmp_path)._is_alive("nobody") is False
+        assert _lock_files(tmp_path) == []
