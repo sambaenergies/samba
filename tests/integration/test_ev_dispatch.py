@@ -41,6 +41,7 @@ skip_no_solver = pytest.mark.skipif(
 # ---------------------------------------------------------------------------
 
 _N = 8760
+_WORKDAYS_2023 = 260
 _LOAD_KW = np.full(_N, 3.0, dtype=np.float64)
 _PV_HALF = np.where(
     np.tile(np.concatenate([np.ones(12) * 0.5, np.zeros(12)]), 365),
@@ -224,6 +225,61 @@ class TestEVV2G:
 
         _, dr = self._build()
         validate_energy_balance(dr.dispatch, tolerance_kwh=5.0)
+
+
+def _run_v2g(sell: float, export_allowed: bool = True) -> Any:
+    """Solve a site with cheap nights, 10 kW of PV and an EV that can discharge."""
+    import samba
+
+    scenario = _make_scenario(
+        components=_ev_charge_only(v2g_enabled=True, max_discharge_kw=7.2)
+        | {
+            "grid": {
+                "capacity_kw": 50.0,
+                "export_allowed": export_allowed,
+                "export_capacity_kw": 10.0,
+            }
+        },
+        tariff={
+            "buy": {
+                "type": "tou",
+                "tou_schedule": [
+                    {"name": "night", "hours": list(range(6)), "rate_per_kwh": 0.10},
+                    {"name": "day", "hours": list(range(6, 24)), "rate_per_kwh": 0.30},
+                ],
+            },
+            "sell": {"type": "flat", "rate_per_kwh": sell},
+        },
+    )
+    return samba.run(scenario, load_kw=_LOAD_KW.copy(), pv_per_kwp=_PV_HALF.copy())
+
+
+@skip_no_solver
+class TestV2GValue:
+    """Discharge is worth the purchase it avoids or the export it feeds, nothing more."""
+
+    def test_sell_rate_is_irrelevant_without_exports(self) -> None:
+        free, priced = (_run_v2g(sell, export_allowed=False) for sell in (0.0, 0.25))
+        assert free.kpis["annual_ev_discharge_kwh"] > 0.0
+        assert priced.kpis["npc"] == pytest.approx(free.kpis["npc"], rel=1e-6)
+        assert priced.kpis["ev_v2g_revenue"] == 0.0
+
+    @pytest.mark.parametrize("sell", [0.20, 0.35], ids=["sell below buy", "sell above buy"])
+    def test_discharge_comes_from_the_battery(self, sell: float) -> None:
+        """No energy passes straight through, and losses and driving are covered."""
+        d = _run_v2g(sell).dispatch
+        charge, discharge = d["ev_charge_kw"], d["ev_discharge_kw"]
+        assert discharge.sum() > 0.0
+        assert np.minimum(charge, discharge).max() == pytest.approx(0.0, abs=1e-4)
+        assert d["ev_travel_kwh"].sum() == pytest.approx(_WORKDAYS_2023 * 0.5 * 40.0)
+        # The battery ends the year as full as it started.
+        stored = charge.sum() * 0.92
+        assert stored == pytest.approx((discharge.sum() + d["ev_travel_kwh"].sum()) / 0.92)
+
+    def test_revenue_is_part_of_the_export_income(self) -> None:
+        result = _run_v2g(0.35)
+        income = 0.35 * result.kpis["total_grid_sold"]
+        assert 0.0 < result.kpis["ev_v2g_revenue"] < income
 
 
 # ---------------------------------------------------------------------------

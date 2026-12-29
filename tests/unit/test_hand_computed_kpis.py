@@ -344,6 +344,7 @@ def reported_second() -> tuple[dict[str, Any], dict[str, Any]]:
         "wt_gen": 8.0 * _WIND,
         "batt_charge": 2.0 * _WIND,
         "batt_discharge": 5.0 * _BATTERY,
+        "inverter_dc_to_ac": 4.8 * _WIND + 4.0 * _BATTERY,
         "grid_buy": 4.0 * (_GRID_HOURS & ~_DARK) + 3.0 * _CAR_IN + 0.5 * _STANDBY + 1.0 * _HEATING,
         "grid_sell": 0.8 * _WIND + 2.0 * _CAR_OUT,
         "ev_discharge_kw": 2.0 * _CAR_OUT,
@@ -425,7 +426,9 @@ _EXPECTED_SECOND = {
     "lem": _SECOND_CO2 / (365 * _SERVED),
     "battery_eol_year": 2,
     "annual_throughput_cycles": 100.0,
-    "ev_v2g_revenue": 365 * 4 * 0.25,
+    # While the car discharges 2, the grid also supplies 4.5. The export of 2 is shared
+    # between them, so 2 / 6.5 of it comes from the car, for 2 hours a day at 0.25.
+    "ev_v2g_revenue": 365 * 2 * (2 * 2 / 6.5) * 0.25,
     # Per day on the AC side: wind 80 x 0.8 = 64, and the import.
     "renewable_fraction": 64 / (64 + _IMPORT),
 }

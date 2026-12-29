@@ -92,6 +92,12 @@ _SIZED_TANK = {
     "capex_per_kwh_th": 15.0,
     "lifetime_years": _LIFETIME,
 }
+_V2G = {
+    "capacity_kwh": 60.0,
+    "max_charge_kw": 7.0,
+    "max_discharge_kw": 7.0,
+    "v2g_enabled": True,
+}
 _GAS = {
     "capex": 0.0,
     "opex_per_year": 0.0,
@@ -164,6 +170,16 @@ RECONCILED: dict[str, dict[str, Any]] = {
             | {"chemistry": "kibam", "lifetime_years": 10, "opex_per_kwh_yr": 5.0},
         }
     ),
+    "vehicle_to_grid": _case({"grid": _GRID, "ev": _V2G}),
+    # Selling pays by day, buying is cheap at night, and import peaks cost money.
+    "vehicle_to_grid_arbitrage": _case(
+        {"grid": _GRID, "pv": _FIXED_PV, "ev": _V2G},
+        _NIGHT_RATE
+        | {
+            "sell": {"type": "flat", "rate_per_kwh": 0.30},
+            "demand_charge": {"rate_per_kw_month": 12.0},
+        },
+    ),
     "disabled_components": _case(
         {
             "grid": _GRID,
@@ -207,20 +223,6 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
     "grid_price_escalation": (
         "escalation is applied only in the report",
         _case({"grid": _GRID}, project={"grid_escalation_rate": 0.03}),
-    ),
-    "vehicle_to_grid": (
-        "discharge earns the export price in the solver only",
-        _case(
-            {
-                "grid": _GRID,
-                "ev": {
-                    "capacity_kwh": 60.0,
-                    "max_charge_kw": 7.0,
-                    "max_discharge_kw": 7.0,
-                    "v2g_enabled": True,
-                },
-            }
-        ),
     ),
 }
 

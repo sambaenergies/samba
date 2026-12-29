@@ -1,7 +1,7 @@
 # SAMBA Golden Scenario g10 — EV V2G (Vehicle-to-Grid Enabled)
 #
-# PURPOSE: Verify that V2G discharge earns revenue, dispatch shifts to
-#          discharge during high-price peak hours (Phase 15 feature).
+# PURPOSE: Verify that dispatch shifts to V2G discharge during high-price peak
+#          hours, and that only exported energy earns revenue.
 #
 # Derived from g09 with v2g_enabled=true and a flat sell rate that makes
 # V2G profitable: charge cheap at $0.10 (off-peak), sell at $0.22 (all hours).

@@ -177,6 +177,7 @@ components:
 #     replacement_cost: 8000.0
 #     lifetime_kwh: 150000.0
 #
-# V2G revenue is reported in the KPI output as ``ev_v2g_revenue``.
-# The LP will schedule V2G discharge whenever the sell tariff is high
-# enough to offset the round-trip efficiency loss.
+# V2G saves money by replacing expensive grid purchases, or earns it by exporting
+# (this needs `export_allowed: true` and an `export_capacity_kw` above 0 on the
+# grid). The solver discharges the EV when that is worth more than recharging it,
+# losses included. The export income is reported as ``ev_v2g_revenue``.

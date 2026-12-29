@@ -517,8 +517,9 @@ components:
 EV KPIs added to `kpis.json`:
 
 - `annual_ev_charge_kwh` — total energy delivered to EV
-- `annual_ev_discharge_kwh` — total V2G energy exported (0 if V2G disabled)
-- `ev_v2g_revenue` — total V2G sell revenue in scenario currency
+- `annual_ev_discharge_kwh` — total V2G discharge, used on site or exported (0 if V2G disabled)
+- `ev_v2g_revenue` — yearly income from the exported part of the discharge, in scenario
+  currency ([definition](developer/results-contract.md#v2g-revenue))
 
 ### `tariff.buy.endogenous_tiering`
 

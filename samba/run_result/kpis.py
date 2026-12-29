@@ -62,6 +62,22 @@ def _electricity_demand_kwh(dispatch: pd.DataFrame) -> float:
     return demand
 
 
+def _ev_v2g_revenue(dispatch: pd.DataFrame, csell: np.ndarray) -> float:
+    """Return the yearly export income earned by energy discharged from the EV.
+
+    Energy on the AC bus cannot be told apart, so each hour's export is shared
+    among everything that supplied the bus that hour, in proportion to its supply:
+    EV discharge, inverter output, diesel, grid import and unmet load. The shares of
+    all sources add up to the export. Income is at the hourly sell rate, before any
+    net-metering settlement.
+    """
+    others = ("inverter_dc_to_ac", "dg_gen", "grid_buy", "unmet_load")
+    discharge = dispatch["ev_discharge_kw"].to_numpy()
+    supply = discharge + sum(dispatch[col].to_numpy() for col in others)
+    share = np.divide(discharge, supply, out=np.zeros_like(supply), where=supply > 0.0)
+    return float((dispatch["grid_sell"].to_numpy() * share * csell).sum())
+
+
 def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> dict[str, float]:
     """Return core electrical and EV energy statistics from dispatch."""
     total_demand = _electricity_demand_kwh(dispatch)
@@ -85,7 +101,7 @@ def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> d
     )
     ev_v2g_revenue = 0.0
     if total_ev_discharge > 0.0 and "ev_discharge_kw" in dispatch.columns:
-        ev_v2g_revenue = float((dispatch["ev_discharge_kw"] * tariff_arrays.csell).sum())
+        ev_v2g_revenue = _ev_v2g_revenue(dispatch, tariff_arrays.csell)
 
     return {
         "total_load_served": total_load_served,

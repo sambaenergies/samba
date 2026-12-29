@@ -1014,3 +1014,37 @@ class TestRunResultRoundTrip:
 
         with pytest.raises(FileNotFoundError):
             load_result("/no/such/dir_xyz_789")
+
+
+# ---------------------------------------------------------------------------
+# V2G revenue
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("flows", "exported_by_ev"),
+    [
+        pytest.param({"grid_sell": 0.0}, 0.0, id="nothing exported"),
+        pytest.param({"grid_sell": 4.0}, 4.0, id="EV is the only supply"),
+        pytest.param({"grid_sell": 4.0, "inverter_dc_to_ac": 15.0}, 1.0, id="shared with PV"),
+        pytest.param({"grid_sell": 4.0, "dg_gen": 5.0}, 2.0, id="shared with diesel"),
+        pytest.param({"grid_sell": 4.0, "grid_buy": 5.0}, 2.0, id="shared with grid import"),
+        pytest.param({"grid_sell": 4.0, "unmet_load": 5.0}, 2.0, id="shared with unmet load"),
+        pytest.param(
+            {"grid_sell": 4.0, "inverter_dc_to_ac": 15.0, "ev_discharge_kw": 0.0},
+            0.0,
+            id="PV only",
+        ),
+    ],
+)
+def test_v2g_revenue_is_the_ev_share_of_exports(
+    flows: dict[str, float], exported_by_ev: float
+) -> None:
+    from samba.run_result.kpis import _ev_v2g_revenue
+
+    hour = np.arange(8760) == 12
+    dispatch = _dispatch_df(
+        **{k: np.where(hour, v, 0.0) for k, v in ({"ev_discharge_kw": 5.0} | flows).items()}
+    )
+    csell = np.where(hour, 0.25, 9.0)
+    assert _ev_v2g_revenue(dispatch, csell) == pytest.approx(exported_by_ev * 0.25)
