@@ -6,8 +6,8 @@
   "run_date": "2026-03-03",
   "notes": "SF climate is heating-dominated: annual heating >> cooling (25747 vs 21 kWh_th). Degree-day model correctly computes seasonal demand. Invariant: annual_heating_demand >> annual_cooling_demand.",
   "kpis": {
-    "npc": 21882.5433,
-    "lcoe": 0.326227,
+    "npc": 28894.8735,
+    "lcoe": 0.430767,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,

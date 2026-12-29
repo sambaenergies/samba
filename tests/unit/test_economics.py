@@ -643,6 +643,114 @@ class TestDisabledComponents:
 
 
 # ===========================================================================
+# Costs of heat pump, thermal storage and EV charger
+# ===========================================================================
+
+
+class TestThermalAndEvCosts:
+    """25-year project; the costs reach every part of the report."""
+
+    @staticmethod
+    def _run(components: dict[str, Any], caps: dict[str, float] | None = None) -> tuple[Any, ...]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, DieselGenerator, Inverter
+
+        base: dict[str, Any] = {
+            "inverter": Inverter(capex_per_kw=0.0),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=5.0, capex_per_kw=0.0, fuel_price_per_l=0.9
+            ),
+        }
+        scenario = _make_scenario().model_copy(
+            update={"components": Components(**(base | components))}
+        )
+        dispatch = _dispatch_result(
+            caps or {}, eload=np.full(8760, 1.0), heat_load_kw=np.full(8760, 6.0)
+        )
+        return compute_kpis(scenario, dispatch, _tariff_arrays())
+
+    @pytest.mark.parametrize("name", ["heat_pump", "ev"])
+    def test_whole_system_costs(self, name: str) -> None:
+        from samba.scenario.models import EV, HeatPump
+
+        costs: dict[str, Any] = {"capex": 8_000.0, "opex_per_year": 100.0, "lifetime_years": 10}
+        block = {
+            "heat_pump": lambda: HeatPump(**costs),
+            "ev": lambda: EV(capacity_kwh=60.0, max_charge_kw=7.0, **costs),
+        }[name]()
+        _, econ, _ = self._run({name: block})
+
+        r = 0.055 / 1.025
+        assert econ["investment"][name] == econ["investment"]["total"] == 8_000.0
+        assert econ["om_annual_npv"][name] == pytest.approx(100 * (1 - (1 + r) ** -25) / r)
+        assert econ["replacement_schedule"][name] == {
+            "lifetime_years": 10,
+            "replacements": 2,
+            "npv": pytest.approx(8_000 / (1 + r) ** 10 + 8_000 / (1 + r) ** 20),
+        }
+        # The third unit has served 5 of its 10 years.
+        assert econ["salvage"][name] == pytest.approx(4_000 / (1 + r) ** 25)
+
+    def test_storage_is_billed_for_both_tanks(self) -> None:
+        from samba.scenario.models import HeatPump, ThermalStorage
+
+        tank = ThermalStorage(capex_per_kwh_th=20.0, opex_per_year=30.0, lifetime_years=25)
+        kpis, econ, sizing = self._run(
+            {"heat_pump": HeatPump(), "thermal_storage": tank},
+            {"thermal_storage_heating_kwh_th": 40.0, "thermal_storage_cooling_kwh_th": 10.0},
+        )
+
+        assert econ["investment"]["thermal_storage"] == kpis["thermal_storage_capex"] == 1_000.0
+        assert econ["cashflow_annual"][1]["om"] == 30.0
+        rows = sizing.set_index("component")["capital_cost"]
+        assert rows["thermal_storage_heating"] == 800.0
+        assert rows["thermal_storage_cooling"] == 200.0
+
+    def test_storage_the_solver_left_out_costs_nothing(self) -> None:
+        from samba.scenario.models import HeatPump, ThermalStorage
+
+        tank = ThermalStorage(capacity_kwh_th=50.0, opex_per_year=30.0)
+        with_tank = self._run({"heat_pump": HeatPump(), "thermal_storage": tank})
+        without = self._run({"heat_pump": HeatPump()})
+
+        assert with_tank[:2] == without[:2]
+        pd.testing.assert_frame_equal(with_tank[2], without[2])
+
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [
+            # 6 kW peak needs the 24 000 BTU/h unit; 3412.142 BTU/h is 1 kW.
+            ({}, {"heat_pump_heating": 7.0337, "heat_pump_cooling": 7.0337}),
+            ({"mode": "heating_only"}, {"heat_pump_heating": 7.0337}),
+            (
+                {"sizing": "fixed", "heating_capacity_kw": 9.0, "cooling_capacity_kw": 8.0},
+                {"heat_pump_heating": 9.0, "heat_pump_cooling": 8.0},
+            ),
+        ],
+    )
+    def test_heat_pump_and_charger_sizing(
+        self, options: dict[str, Any], expected: dict[str, float]
+    ) -> None:
+        from samba.scenario.models import EV, HeatPump
+
+        _, _, sizing = self._run(
+            {
+                "heat_pump": HeatPump(capex=5_000.0, **options),
+                "ev": EV(capacity_kwh=60.0, max_charge_kw=7.0, capex=900.0),
+            }
+        )
+        rows = sizing.set_index("component")
+        heat_pump = rows[rows.index.str.startswith("heat_pump")]
+        assert heat_pump["capacity"].to_dict() == pytest.approx(expected, abs=1e-3)
+        assert heat_pump["capital_cost"].sum() == 5_000.0
+        assert rows.loc["ev_charger", ["capacity", "unit", "capital_cost"]].tolist() == [
+            7.0,
+            "kW",
+            900.0,
+        ]
+
+
+# ===========================================================================
 # samba.run_result.reader — RunResult round-trip
 # ===========================================================================
 

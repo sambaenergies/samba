@@ -28,7 +28,7 @@ from samba.economics.npc import (
     real_discount_rate,
 )
 from samba.economics.replacement import replacement_npv, replacement_years
-from samba.economics.salvage import salvage_npv
+from samba.economics.salvage import salvage_fraction, salvage_npv
 from samba.tariff.demand import annual_demand_charge, nem_annual_grid_cost
 
 if TYPE_CHECKING:
@@ -39,6 +39,19 @@ if TYPE_CHECKING:
     from samba.tariff.resolver import TariffArrays
 
 __all__ = ["build_economics"]
+
+
+@dataclass
+class _ComponentCost:
+    """Installed cost, yearly O&M and service life of one component."""
+
+    capex: float
+    om_yr: float
+    lifetime_years: float = 0.0  # 0 = never replaced, nothing left to sell
+
+    @property
+    def wears_out(self) -> bool:
+        return self.capex > 0 and self.lifetime_years > 0
 
 
 @dataclass
@@ -100,60 +113,15 @@ def build_economics(
     battery_kwh = _get_battery_kwh(comps, caps)
     inverter_kw = _get_inverter_kw(comps, caps)
     wt_count = getattr(getattr(comps, "wind_turbine", None), "count", 1)
-    wt_kw = caps.get("wt_kw", 0.0)  # total WT capacity
     dg_kw = getattr(getattr(comps, "diesel_generator", None), "capacity_kw", 0.0) or 0.0
-
-    # ------------------------------------------------------------------
-    # Capex per component (total, in today's dollars)
-    # ------------------------------------------------------------------
-    pv_capex = pv_kw * _attr(comps, "pv", "capex_per_kw", 0.0)
-    battery_capex = battery_kwh * _attr(comps, "battery", "capex_per_kwh", 0.0)
-    inverter_capex = inverter_kw * _attr(comps, "inverter", "capex_per_kw", 0.0)
-    wt_capex = wt_count * _attr(comps, "wind_turbine", "capex_per_unit", 0.0)
-    dg_capex = dg_kw * _attr(comps, "diesel_generator", "capex_per_kw", 0.0)
-    grid_capex = _attr(comps, "grid", "capex", 0.0)
-
-    # Gas supply (Phase 23) -- scalar capex/O&M, fuel NPV computed later.
-    gs = comps.gas_supply
-    _gs_on = gs is not None and bool(gs.enabled)
-    gas_capex = float(gs.capex) if gs is not None and gs.enabled else 0.0
-    gas_om_yr = float(gs.opex_per_year) if gs is not None and gs.enabled else 0.0
-
-    # RE incentive deduction (applied to PV + battery, positive = reduction to owner)
-    re_rate: float = project.re_incentive_rate
-    re_incentive_applied = -re_rate * (pv_capex + battery_capex)  # negative value (reduces cost)
-
-    engineering = 0.0  # v1: no engineering fee in scenario schema
-
-    total_investment = (
-        pv_capex
-        + battery_capex
-        + inverter_capex
-        + wt_capex
-        + dg_capex
-        + grid_capex
-        + gas_capex
-        + engineering
-        + re_incentive_applied  # negative
+    # Fixed tank sizes are in the solved capacities too, so no fallback is needed.
+    ts_kwh_th = sum(
+        caps.get(f"thermal_storage_{side}_kwh_th", 0.0) for side in ("heating", "cooling")
     )
-
-    investment_breakdown = {
-        "pv": round(pv_capex, 4),
-        "wind_turbine": round(wt_capex, 4),
-        "battery": round(battery_capex, 4),
-        "diesel_generator": round(dg_capex, 4),
-        "inverter": round(inverter_capex, 4),
-        "charger": 0.0,
-        "gas_boiler": round(gas_capex, 4),
-        "engineering": round(engineering, 4),
-        "nem_fee": 0.0,
-        "re_incentive_applied": round(re_incentive_applied, 4),
-        "total": round(total_investment, 4),
-    }
+    ts_built = round(ts_kwh_th, 4) > 0  # below this is solver noise
 
     # Battery degradation (v4): derive an effective lifetime from solved throughput.
-    battery_lifetime_override: float | None = None
-    battery_nameplate_life = _attr(comps, "battery", "lifetime_years", 10)
+    battery_lifetime = _attr(comps, "battery", "lifetime_years", 10)
     batt_degradation = getattr(comps.battery, "degradation", None) if comps.battery else None
     annual_battery_discharge = (
         float(dispatch["batt_discharge"].sum()) if "batt_discharge" in dispatch else 0.0
@@ -161,51 +129,88 @@ def build_economics(
     if batt_degradation is not None and battery_kwh > 0:
         from samba.batteries.degradation import effective_battery_lifetime_years
 
-        battery_lifetime_override = effective_battery_lifetime_years(
+        battery_lifetime = effective_battery_lifetime_years(
             batt_degradation,
             annual_battery_discharge,
             battery_kwh,
-            battery_nameplate_life,
+            battery_lifetime,
         )
 
-    battery_life_for_schedule = (
-        battery_lifetime_override
-        if battery_lifetime_override is not None
-        else battery_nameplate_life
+    # ------------------------------------------------------------------
+    # Capex (today's dollars), O&M per year and lifetime per component
+    # ------------------------------------------------------------------
+    gs = comps.gas_supply
+    costs = {
+        "pv": _ComponentCost(
+            pv_kw * _attr(comps, "pv", "capex_per_kw", 0.0),
+            pv_kw * _attr(comps, "pv", "opex_per_kw_yr", 0.0),
+            _attr(comps, "pv", "lifetime_years", 25),
+        ),
+        "battery": _ComponentCost(
+            battery_kwh * _attr(comps, "battery", "capex_per_kwh", 0.0),
+            battery_kwh * _attr(comps, "battery", "opex_per_kwh_yr", 0.0),
+            battery_lifetime,
+        ),
+        "inverter": _ComponentCost(
+            inverter_kw * _attr(comps, "inverter", "capex_per_kw", 0.0),
+            inverter_kw * _attr(comps, "inverter", "opex_per_kw_yr", 0.0),
+            _attr(comps, "inverter", "lifetime_years", 10),
+        ),
+        "wind_turbine": _ComponentCost(
+            wt_count * _attr(comps, "wind_turbine", "capex_per_unit", 0.0),
+            wt_count * _attr(comps, "wind_turbine", "opex_per_unit_yr", 0.0),
+            _attr(comps, "wind_turbine", "lifetime_years", 20),
+        ),
+        "diesel_generator": _ComponentCost(
+            dg_kw * _attr(comps, "diesel_generator", "capex_per_kw", 0.0),
+            dg_kw * _attr(comps, "diesel_generator", "opex_per_kw_yr", 0.0),
+            _attr(comps, "diesel_generator", "lifetime_years", 15),
+        ),
+        "grid": _ComponentCost(
+            _attr(comps, "grid", "capex", 0.0), _attr(comps, "grid", "opex_yr", 0.0)
+        ),
+        "gas_boiler": _whole_system_cost(comps, "gas_supply"),
+        "heat_pump": _whole_system_cost(comps, "heat_pump"),
+        # The yearly O&M is for the whole tank, so none is due if no tank is built.
+        "thermal_storage": _ComponentCost(
+            ts_kwh_th * _attr(comps, "thermal_storage", "capex_per_kwh_th", 0.0),
+            _attr(comps, "thermal_storage", "opex_per_year", 0.0) if ts_built else 0.0,
+            _attr(comps, "thermal_storage", "lifetime_years", 20),
+        ),
+        # Charger hardware, not the vehicle.
+        "ev": _whole_system_cost(comps, "ev"),
+    }
+
+    # RE incentive deduction (applied to PV + battery, positive = reduction to owner)
+    re_rate: float = project.re_incentive_rate
+    re_incentive_applied = -re_rate * (  # negative value (reduces cost)
+        costs["pv"].capex + costs["battery"].capex
     )
 
-    replacement_schedule, total_replacement_npv = _build_replacement_schedule(
-        n=n,
-        r_real=r_real,
-        comps=comps,
-        pv_kw=pv_kw,
-        pv_capex=pv_capex,
-        battery_kwh=battery_kwh,
-        battery_capex=battery_capex,
-        inverter_kw=inverter_kw,
-        inverter_capex=inverter_capex,
-        wt_kw=wt_kw,
-        wt_capex=wt_capex,
-        dg_kw=dg_kw,
-        dg_capex=dg_capex,
-        gas_capex=gas_capex,
-        gas_supply=gs,
-        battery_lifetime_override=battery_lifetime_override,
-    )
+    engineering = 0.0  # v1: no engineering fee in scenario schema
+
+    total_investment = sum(c.capex for c in costs.values()) + engineering + re_incentive_applied
+
+    investment_breakdown = {
+        **{name: round(c.capex, 4) for name, c in costs.items()},
+        "charger": 0.0,
+        "engineering": round(engineering, 4),
+        "nem_fee": 0.0,
+        "re_incentive_applied": round(re_incentive_applied, 4),
+        "total": round(total_investment, 4),
+    }
+
+    replacement_schedule, total_replacement_npv = _build_replacement_schedule(costs, n, r_real)
 
     # ------------------------------------------------------------------
     # Annual O&M costs -> NPV over project lifetime
     # ------------------------------------------------------------------
-    om_annual_npv, total_om_yr, total_om_npv = _build_om_breakdown(
-        comps=comps,
-        pv_kw=pv_kw,
-        battery_kwh=battery_kwh,
-        inverter_kw=inverter_kw,
-        wt_count=wt_count,
-        dg_kw=dg_kw,
-        gas_om_yr=gas_om_yr,
-        pwf=pwf,
-    )
+    total_om_yr = sum(c.om_yr for c in costs.values())
+    total_om_npv = total_om_yr * pwf
+    om_annual_npv = {
+        **{name: round(c.om_yr * pwf, 4) for name, c in costs.items()},
+        "total": round(total_om_npv, 4),
+    }
 
     # ------------------------------------------------------------------
     # Diesel fuel cost
@@ -225,19 +230,15 @@ def build_economics(
     gas_fuel_npv = gas_costs.fuel_npv
     gas_service_npv = gas_costs.service_npv
 
-    salvage_breakdown, total_salvage_npv = _build_salvage_breakdown(
-        n=n,
-        r_real=r_real,
-        comps=comps,
-        pv_capex=pv_capex,
-        battery_capex=battery_capex,
-        inverter_capex=inverter_capex,
-        wt_capex=wt_capex,
-        dg_capex=dg_capex,
-        gas_capex=gas_capex,
-        gas_supply=gs,
-        battery_lifetime_override=battery_lifetime_override,
-    )
+    salvage_npvs = {
+        name: salvage_npv(c.capex, n, int(c.lifetime_years), r_real) if c.wears_out else 0.0
+        for name, c in costs.items()
+    }
+    total_salvage_npv = sum(salvage_npvs.values())
+    salvage_breakdown = {
+        **{name: round(value, 4) for name, value in salvage_npvs.items()},
+        "total": round(total_salvage_npv, 4),
+    }
 
     # ------------------------------------------------------------------
     # Grid costs
@@ -272,29 +273,12 @@ def build_economics(
     # ------------------------------------------------------------------
     cashflow_annual = _build_cashflow_table(
         n=n,
-        r_real=r_real,
         total_investment=total_investment,
-        # per-component capex + lifetimes for replacement timing
-        components_capex=[
-            ("pv", pv_capex, _attr(comps, "pv", "lifetime_years", 25)),
-            ("battery", battery_capex, battery_life_for_schedule),
-            ("inverter", inverter_capex, _attr(comps, "inverter", "lifetime_years", 10)),
-            ("wind_turbine", wt_capex, _attr(comps, "wind_turbine", "lifetime_years", 20)),
-            ("diesel_generator", dg_capex, _attr(comps, "diesel_generator", "lifetime_years", 15)),
-        ],
-        om_annual=total_om_yr,
+        costs=costs,
         fuel_annual=fuel_annual_cost,
         grid_annual=grid_breakdown["annual_energy_net_yr1"]
         + grid_breakdown["annual_service_charge"]
         + grid_breakdown["annual_demand_charge_yr1"],
-        # salvage applies only in the last year (nominal, then discounted)
-        salvage_components=[
-            ("pv", pv_capex, _attr(comps, "pv", "lifetime_years", 25)),
-            ("battery", battery_capex, battery_life_for_schedule),
-            ("inverter", inverter_capex, _attr(comps, "inverter", "lifetime_years", 10)),
-            ("wind_turbine", wt_capex, _attr(comps, "wind_turbine", "lifetime_years", 20)),
-            ("diesel_generator", dg_capex, _attr(comps, "diesel_generator", "lifetime_years", 15)),
-        ],
     )
 
     # ------------------------------------------------------------------
@@ -316,7 +300,7 @@ def build_economics(
             "annual_cost_usd": round(annual_gas_cost, 4),
             "fuel_npv": round(gas_fuel_npv, 4),
             "service_npv": round(gas_service_npv, 4),
-            "capex": round(gas_capex, 4),
+            "capex": investment_breakdown["gas_boiler"],
         },
         "cashflow_annual": cashflow_annual,
     }
@@ -348,100 +332,30 @@ def active_components(scenario: Scenario) -> Components:
     return comps.model_copy(update=off)
 
 
-def _build_replacement_schedule(
-    *,
-    n: int,
-    r_real: float,
-    comps: Any,
-    pv_kw: float,
-    pv_capex: float,
-    battery_kwh: float,
-    battery_capex: float,
-    inverter_kw: float,
-    inverter_capex: float,
-    wt_kw: float,
-    wt_capex: float,
-    dg_kw: float,
-    dg_capex: float,
-    gas_capex: float,
-    gas_supply: Any | None,
-    battery_lifetime_override: float | None = None,
-) -> tuple[dict[str, Any], float]:
-    """Build replacement schedule breakdown and total replacement NPV.
-
-    ``battery_lifetime_override`` (v4) replaces the battery's nameplate lifetime
-    when a degradation model derives a throughput-based effective lifetime.
-    """
-    schedule: dict[str, Any] = {}
-
-    def _add(label: str, capex: float, component_lifetime: float) -> None:
-        if capex <= 0 or component_lifetime <= 0:
-            return
-        lifetime_years = int(component_lifetime)
-        years = replacement_years(n, lifetime_years)
-        npv_val = replacement_npv(capex, n, lifetime_years, r_real)
-        schedule[label] = {
-            "lifetime_years": lifetime_years,
-            "replacements": len(years),
-            "npv": round(npv_val, 4),
-        }
-
-    if pv_kw > 0:
-        _add("pv", pv_capex, _attr(comps, "pv", "lifetime_years", 25))
-    if battery_kwh > 0:
-        battery_life = (
-            battery_lifetime_override
-            if battery_lifetime_override is not None
-            else _attr(comps, "battery", "lifetime_years", 10)
-        )
-        _add("battery", battery_capex, battery_life)
-    if inverter_kw > 0:
-        _add("inverter", inverter_capex, _attr(comps, "inverter", "lifetime_years", 10))
-    if wt_kw > 0:
-        _add("wind_turbine", wt_capex, _attr(comps, "wind_turbine", "lifetime_years", 20))
-    if dg_kw > 0:
-        _add("diesel_generator", dg_capex, _attr(comps, "diesel_generator", "lifetime_years", 15))
-    if gas_capex > 0 and gas_supply is not None and bool(getattr(gas_supply, "enabled", False)):
-        _add("gas_boiler", gas_capex, float(getattr(gas_supply, "lifetime_years", 20)))
-
-    total_replacement_npv = sum(item["npv"] for item in schedule.values())
-    return schedule, total_replacement_npv
-
-
-def _build_om_breakdown(
-    *,
-    comps: Any,
-    pv_kw: float,
-    battery_kwh: float,
-    inverter_kw: float,
-    wt_count: float,
-    dg_kw: float,
-    gas_om_yr: float,
-    pwf: float,
-) -> tuple[dict[str, float], float, float]:
-    """Build annual O&M NPV breakdown and totals."""
-    pv_om_yr = pv_kw * _attr(comps, "pv", "opex_per_kw_yr", 0.0)
-    battery_om_yr = battery_kwh * _attr(comps, "battery", "opex_per_kwh_yr", 0.0)
-    inverter_om_yr = inverter_kw * _attr(comps, "inverter", "opex_per_kw_yr", 0.0)
-    wt_om_yr = wt_count * _attr(comps, "wind_turbine", "opex_per_unit_yr", 0.0)
-    dg_om_yr = dg_kw * _attr(comps, "diesel_generator", "opex_per_kw_yr", 0.0)
-    grid_om_yr = _attr(comps, "grid", "opex_yr", 0.0)
-
-    total_om_yr = (
-        pv_om_yr + battery_om_yr + inverter_om_yr + wt_om_yr + dg_om_yr + grid_om_yr + gas_om_yr
+def _whole_system_cost(comps: object, comp_name: str) -> _ComponentCost:
+    """Return the cost of a component priced as one installed unit."""
+    return _ComponentCost(
+        _attr(comps, comp_name, "capex", 0.0),
+        _attr(comps, comp_name, "opex_per_year", 0.0),
+        _attr(comps, comp_name, "lifetime_years", 0.0),
     )
-    total_om_npv = total_om_yr * pwf
-    breakdown = {
-        "pv": round(pv_om_yr * pwf, 4),
-        "battery": round(battery_om_yr * pwf, 4),
-        "inverter": round(inverter_om_yr * pwf, 4),
-        "wind_turbine": round(wt_om_yr * pwf, 4),
-        "diesel_generator": round(dg_om_yr * pwf, 4),
-        "grid": round(grid_om_yr * pwf, 4),
-        "gas_boiler": round(gas_om_yr * pwf, 4),
-        "total": round(total_om_npv, 4),
-    }
-    return breakdown, total_om_yr, total_om_npv
+
+
+def _build_replacement_schedule(
+    costs: dict[str, _ComponentCost], n: int, r_real: float
+) -> tuple[dict[str, Any], float]:
+    """Build replacement schedule breakdown and total replacement NPV."""
+    schedule: dict[str, Any] = {}
+    for name, c in costs.items():
+        if not c.wears_out:
+            continue
+        lifetime_years = int(c.lifetime_years)
+        schedule[name] = {
+            "lifetime_years": lifetime_years,
+            "replacements": len(replacement_years(n, lifetime_years)),
+            "npv": round(replacement_npv(c.capex, n, lifetime_years, r_real), 4),
+        }
+    return schedule, sum(item["npv"] for item in schedule.values())
 
 
 def _compute_gas_costs(
@@ -472,74 +386,6 @@ def _compute_gas_costs(
         fuel_npv=annual_unit_cost * pwf,
         service_npv=service_per_year * pwf,
     )
-
-
-def _salvage_npv_safe(capex: float, component_lifetime: float, n: int, r_real: float) -> float:
-    """Return salvage NPV for a component, guarded for zero/invalid inputs."""
-    if capex <= 0 or component_lifetime <= 0:
-        return 0.0
-    return salvage_npv(capex, n, int(component_lifetime), r_real)
-
-
-def _build_salvage_breakdown(
-    *,
-    n: int,
-    r_real: float,
-    comps: Any,
-    pv_capex: float,
-    battery_capex: float,
-    inverter_capex: float,
-    wt_capex: float,
-    dg_capex: float,
-    gas_capex: float,
-    gas_supply: Any | None,
-    battery_lifetime_override: float | None = None,
-) -> tuple[dict[str, float], float]:
-    """Build salvage breakdown dict and total salvage NPV."""
-    pv_salvage = _salvage_npv_safe(pv_capex, _attr(comps, "pv", "lifetime_years", 25), n, r_real)
-    battery_life = (
-        battery_lifetime_override
-        if battery_lifetime_override is not None
-        else _attr(comps, "battery", "lifetime_years", 10)
-    )
-    battery_salvage = _salvage_npv_safe(battery_capex, battery_life, n, r_real)
-    inverter_salvage = _salvage_npv_safe(
-        inverter_capex,
-        _attr(comps, "inverter", "lifetime_years", 10),
-        n,
-        r_real,
-    )
-    wt_salvage = _salvage_npv_safe(
-        wt_capex,
-        _attr(comps, "wind_turbine", "lifetime_years", 20),
-        n,
-        r_real,
-    )
-    dg_salvage = _salvage_npv_safe(
-        dg_capex,
-        _attr(comps, "diesel_generator", "lifetime_years", 15),
-        n,
-        r_real,
-    )
-    gas_lifetime = (
-        float(getattr(gas_supply, "lifetime_years", 20))
-        if gas_supply is not None and bool(getattr(gas_supply, "enabled", False))
-        else 0.0
-    )
-    gas_salvage = _salvage_npv_safe(gas_capex, gas_lifetime, n, r_real)
-    total_salvage_npv = (
-        pv_salvage + battery_salvage + inverter_salvage + wt_salvage + dg_salvage + gas_salvage
-    )
-    breakdown = {
-        "pv": round(pv_salvage, 4),
-        "battery": round(battery_salvage, 4),
-        "inverter": round(inverter_salvage, 4),
-        "wind_turbine": round(wt_salvage, 4),
-        "diesel_generator": round(dg_salvage, 4),
-        "gas_boiler": round(gas_salvage, 4),
-        "total": round(total_salvage_npv, 4),
-    }
-    return breakdown, total_salvage_npv
 
 
 def _attr(comps: object, comp_name: str, attr: str, default: float) -> float:
@@ -683,13 +529,10 @@ def _grid_costs(
 
 def _build_cashflow_table(
     n: int,
-    r_real: float,
     total_investment: float,
-    components_capex: list[tuple[str, float, float]],
-    om_annual: float,
+    costs: dict[str, _ComponentCost],
     fuel_annual: float,
     grid_annual: float,
-    salvage_components: list[tuple[str, float, float]],
 ) -> list[dict[str, Any]]:
     """Build the year-by-year cashflow table (undiscounted nominal values).
 
@@ -702,23 +545,18 @@ def _build_cashflow_table(
     list[dict]
         One dict per year from 0 to ''n'' inclusive.
     """
-    # Build replacement lookup: {year: total_replacement_cost}
+    om_annual = sum(c.om_yr for c in costs.values())
+
+    # Replacements by year, and what is left at the end (both in today's dollars)
     replacements_by_year: dict[int, float] = {}
-    for _label, capex, lifetime in components_capex:
-        if capex <= 0 or lifetime <= 0:
-            continue
-        for yr in replacement_years(n, int(lifetime)):
-            replacements_by_year[yr] = replacements_by_year.get(yr, 0.0) + capex
-
-    # Compute salvage total (nominal, at real value)
-    from samba.economics.salvage import salvage_fraction
-
     total_salvage_nominal = 0.0
-    for _label, capex, lifetime in salvage_components:
-        if capex <= 0 or lifetime <= 0:
+    for c in costs.values():
+        if not c.wears_out:
             continue
-        frac = salvage_fraction(n, int(lifetime))
-        total_salvage_nominal += capex * frac
+        lifetime_years = int(c.lifetime_years)
+        for yr in replacement_years(n, lifetime_years):
+            replacements_by_year[yr] = replacements_by_year.get(yr, 0.0) + c.capex
+        total_salvage_nominal += c.capex * salvage_fraction(n, lifetime_years)
 
     rows = []
     for yr in range(n + 1):

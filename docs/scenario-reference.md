@@ -573,7 +573,8 @@ components:
 | `cop_source` | `"catalog"` | How hourly COP is computed (see below). |
 | `cop_dataset_path` | `null` | CSV of COP rating points; required when `cop_source: "dataset"`. |
 | `capex` | `0.0` | Capital cost of the whole HP system. |
-| `lifetime_years` | `15` | Used for replacement scheduling. |
+| `opex_per_year` | `0.0` | O&M per year for the whole system. |
+| `lifetime_years` | `15` | Used for replacement scheduling and salvage. |
 
 **COP sources (`cop_source`):**
 
@@ -616,8 +617,9 @@ components:
 |---|---|---|
 | `capacity_kwh_th` | `null` | `null` triggers investment optimisation. |
 | `capex_per_kwh_th` | `20.0` | Capital cost per installed kWh_th. |
+| `opex_per_year` | `0.0` | O&M per year, whatever the size; not charged if no tank is built. |
 | `loss_rate_per_hour` | `0.002` | 0.2% → well-insulated tank. |
-| `lifetime_years` | `20` | — |
+| `lifetime_years` | `20` | Used for replacement scheduling and salvage. |
 
 **Added KPIs:** `thermal_storage_capex`, `annual_thermal_storage_cycles`.
 

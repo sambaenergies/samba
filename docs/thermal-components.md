@@ -54,8 +54,8 @@ components:
     mode: "both"                  # "heating_only" | "cooling_only" | "both"
     capacity_kw_th: null          # float > 0 or null for investment sizing
     catalog_model: "auto"         # "auto" or a specific model ID (e.g. "0301B")
-    capex_per_kw_th: 600.0        # $/kW_th installed
-    opex_fraction: 0.01           # annual O&M as fraction of capex
+    capex: 4000.0                 # $ for the whole installed system
+    opex_per_year: 150.0          # $/yr O&M
     lifetime_years: 15            # component economic lifetime
 ```
 

@@ -6,8 +6,8 @@
   "run_date": "2026-03-03",
   "notes": "TOU pricing incentivises thermal storage investment. thermal_storage_capex=36.42 means LP selected a ~36 kWh_th tank. Cycles ~663/yr shows active use.",
   "kpis": {
-    "npc": 34065.6049,
-    "lcoe": 0.507853,
+    "npc": 39781.5891,
+    "lcoe": 0.593068,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,

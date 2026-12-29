@@ -30,6 +30,8 @@ Hours   Supply                                Use
 19-23   grid import 4 at 0.10                 load 4
 ======  ====================================  =======================
 
+A heat pump and a hot-water tank stand idle, so they add fixed costs only.
+
 If a change alters these results on purpose, change the arithmetic here in the
 same commit.
 """
@@ -92,6 +94,21 @@ _COMPONENTS: dict[str, Any] = {
         "opex_yr": 120.0,
         "emission_factor_kg_per_kwh": 0.4,
     },
+    "heat_pump": {
+        "sizing": "fixed",
+        "mode": "heating_only",
+        "heating_capacity_kw": 6.0,
+        "capex": 4000.0,
+        "opex_per_year": 70.0,
+        "lifetime_years": 2,
+    },
+    "thermal_storage": {
+        "sizing": "fixed",
+        "capacity_kwh_th": 40.0,
+        "capex_per_kwh_th": 25.0,
+        "opex_per_year": 12.0,
+        "lifetime_years": 20,
+    },
 }
 
 
@@ -150,6 +167,7 @@ def _first_case(unmet: np.ndarray | None = None) -> tuple[dict[str, Any], dict[s
             csell=np.full(8760, 0.05),
             service_charge=np.full(12, 10.0),
         ),
+        {"thermal_storage_heating_kwh_th": 40.0},
         re_incentive_rate=0.1,
     )
 
@@ -157,19 +175,24 @@ def _first_case(unmet: np.ndarray | None = None) -> tuple[dict[str, Any], dict[s
 # Real discount rate: (0.155 - 0.05) / 1.05 = 0.10, over five years.
 _PWF = 1 / 1.1 + 1 / 1.1**2 + 1 / 1.1**3 + 1 / 1.1**4 + 1 / 1.1**5
 
-# 10 kW PV, 20 kWh battery, 8 kW inverter, 5 kW diesel, grid connection, and a
-# 10% incentive on PV and battery.
-_CAPITAL = 10_000 + 6_000 + 2_000 + 2_000 + 1_000 - 0.1 * (10_000 + 6_000)
+# 10 kW PV, 20 kWh battery, 8 kW inverter, 5 kW diesel, grid connection, heat pump
+# (one price for the whole unit), 40 kWh tank at 25, and a 10% incentive on PV and
+# battery.
+_CAPITAL = 10_000 + 6_000 + 2_000 + 2_000 + 1_000 + 4_000 + 1_000 - 0.1 * (10_000 + 6_000)
 
-# The battery lasts 3 years and the diesel set 4, so each is replaced once. The
-# inverter lasts exactly the project and PV outlives it.
-_REPLACEMENT = 6_000 / 1.1**3 + 2_000 / 1.1**4
+# The battery lasts 3 years and the diesel set 4, so each is replaced once. The heat
+# pump lasts 2, so it is replaced in years 2 and 4. The inverter lasts exactly the
+# project; PV and the tank outlive it.
+_REPLACEMENT = 6_000 / 1.1**3 + 2_000 / 1.1**4 + 4_000 / 1.1**2 + 4_000 / 1.1**4
 
-# Left at year 5: PV 5 of 10 years, second battery 1 of 3, second diesel set 3 of 4.
-_SALVAGE = (10_000 * 5 / 10 + 6_000 * 1 / 3 + 2_000 * 3 / 4) / 1.1**5
+# Left at year 5: PV 5 of 10 years, second battery 1 of 3, second diesel set 3 of 4,
+# third heat pump 1 of 2, tank 15 of 20.
+_SALVAGE = (
+    10_000 * 5 / 10 + 6_000 * 1 / 3 + 2_000 * 3 / 4 + 4_000 * 1 / 2 + 1_000 * 15 / 20
+) / 1.1**5
 
-# PV, battery, inverter, diesel set, grid connection.
-_OM = (10 * 20 + 20 * 5 + 8 * 10 + 5 * 30 + 120) * _PWF
+# PV, battery, inverter, diesel set, grid connection, heat pump, tank.
+_OM = (10 * 20 + 20 * 5 + 8 * 10 + 5 * 30 + 120 + 70 + 12) * _PWF
 
 # Per day: 16 kWh at 0.25 L/kWh plus 4 running hours at 0.1 L/h per rated kW.
 _FUEL_LITRES = 365 * (16 * 0.25 + 4 * 0.1 * 5)
@@ -221,7 +244,9 @@ def test_cashflow_table_matches_hand_calculation(
 ) -> None:
     """The last row credits the salvage, and the discounted rows add up to NPC."""
     table = reported[1]["cashflow_annual"]
-    assert table[5]["salvage"] == pytest.approx(10_000 * 5 / 10 + 6_000 * 1 / 3 + 2_000 * 3 / 4)
+    assert table[5]["salvage"] == pytest.approx(
+        10_000 * 5 / 10 + 6_000 * 1 / 3 + 2_000 * 3 / 4 + 4_000 * 1 / 2 + 1_000 * 15 / 20
+    )
     assert sum(row["total"] / 1.1 ** row["year"] for row in table) == pytest.approx(_NPC, rel=1e-6)
 
 

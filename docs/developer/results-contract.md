@@ -80,6 +80,11 @@ inverter,4.8,kW,1,960.0
 A component has a row only if its capacity or capital cost is above zero. Components
 that are absent, disabled, or sized to zero at no cost are left out.
 
+A heat pump has one row per side it serves (`heat_pump_heating`, `heat_pump_cooling`,
+rated kW_th), with the cost of the whole unit on the first. Thermal storage has one row
+per tank (`thermal_storage_heating`, `thermal_storage_cooling`, kWh_th). `ev_charger` is
+the charger's rated power and cost.
+
 ---
 
 ## `dispatch.parquet` / `dispatch.csv`
