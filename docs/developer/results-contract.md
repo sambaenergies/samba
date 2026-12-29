@@ -191,6 +191,11 @@ Discounting its `total` column at the real discount rate gives `npc`. The `fuel`
 holds diesel and gas, including the gas service charge; the separate `fuel` block covers
 diesel only.
 
+The `*_yr1` fields under `grid` are at today's prices, before any
+`grid_escalation_rate`. The first year's bill is already one step higher:
+`(1 + grid_escalation_rate)` times these values. The `total_*_npv` fields and
+`cashflow_annual` include the escalation.
+
 ---
 
 ## `tariff.parquet`

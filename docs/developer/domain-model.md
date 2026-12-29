@@ -225,7 +225,6 @@ $$P_{dg}(t) \geq LR_{DG} \cdot P_{n,DG} \quad \text{when operating}$$
 | Replacement cost | $R_{DG}$   | $/kW    | 818          |
 | O&M cost         | $MO_{DG}$  | $/op.hr | 0.016        |
 | Fuel cost        | $C_{fuel}$ | $/L     | 1.281        |
-| Fuel escalation  | —          | %/yr    | 2            |
 
 ---
 
@@ -335,7 +334,7 @@ Where:
 - $I_{cost}$: Total investment cost (with ITC subtracted from renewable components)
 - $R_{cost}$: Replacement costs, discounted, computed at 1/10-year resolution for fractional lifetimes
 - $MO_{cost}$: Annual O&M, discounted
-- $C_{fuel}$: DG fuel cost with annual escalation, discounted
+- $C_{fuel}$: DG fuel cost, discounted. The fuel price keeps pace with inflation
 - $Salvage$: Remaining value of components at end of project life
 - $Grid_{cost,net}$: Annual grid buy cost minus sell revenue, with escalation above inflation, taxes, credits
 
