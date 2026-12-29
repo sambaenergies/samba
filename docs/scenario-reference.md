@@ -707,8 +707,8 @@ The following KPI fields are added to `kpis.json` when thermal components are pr
 | `annual_gas_co2_kg` | kg | Annual gas CO₂ emissions |
 | `gas_boiler_npc` | $ | Net present cost of gas boiler component |
 | `gas_boiler_capex` | $ | Capital cost of gas boiler installation |
-| `thermal_lpsp_heating` | fraction | Fraction of heating hours with unmet demand |
-| `thermal_lpsp_cooling` | fraction | Fraction of cooling hours with unmet demand |
+| `thermal_lpsp_heating` | fraction | Fraction of heating demand that was not met |
+| `thermal_lpsp_cooling` | fraction | Fraction of cooling demand that was not met |
 
 ---
 

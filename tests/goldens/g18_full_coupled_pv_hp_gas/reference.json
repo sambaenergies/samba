@@ -7,7 +7,7 @@
   "notes": "LP sizes PV~2.2 kW, no battery. Thermal storage invested (~479 USD capex). Gas boiler installed as backup but unused (annual_gas_consumption=0). Invariant: renewable_fraction>0.25, gas_unused.",
   "kpis": {
     "npc": 36096.0008,
-    "lcoe": 0.348796,
+    "lcoe": 0.240852,
     "pv_kw": 1.8893,
     "battery_kwh": 0.0,
     "inverter_kw": 1.4843,

@@ -20,7 +20,7 @@ class TestKpiContractVersion:
     def test_constant_value(self) -> None:
         from samba._kpi_contract import KPI_CONTRACT_VERSION
 
-        assert KPI_CONTRACT_VERSION == "2.1"
+        assert KPI_CONTRACT_VERSION == "3.0"
 
     def test_kpis_output_contains_version_key(self, minimal_kpis: dict) -> None:  # type: ignore[type-arg]
         """compute_kpis output must contain 'kpi_contract_version'."""

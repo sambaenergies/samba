@@ -68,8 +68,8 @@ export type TotalWtGeneration = number;
  *
  * The key set is fixed: heat-pump / thermal / gas KPIs default to zero (or an
  * empty string) when those components are not modelled, rather than being
- * omitted. ``renewable_fraction``, ``lpsp``, and ``lem`` are fractions in
- * ``[0, 1]`` (the UI renders the first two as percentages).
+ * omitted. ``renewable_fraction`` and ``lpsp`` are fractions in ``[0, 1]`` (the
+ * UI renders them as percentages); ``lem`` is in kg CO2 per kWh served.
  */
 export interface KpiSummary {
   annual_cool_produced_kwh: AnnualCoolProducedKwh;

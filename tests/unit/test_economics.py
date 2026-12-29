@@ -534,6 +534,74 @@ class TestComputeKpis:
 
 
 # ===========================================================================
+# Energy totals behind LPSP, LCOE and LEM
+# ===========================================================================
+
+
+class TestEnergyTotals:
+    """A grid-only site: 2 kW of base load, imports at 0.30/kWh and 0.4 kg/kWh."""
+
+    @staticmethod
+    def _run(imported_kw: float, **dispatch: float) -> dict[str, Any]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, Grid, Inverter
+
+        scenario = _make_scenario().model_copy(
+            update={
+                "components": Components(
+                    inverter=Inverter(capex_per_kw=0.0),
+                    grid=Grid(capacity_kw=100.0, emission_factor_kg_per_kwh=0.4),
+                )
+            }
+        )
+        columns = {name: np.full(8760, kw) for name, kw in dispatch.items()}
+        result = _dispatch_result(
+            {}, eload=np.full(8760, 2.0), grid_buy=np.full(8760, imported_kw), **columns
+        )
+        kpis, _, _ = compute_kpis(scenario, result, _tariff_arrays(buy=0.30, sell=0.0))
+        return kpis
+
+    @pytest.mark.parametrize(
+        ("imported_kw", "dispatch", "served_kw"),
+        [
+            (2.0, {}, 2.0),
+            (5.0, {"ev_charge_kw": 3.0}, 5.0),
+            (
+                4.0,
+                {"hp_elec_heating_kw": 1.0, "hp_elec_cooling_kw": 0.5, "hp_standby_kw": 0.5},
+                4.0,
+            ),
+            # The car returns 1 of its 3 kW to the site, so 4 kW of import covers all.
+            (4.0, {"ev_charge_kw": 3.0, "ev_discharge_kw": 1.0}, 4.0),
+        ],
+        ids=["base_load", "ev", "heat_pump", "v2g"],
+    )
+    def test_flat_tariff_gives_flat_lcoe(
+        self, imported_kw: float, dispatch: dict[str, float], served_kw: float
+    ) -> None:
+        kpis = self._run(imported_kw, **dispatch)
+
+        assert kpis["total_load_served"] == pytest.approx(served_kw * 8760)
+        assert kpis["lcoe"] == pytest.approx(0.30, abs=1e-6)
+        assert kpis["lem"] == pytest.approx(0.4, abs=1e-6)
+
+    @pytest.mark.parametrize(("unmet_kw", "lpsp"), [(0.0, 0.0), (1.0, 0.25), (4.0, 1.0)])
+    def test_lpsp_is_the_unserved_share_of_all_demand(self, unmet_kw: float, lpsp: float) -> None:
+        kpis = self._run(4.0 - unmet_kw, hp_elec_heating_kw=2.0, unmet_load=unmet_kw)
+
+        assert kpis["lpsp"] == pytest.approx(lpsp)
+        assert kpis["total_load_served"] == pytest.approx((4.0 - unmet_kw) * 8760)
+
+    def test_thermal_lpsp_is_unmet_over_demand(self) -> None:
+        kpis = self._run(
+            2.0, heat_load_kw=4.0, heat_unmet_kw=2.0, cool_load_kw=5.0, cool_unmet_kw=5.0
+        )
+
+        assert kpis["thermal_lpsp_heating"] == pytest.approx(0.5)
+        assert kpis["thermal_lpsp_cooling"] == pytest.approx(1.0)
+
+
+# ===========================================================================
 # Switched-off components
 # ===========================================================================
 

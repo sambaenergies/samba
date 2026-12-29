@@ -48,11 +48,25 @@ if TYPE_CHECKING:
 __all__ = ["compute_kpis"]
 
 
+def _electricity_demand_kwh(dispatch: pd.DataFrame) -> float:
+    """Return all electricity the site asked for: base load, heat pump and EV.
+
+    Energy an EV gives back (V2G) is subtracted from its charging. It either
+    supplies the site, where it is already counted as the demand it covers, or is
+    exported. What remains is driving energy and charging losses.
+    """
+    uses = ("eload", "hp_elec_heating_kw", "hp_elec_cooling_kw", "hp_standby_kw", "ev_charge_kw")
+    demand = sum(float(dispatch[col].sum()) for col in uses if col in dispatch)
+    if "ev_discharge_kw" in dispatch:
+        demand -= float(dispatch["ev_discharge_kw"].sum())
+    return demand
+
+
 def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> dict[str, float]:
     """Return core electrical and EV energy statistics from dispatch."""
-    total_load_served = float(dispatch["eload"].sum())
+    total_demand = _electricity_demand_kwh(dispatch)
     total_unmet_load = float(dispatch["unmet_load"].sum())
-    total_demand = total_load_served + total_unmet_load
+    total_load_served = total_demand - total_unmet_load
     lpsp = total_unmet_load / total_demand if total_demand > 0.0 else 0.0
 
     total_pv_generation = float(dispatch["pv_gen"].sum())
@@ -189,13 +203,15 @@ def _thermal_load_statistics(dispatch: pd.DataFrame) -> dict[str, float]:
     )
     annual_heating_demand_kwh_th = float(heat_demand_arr.sum())
     annual_cooling_demand_kwh_th = float(cool_demand_arr.sum())
-    total_heat_req = annual_heating_demand_kwh_th + float(heat_unmet_arr.sum())
-    total_cool_req = annual_cooling_demand_kwh_th + float(cool_unmet_arr.sum())
     thermal_lpsp_heating = (
-        float(heat_unmet_arr.sum()) / total_heat_req if total_heat_req > 0 else 0.0
+        float(heat_unmet_arr.sum()) / annual_heating_demand_kwh_th
+        if annual_heating_demand_kwh_th > 0
+        else 0.0
     )
     thermal_lpsp_cooling = (
-        float(cool_unmet_arr.sum()) / total_cool_req if total_cool_req > 0 else 0.0
+        float(cool_unmet_arr.sum()) / annual_cooling_demand_kwh_th
+        if annual_cooling_demand_kwh_th > 0
+        else 0.0
     )
     return {
         "annual_heating_demand_kwh_th": annual_heating_demand_kwh_th,
@@ -392,7 +408,7 @@ def compute_kpis(
         - float(economics["salvage"].get("gas_boiler", 0.0))
     )
 
-    # LCOE: annualised NPC / annual load served
+    # LCOE: annualised NPC / all electricity served in a year
     annual_cost = npc * crf_val  # $/yr
     lcoe = annual_cost / total_load_served if total_load_served > 0.0 else 0.0
 

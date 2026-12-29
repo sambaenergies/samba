@@ -254,21 +254,14 @@ def test_cashflow_table_matches_hand_calculation(
 _OUTAGE = 4.0 * (_HOUR == 4)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#135: demand is counted as load served"
-)
 def test_lpsp_is_unmet_over_demand() -> None:
     assert _first_case(_OUTAGE)[0]["lpsp"] == pytest.approx(4 / 96, abs=1e-6)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#135: demand is counted as load served"
-)
 def test_lcoe_divides_by_load_served() -> None:
     kpis, _ = _first_case(_OUTAGE)
     npc = _NPC - 365 * 4 * 0.30 * _PWF
-    if kpis["npc"] != pytest.approx(npc, rel=1e-6):
-        pytest.fail("NPC is wrong, so this says nothing about the LCOE denominator")
+    assert kpis["npc"] == pytest.approx(npc, rel=1e-6)
     assert kpis["lcoe"] == pytest.approx(npc / _PWF / (365 * 92), rel=1e-5)
 
 

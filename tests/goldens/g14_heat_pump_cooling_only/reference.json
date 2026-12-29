@@ -7,7 +7,7 @@
   "notes": "annual_cool_produced = 4 kW \u00d7 8760 h = 35040 kWh_th. mean_cop_cooling ~5.75 at SF climate. 13-term polynomial cooling COP validated.",
   "kpis": {
     "npc": 18852.0808,
-    "lcoe": 0.337258,
+    "lcoe": 0.178566,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,

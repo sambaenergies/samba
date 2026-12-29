@@ -7,7 +7,7 @@
   "notes": "EV shifts charging to off-peak windows (arrival 18:00, departure 08:00). No V2G. total_grid_bought includes base load (5000 kWh/yr) plus ev charging. ev_v2g_revenue must be 0.",
   "kpis": {
     "npc": 15981.01,
-    "lcoe": 0.392526,
+    "lcoe": 0.138063,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 1.0,

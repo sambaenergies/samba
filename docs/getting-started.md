@@ -91,7 +91,7 @@ After a successful run, a directory like
 {
   "npc": 82451.23,           // Net Present Cost [$]
   "lcoe": 0.187,             // Levelised Cost of Energy [$/kWh]
-  "renewable_fraction": 0.642, // Share of load met by renewables [0-1]
+  "renewable_fraction": 0.642, // Renewable share of generation plus grid imports [0-1]
   "lpsp": 0.0,               // Loss of Power Supply Probability [0-1]
   "total_pv_generation": 11240.5 // Annual PV generation [kWh]
 }
