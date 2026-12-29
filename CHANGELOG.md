@@ -12,6 +12,8 @@ are listed for history without comparison links.
 
 ### Fixed
 
+- The declared minimum versions are now ones that work: pydantic 2.0.2, pyarrow 16,
+  typer 0.15.4, fastapi 0.117, numpy 2.0, pandas 2.2.2 and pyomo 6.8.
 - Overlapping solve jobs in the service now complete. They could fail or stay
   "running" forever. Each job runs in its own process, which adds a few seconds.
 - Deleting an unfinished job, or stopping the service, now stops its solve. If

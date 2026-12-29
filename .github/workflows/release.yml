@@ -3,6 +3,7 @@ name: Release
 # Tag a release (`git tag vX.Y.Z && git push --tags`) to build and publish
 # `samba-core` to PyPI via OIDC Trusted Publishing (no API token). Manually
 # dispatching the workflow instead publishes to TestPyPI for a dry run.
+# Nothing is published unless `ci-passed` and `smoke-test` succeed.
 
 on:
   push:
@@ -37,10 +38,66 @@ jobs:
           name: dist
           path: dist/
 
+  ci-passed:
+    # A push to main runs every CI job except the two that compare a pull request
+    # with its base. A docs-only pull request skips most jobs and is still green,
+    # so look for the run on main rather than for any green check on the commit.
+    name: Require passing CI for the tagged commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # list the workflow runs of the commit
+    steps:
+      # The condition is on the step: a skipped job would skip the dry run too.
+      - name: Look for a successful CI run on main
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&status=success" --jq .total_count)
+          echo "Successful CI runs on main for $SHA: $runs"
+          if [ "$runs" -lt 1 ]; then
+            echo "::error::No successful CI run on main for $SHA. If CI is still running, wait for it and re-run the failed jobs."
+            exit 1
+          fi
+
+  smoke-test:
+    # Install the built wheel as a user would, without the lockfile and outside
+    # the checkout, and solve a small scenario with it.
+    name: Smoke test (Python ${{ matrix.python-version }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.14"] # oldest and newest tested in ci.yml
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        # No `enable-cache`, as in `build`.
+
+      - name: Check the version and solve a scenario
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          wheel=$(ls "$GITHUB_WORKSPACE"/dist/*.whl)
+          uv run --no-project --isolated --python "$PYTHON_VERSION" --with "${wheel}[cli,service]" \
+            python "$GITHUB_WORKSPACE/scripts/smoke_test_install.py" --service --tag "$TAG"
+
   publish-testpypi:
     name: Publish to TestPyPI (dry run)
     if: github.event_name == 'workflow_dispatch'
-    needs: build
+    needs: [build, ci-passed, smoke-test]
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -57,7 +114,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, ci-passed, smoke-test]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

@@ -1,0 +1,69 @@
+name: Install check
+
+# Every CI job installs from uv.lock, so a new release of a dependency can break
+# `pip install samba-core[cli]` while CI stays green. Once a week, install without
+# the lockfile, start the service and solve a small scenario: a build of main, the
+# release on PyPI, and main again with the oldest versions pyproject.toml allows.
+# Not part of the PR gate.
+on:
+  schedule:
+    - cron: "0 5 * * 1" # 05:00 UTC on Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install ${{ matrix.source }} (Python ${{ matrix.python-version }}, ${{ matrix.versions }} dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [main, pypi]
+        python-version: ["3.11", "3.14"] # oldest and newest tested in ci.yml
+        versions: [newest]
+        include:
+          - source: main
+            python-version: "3.11" # some of the oldest versions predate 3.14
+            versions: oldest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false # always resolve and download as a new user would
+
+      - name: Build the wheel
+        if: matrix.source == 'main'
+        run: uv build
+
+      # uv's `lowest-direct` has no effect on the wheel itself, because the wheel's
+      # dependencies are not direct ones. Resolve pyproject.toml instead.
+      - name: Resolve the oldest allowed versions
+        if: matrix.versions == 'oldest'
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          uv pip compile pyproject.toml --extra cli --extra service --resolution lowest-direct \
+            --python-version "$PYTHON_VERSION" --output-file "$RUNNER_TEMP/oldest.txt"
+
+      - name: Install without the lockfile, start the service and solve a scenario
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+          SOURCE: ${{ matrix.source }}
+          VERSIONS: ${{ matrix.versions }}
+        run: |
+          package=samba-core
+          if [ "$SOURCE" = main ]; then
+            package=$(ls "$GITHUB_WORKSPACE"/dist/*.whl)
+          fi
+          args=(--with "${package}[cli,service]")
+          if [ "$VERSIONS" = oldest ]; then
+            args+=(--with-requirements oldest.txt)
+          fi
+          uv run --no-project --isolated --python "$PYTHON_VERSION" "${args[@]}" \
+            python "$GITHUB_WORKSPACE/scripts/smoke_test_install.py" --service
