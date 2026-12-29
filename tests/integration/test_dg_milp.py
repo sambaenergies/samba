@@ -220,7 +220,6 @@ def _make_lp_scenario(**overrides: Any) -> Any:
                 base[k] = v
 
     base: dict[str, Any] = {
-        "schema_version": "4.0",
         "project": {"name": "lp-dg-regress", "discount_rate_nominal": 0.08},
         "location": {
             "latitude": 37.77,

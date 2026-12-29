@@ -2162,6 +2162,7 @@
       "$ref": "#/$defs/Project"
     },
     "schema_version": {
+      "default": "1.1",
       "enum": [
         "1.0",
         "1.1",
@@ -2180,7 +2181,6 @@
     }
   },
   "required": [
-    "schema_version",
     "project",
     "location",
     "weather",

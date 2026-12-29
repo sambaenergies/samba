@@ -128,6 +128,12 @@ class TestHappyPath:
         assert s.components.pv is not None
         assert s.components.pv.capacity_kw == pytest.approx(50.0)
 
+    def test_schema_version_default(self) -> None:
+        """schema_version defaults to '1.1' when the key is omitted at model level."""
+        d = {k: v for k, v in _minimal_scenario_dict().items() if k != "schema_version"}
+        s: Scenario = Scenario.model_validate(d)
+        assert s.schema_version == "1.1"
+
     def test_objective_default_cost(self) -> None:
         """objective.type defaults to 'cost'."""
         s: Scenario = Scenario.model_validate(_minimal_scenario_dict())

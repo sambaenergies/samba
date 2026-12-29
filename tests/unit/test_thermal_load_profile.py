@@ -268,7 +268,6 @@ class TestDegreeDayLoads:
 
 
 _BASE_SCENARIO: dict[str, Any] = {
-    "schema_version": "4.0",
     "project": {"name": "test", "discount_rate_nominal": 0.08},
     "location": {"latitude": 51.5, "longitude": -0.12, "timezone": "Europe/London"},
     "weather": {"source": "csv", "csv_path": "dummy.csv"},

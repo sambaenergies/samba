@@ -7,6 +7,7 @@
 Public API
 ----------
 load_scenario(path)          Read a YAML file and return a validated Scenario.
+parse_scenario(data)         Validate the content of a scenario file or API request.
 dump_scenario(scenario, path) Serialise a Scenario back to YAML.
 ScenarioValidationError       Raised when Pydantic validation fails; carries formatted messages.
 """
@@ -14,12 +15,13 @@ ScenarioValidationError       Raised when Pydantic validation fails; carries for
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import yaml
 from pydantic import ValidationError
 
 from samba.scenario.models import Scenario
+from samba.scenario.models._scenario import SchemaVersion
 
 
 class ScenarioValidationError(ValueError):
@@ -46,6 +48,28 @@ class ScenarioValidationError(ValueError):
             msg = err["msg"]
             lines.append(f"{loc}: {msg}")
         return "\n".join(lines)
+
+
+def parse_scenario(data: dict[str, Any]) -> Scenario:
+    """Validate *data*, the content of a scenario file or API request.
+
+    Unlike ''Scenario.model_validate'', this requires ''schema_version'': outside
+    Python nothing else says which version the scenario was written for.
+
+    Raises
+    ------
+    ScenarioValidationError
+        When ''schema_version'' is missing or *data* does not satisfy the schema.
+    """
+    if "schema_version" not in data:
+        known = ", ".join(repr(v) for v in get_args(SchemaVersion))
+        raise ScenarioValidationError(
+            f"schema_version: missing. Add it with one of the known versions: {known}"
+        )
+    try:
+        return Scenario.model_validate(data)
+    except ValidationError as exc:
+        raise ScenarioValidationError(exc) from exc
 
 
 def load_scenario(path: str | Path) -> Scenario:
@@ -78,10 +102,7 @@ def load_scenario(path: str | Path) -> Scenario:
     if not isinstance(data, dict):
         raise ValueError(f"Scenario file must contain a YAML mapping, got {type(data).__name__}")
 
-    try:
-        return Scenario.model_validate(data)
-    except ValidationError as exc:
-        raise ScenarioValidationError(exc) from exc
+    return parse_scenario(data)
 
 
 def dump_scenario(scenario: Scenario, path: str | Path) -> None:

@@ -77,6 +77,20 @@ Load and validate a YAML scenario file.
 
 ---
 
+## `samba.scenario.parse_scenario()`
+
+```python
+from samba.scenario import parse_scenario
+
+scenario = parse_scenario(data: dict) -> Scenario
+```
+
+Validate a scenario that is already a dictionary, with the same checks and errors as
+`load_scenario()`. The REST API uses it for requests. It requires `schema_version`, which
+is optional when you build a `Scenario` directly.
+
+---
+
 ## `samba.scenario.ScenarioValidationError`
 
 ```python

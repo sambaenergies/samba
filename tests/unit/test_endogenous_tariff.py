@@ -185,7 +185,6 @@ class TestMonthlyKpiFields:
 
         weather = Weather(source="csv", csv_path="dummy.csv")
         scenario = Scenario(
-            schema_version="4.0",
             project=project,
             location=location,
             weather=weather,

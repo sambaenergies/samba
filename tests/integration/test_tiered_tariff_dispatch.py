@@ -67,7 +67,6 @@ def _base_scenario(**overrides: Any) -> Any:
                 base[k] = v
 
     base: dict[str, Any] = {
-        "schema_version": "4.0",
         "project": {"name": "tier-integ", "discount_rate_nominal": 0.08, "year": 2023},
         "location": {
             "latitude": 37.77,

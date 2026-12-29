@@ -248,7 +248,7 @@ export interface Scenario {
   location: Location;
   objective?: Objective;
   project: Project;
-  schema_version: SchemaVersion;
+  schema_version?: SchemaVersion;
   tariff: Tariff;
   weather: Weather;
 }

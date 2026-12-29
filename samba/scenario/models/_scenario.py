@@ -19,6 +19,7 @@ from samba.scenario.models._components import Components
 from samba.scenario.models._tariff import Tariff
 
 __all__ = [
+    "SchemaVersion",
     "Project",
     "Location",
     "Weather",
@@ -28,6 +29,10 @@ __all__ = [
     "Objective",
     "Scenario",
 ]
+
+#: Schema versions this build of SAMBA can load. Add one when the schema gains
+#: a breaking change; update the golden YAML files in the same PR.
+SchemaVersion = Literal["1.0", "1.1", "2.0", "3.0", "4.0"]
 
 # ---------------------------------------------------------------------------
 # Which fields each Load.source uses (checked in the Load validator)
@@ -382,9 +387,8 @@ class Scenario(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: Schema versions this build of SAMBA can load. Add one when the schema gains
-    #: a breaking change; update the golden YAML files in the same PR.
-    schema_version: Literal["1.0", "1.1", "2.0", "3.0", "4.0"]
+    # Optional in Python; scenario files and API requests must state it (see parse_scenario)
+    schema_version: SchemaVersion = "1.1"
     project: Project
     location: Location
     weather: Weather

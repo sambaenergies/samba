@@ -29,7 +29,8 @@ objective:  { ... }
 ## `schema_version`
 
 Must be one of `"1.0"`, `"1.1"`, `"2.0"`, `"3.0"`, or `"4.0"`. Keep the quotes. SAMBA rejects
-scenarios with an unknown or missing version, in the CLI, the Python API and the REST API.
+files and API requests with an unknown or missing version. A `Scenario` built in Python
+may leave it out (it defaults to `"1.1"`), but cannot name an unknown one.
 
 | Version | Features |
 |---|---|

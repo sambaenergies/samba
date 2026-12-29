@@ -118,7 +118,6 @@ def _report(
     """Return the reported ``(kpis, economics)`` for a five-year project."""
     scenario = Scenario.model_validate(
         {
-            "schema_version": "4.0",
             "project": {
                 "name": "by-hand",
                 "lifetime_years": 5,

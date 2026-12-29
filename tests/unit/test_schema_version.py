@@ -9,10 +9,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
+
+from samba.scenario.models import Scenario
 
 
 class TestSchemaVersionValidation:
-    """The Scenario model, and so the loader and the REST API, checks schema_version."""
+    """Files must state a known version. In Python it is optional, but not unchecked."""
 
     def _dump_yaml(self, tmp_path: Path, data: dict) -> Path:  # type: ignore[type-arg]
         p = tmp_path / "scenario.yaml"
@@ -71,6 +74,8 @@ class TestSchemaVersionValidation:
         assert str(exc_info.value) == (
             "schema_version: Input should be '1.0', '1.1', '2.0', '3.0' or '4.0'"
         )
+        with pytest.raises(ValidationError, match="schema_version"):
+            Scenario.model_validate(raw)
 
     def test_missing_version_raises(self, tmp_path: Path) -> None:
         """Missing schema_version raises ScenarioValidationError."""
@@ -78,7 +83,9 @@ class TestSchemaVersionValidation:
 
         raw = self._minimal_raw()
         del raw["schema_version"]
-        with pytest.raises(ScenarioValidationError, match="^schema_version: Field required$"):
+        with pytest.raises(
+            ScenarioValidationError, match="^schema_version: missing. Add it .*'1.0', .*'4.0'$"
+        ):
             load_scenario(self._dump_yaml(tmp_path, raw))
 
 

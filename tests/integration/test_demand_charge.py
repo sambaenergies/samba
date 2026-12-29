@@ -42,7 +42,6 @@ def _solve_with_demand(rate_per_kw_month: float) -> tuple[float, float, dict]:
 
     scenario = Scenario.model_validate(
         {
-            "schema_version": "4.0",
             "project": {"name": "demand-charge-it", "discount_rate_nominal": 0.08},
             "location": {
                 "latitude": 37.77,

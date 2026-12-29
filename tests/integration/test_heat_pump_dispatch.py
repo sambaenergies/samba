@@ -76,7 +76,6 @@ def _make_scenario(**overrides: Any) -> Any:
                 base[k] = v
 
     base: dict[str, Any] = {
-        "schema_version": "4.0",
         "project": {"name": "hp-integ-test", "discount_rate_nominal": 0.08, "year": 2023},
         "location": {
             "latitude": 51.5,
@@ -220,7 +219,6 @@ class TestElectricalOnlyRegressionGuard:
 
         scenario = Scenario.model_validate(
             {
-                "schema_version": "4.0",
                 "project": {"name": "regression-guard", "discount_rate_nominal": 0.08},
                 "location": {"latitude": 51.5, "longitude": -0.1, "timezone": "Europe/London"},
                 "weather": {"source": "csv", "csv_path": "dummy.csv"},
