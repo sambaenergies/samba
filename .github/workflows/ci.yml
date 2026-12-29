@@ -70,8 +70,8 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "Nothing that affects the Tauri crate: Rust gate skips."
           fi
-          # The docs gate is the INVERSE of `code`: it is the one job a
-          # docs-only PR must still run. Also fires on its own toolchain --
+          # The docs gate is the INVERSE of `code`: a PR that only touches docs/
+          # must still run it. Also fires on its own toolchain --
           # mkdocs.yml (nav + validation settings), pyproject/uv.lock (the
           # mkdocs + material pins; otherwise a Renovate bump to a breaking
           # theme release would skip the very job that would catch it), the
@@ -84,8 +84,9 @@ jobs:
             echo "Nothing that affects the docs build: docs gate skips."
           fi
           # The image gate covers what decides whether the image builds: the
-          # Dockerfile, its context filter, every root file it copies, and the
-          # build backend's inputs. Package source is left to the test jobs.
+          # Dockerfile, its context filter and every root file it copies. Package
+          # source, including samba/_version.py, is left to the check and test
+          # jobs, which build the package too.
           if echo "$changed" | grep -qE '^(Dockerfile|\.dockerignore|pyproject\.toml|uv\.lock|README\.md|LICENSE|\.github/workflows/ci\.yml)$'; then
             echo "docker=true" >> "$GITHUB_OUTPUT"
             echo "Image inputs or this workflow touched: running the Docker gate."
@@ -393,6 +394,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
