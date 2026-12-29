@@ -132,11 +132,13 @@ RECONCILED: dict[str, dict[str, Any]] = {
         },
         project={"re_incentive_rate": 0.3},
     ),
-    "heat_pump": _case({"grid": _GRID, "heat_pump": _HEAT_PUMP}),
+    # Capital costs of a heat pump and an EV charger are constants to the solver and
+    # stay at zero here, so these two check only the electricity they use.
+    "heat_pump_energy": _case({"grid": _GRID, "heat_pump": _HEAT_PUMP}),
     "sized_thermal_storage": _case(
         {"grid": _GRID, "heat_pump": _HEAT_PUMP, "thermal_storage": _SIZED_TANK}, _NIGHT_RATE
     ),
-    "ev_charging": _case(
+    "ev_charging_energy": _case(
         {"grid": _GRID, "ev": {"capacity_kwh": 60.0, "max_charge_kw": 7.0}}, _NIGHT_RATE
     ),
     "disabled_components": _case(
