@@ -29,6 +29,8 @@ are listed for history without comparison links.
   applies to the grid under `constraints.force_grid_disconnect`.
 - The monthly grid service charge is billed only when the site has an active grid
   connection.
+- The solver uses the full wind turbine count billed in the report. Wind can
+  also supply the inverter when neither PV nor a battery is enabled.
 - The Docker image builds again: the `Dockerfile` did not copy `LICENSE`, which the
   package metadata requires. CI now builds the image and checks `/health`.
 - New scenarios in the UI and `examples/base_scenario.yaml` had a north-facing PV

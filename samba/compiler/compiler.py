@@ -14,9 +14,9 @@ Bus topology
 Electrical::
 
     [PV Source] ----------------------+
-    [Battery Storage] ----------------+  DC Bus --[Inverter Converter]--+
-                                      (only if PV or battery enabled)   |
-    [Wind Source] ------------------------------------------------- AC Bus --[Load Sink]
+    [Wind Source] --------------------+  DC Bus --[Inverter Converter]--+
+    [Battery Storage] ----------------+                                 |
+                                                                     AC Bus --[Load Sink]
     [Diesel Fuel Bus + Converter] ---------------------------------------+
     [Grid Import Source] ------------------------------------------------+
     [Grid Export Sink (optional)] ---------------------------------------+

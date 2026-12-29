@@ -85,6 +85,7 @@ def _extract_samba_kpis(result: samba.run_result.reader.RunResult) -> dict[str, 
     kpis["npc"] = float(result.kpis.get("npc", 0.0))
     kpis["lcoe"] = float(result.kpis.get("lcoe", 0.0))
     kpis["annual_pv_kwh"] = float(result.kpis.get("total_pv_generation", 0.0))
+    kpis["annual_wt_kwh"] = float(result.kpis.get("total_wt_generation", 0.0))
     kpis["renewable_fraction"] = float(result.kpis.get("renewable_fraction", 0.0))
     kpis["annual_diesel_l"] = float(result.kpis.get("dg_fuel_consumption_liters", 0.0))
 
