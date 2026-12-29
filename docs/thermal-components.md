@@ -52,8 +52,9 @@ bus and produces thermal output on the heating and / or cooling bus.
 components:
   heat_pump:
     mode: "both"                  # "heating_only" | "cooling_only" | "both"
-    capacity_kw_th: null          # float > 0 or null for investment sizing
-    catalog_model: "auto"         # "auto" or a specific model ID (e.g. "0301B")
+    sizing: "catalog_auto"        # "catalog_auto" | "fixed"
+    # heating_capacity_kw: 9.0    # kW_th, required when sizing: "fixed" (+ heating)
+    # cooling_capacity_kw: 8.0    # kW_th, required when sizing: "fixed" (+ cooling)
     capex: 4000.0                 # $ for the whole installed system
     opex_per_year: 150.0          # $/yr O&M
     lifetime_years: 15            # component economic lifetime
@@ -61,7 +62,7 @@ components:
 
 ### Catalog Sizing
 
-When `catalog_model: "auto"`, SAMBA selects the smallest standard nominal model
+When `sizing: "catalog_auto"`, SAMBA selects the smallest standard nominal model
 (1.5–5 ton / 18 000–60 000 BTU/hr) whose rated capacity covers the peak hourly
 thermal demand in the scenario. The COP itself is independent of the unit size
 (it is an intensive thermodynamic property); the size only sets the rated output.
