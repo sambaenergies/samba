@@ -771,7 +771,7 @@ class TestCashflowTableEqualsNpc:
     """Discounting the cashflow table must give the reported NPC."""
 
     @staticmethod
-    def _run(components: dict[str, Any], **project: Any) -> tuple[Any, Any]:
+    def _run(components: dict[str, Any], wt_kw: float = 20.0, **project: Any) -> tuple[Any, Any]:
         from samba.run_result.kpis import compute_kpis
         from samba.scenario.models import Components, DemandCharge, DieselGenerator, Inverter
 
@@ -792,7 +792,7 @@ class TestCashflowTableEqualsNpc:
             }
         )
         dispatch = _dispatch_result(
-            {"wt_kw": 20.0, "thermal_storage_heating_kwh_th": 30.0},
+            {"wt_kw": wt_kw, "thermal_storage_heating_kwh_th": 30.0},
             eload=np.full(8760, 5.0),
             dg_gen=np.full(8760, 1.0),
             grid_buy=np.full(8760, 3.0 if "grid" in components else 0.0),
@@ -846,6 +846,17 @@ class TestCashflowTableEqualsNpc:
         _, econ = self._run({name: blocks[name] for name in names})
 
         assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_turbine_the_solver_left_out_is_not_replaced(self) -> None:
+        wind = {"wind_turbine": self._blocks()["wind_turbine"]}
+        _, built = self._run(wind)
+        _, unbuilt = self._run(wind, wt_kw=0.0)
+
+        # Two 450,000 turbines, renewed in year 20.
+        r = (0.08 - 0.025) / 1.025
+        assert built["npc"] - unbuilt["npc"] == pytest.approx(900_000 / (1 + r) ** 20, abs=0.01)
+        assert "wind_turbine" not in unbuilt["replacement_schedule"]
+        assert self._discounted(unbuilt) == pytest.approx(unbuilt["npc"], abs=0.01)
 
     def test_with_incentive(self) -> None:
         _, econ = self._run(self._blocks(), re_incentive_rate=0.3)

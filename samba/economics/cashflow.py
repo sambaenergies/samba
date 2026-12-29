@@ -48,6 +48,7 @@ class _ComponentCost:
     capex: float
     om_yr: float
     lifetime_years: float = 0.0  # 0 = never replaced, nothing left to sell
+    replaced: bool = True  # False = not renewed at the end of its life
 
     @property
     def wears_out(self) -> bool:
@@ -160,6 +161,7 @@ def build_economics(
             wt_count * _attr(comps, "wind_turbine", "capex_per_unit", 0.0),
             wt_count * _attr(comps, "wind_turbine", "opex_per_unit_yr", 0.0),
             _attr(comps, "wind_turbine", "lifetime_years", 20),
+            replaced=caps.get("wt_kw", 0.0) > 0,  # the solver may have built no turbine
         ),
         "diesel_generator": _ComponentCost(
             dg_kw * _attr(comps, "diesel_generator", "capex_per_kw", 0.0),
@@ -349,7 +351,7 @@ def _build_replacement_schedule(
     """Build replacement schedule breakdown and total replacement NPV."""
     schedule: dict[str, Any] = {}
     for name, c in costs.items():
-        if not c.wears_out:
+        if not (c.wears_out and c.replaced):
             continue
         lifetime_years = int(c.lifetime_years)
         schedule[name] = {
@@ -558,7 +560,7 @@ def _build_cashflow_table(
         if not c.wears_out:
             continue
         lifetime_years = int(c.lifetime_years)
-        for yr in replacement_years(n, lifetime_years):
+        for yr in replacement_years(n, lifetime_years) if c.replaced else []:
             replacements_by_year[yr] = replacements_by_year.get(yr, 0.0) + c.capex
         total_salvage_nominal += c.capex * salvage_fraction(n, lifetime_years)
 
