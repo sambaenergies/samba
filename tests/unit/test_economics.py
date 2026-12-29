@@ -852,6 +852,11 @@ class TestCashflowTableEqualsNpc:
 
         assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
 
+    def test_with_grid_price_escalation(self) -> None:
+        _, econ = self._run(self._blocks(), grid_escalation_rate=0.03)
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
     def test_operating_cost_includes_gas(self) -> None:
         gas = self._blocks()["gas_supply"]
         with_gas, _ = self._run({"gas_supply": gas})

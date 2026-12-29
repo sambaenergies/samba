@@ -277,9 +277,10 @@ def build_economics(
         costs=costs,
         # Gas is a fuel: its purchase and service charges share the fuel column.
         fuel_annual=fuel_annual_cost + annual_gas_cost,
-        grid_annual=grid_breakdown["annual_energy_net_yr1"]
-        + grid_breakdown["annual_service_charge"]
+        grid_escalating=grid_breakdown["annual_energy_net_yr1"]
         + grid_breakdown["annual_demand_charge_yr1"],
+        grid_service=grid_breakdown["annual_service_charge"],
+        grid_escalation_rate=project.grid_escalation_rate,
     )
 
     # ------------------------------------------------------------------
@@ -533,7 +534,9 @@ def _build_cashflow_table(
     total_investment: float,
     costs: dict[str, _ComponentCost],
     fuel_annual: float,
-    grid_annual: float,
+    grid_escalating: float,
+    grid_service: float,
+    grid_escalation_rate: float,
 ) -> list[dict[str, Any]]:
     """Build the year-by-year cashflow table (undiscounted nominal values).
 
@@ -565,7 +568,10 @@ def _build_cashflow_table(
         om = om_annual if yr > 0 else 0.0
         fuel = fuel_annual if yr > 0 else 0.0
         replacement = replacements_by_year.get(yr, 0.0)
-        grid_net = grid_annual if yr > 0 else 0.0
+        # Same convention as the NPC: year t costs (1 + rate)^t, the service charge is flat.
+        grid_net = (
+            grid_escalating * (1 + grid_escalation_rate) ** yr + grid_service if yr > 0 else 0.0
+        )
         salvage = total_salvage_nominal if yr == n else 0.0
         total = investment + om + fuel + replacement + grid_net - salvage
         rows.append(
