@@ -234,7 +234,7 @@ def build_kibam_storage(scenario: Scenario, dc_bus: solph.Bus) -> solph.componen
     if bat.capacity_kwh is None:
         # ------- Investment mode -------
         r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-        annual_cost = _ep_costs(effective_capex, r_real, bat.lifetime_years)
+        annual_cost = _ep_costs(effective_capex, r_real, bat.lifetime_years) + bat.opex_per_kwh_yr
         storage: solph.components.GenericStorage = solph.components.GenericStorage(
             label="battery",
             inputs={dc_bus: solph.Flow(nominal_capacity=solph.Investment())},

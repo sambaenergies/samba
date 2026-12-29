@@ -6,17 +6,17 @@
   "run_date": "2026-03-03",
   "notes": "Pure LP (min_up_hours=0, startup_cost=0). DG dominates the solution due to high generic load (4380 kWh/yr). Small PV is installed but DG handles the majority of energy. Battery_kwh near-zero indicates DG covers variability cheaply.",
   "kpis": {
-    "npc": 133492.0352,
-    "lcoe": 2.72618,
-    "pv_kw": 1.6578,
+    "npc": 136016.3053,
+    "lcoe": 2.777731,
+    "pv_kw": 1.5041,
     "battery_kwh": 0.0,
-    "inverter_kw": 0.6857,
-    "annual_pv_kwh": 2757.7786,
-    "renewable_fraction": 0.480595,
-    "annual_diesel_l": 8366.2767,
-    "total_emissions_kg": 22003.3077,
+    "inverter_kw": 0.6497,
+    "annual_pv_kwh": 2502.0965,
+    "renewable_fraction": 0.45228,
+    "annual_diesel_l": 8567.0819,
+    "total_emissions_kg": 22531.4254,
     "total_grid_bought": 0.0,
-    "dg_operating_hours": 6482.0
+    "dg_operating_hours": 6646.0
   },
   "tolerances": {
     "npc": {
