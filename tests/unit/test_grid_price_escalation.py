@@ -19,11 +19,14 @@ from samba.weather import stub_weather
 _LOAD = np.full(8760, 1.0)
 
 
-def _project(escalation: float, *, nominal: float = 0.0, years: int = 2) -> Project:
+def _project(
+    escalation: float, *, nominal: float = 0.0, inflation: float = 0.0, years: int = 2
+) -> Project:
     return Project(
         name="p",
         lifetime_years=years,
         discount_rate_nominal=nominal,
+        inflation_rate=inflation,
         grid_escalation_rate=escalation,
     )
 
@@ -71,6 +74,12 @@ def test_factor_by_hand() -> None:
     assert grid_price_factor(_project(0.10)) == pytest.approx(1.155)
     # Discounting at 5%: (1.1/1.05 + 1.21/1.1025) / (1/1.05 + 1/1.1025).
     assert grid_price_factor(_project(0.10, nominal=0.05)) == pytest.approx(2.365 / 2.05)
+
+
+def test_factor_uses_the_real_discount_rate() -> None:
+    # 7.1% nominal with 2% inflation is 5% real: (0.071 - 0.02) / 1.02.
+    factor = grid_price_factor(_project(0.10, nominal=0.071, inflation=0.02))
+    assert factor == pytest.approx(2.365 / 2.05)
 
 
 def test_factor_is_exactly_one_without_escalation() -> None:
