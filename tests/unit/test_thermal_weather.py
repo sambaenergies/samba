@@ -272,6 +272,48 @@ class TestSourcesAgree:
 
 
 class TestUnreadableWeather:
+    def test_run_stops(self, used: list[WeatherData], tmp_path: Path) -> None:
+        with pytest.raises(FileNotFoundError, match=r"weather\.csv_path"):
+            samba.run(_scenario(heat_pump=_HEAT_PUMP), load_kw=_LOAD, scenario_dir=tmp_path)
+        assert used == []
+
+    def test_service_job_fails(
+        self,
+        used: list[WeatherData],
+        solve_here: None,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from samba_service.config import config
+        from samba_service.jobs import JobStatus, _run_job, store
+
+        monkeypatch.setattr(config, "data_dir", tmp_path)
+        monkeypatch.setattr(config, "run_base_dir", tmp_path / "runs")
+        store.create("unreadable-weather")
+        try:
+            scenario = _scenario_dict(heat_pump=_HEAT_PUMP)
+            _run_job("unreadable-weather", scenario, None, threading.Event())
+            job = store.get("unreadable-weather")
+        finally:
+            store.remove("unreadable-weather")
+        assert job is not None
+        assert job.status == JobStatus.FAILED
+        assert "weather.csv_path" in str(job.error)
+        assert used == []
+
+    @pytest.mark.parametrize("command", ["run", "pareto"])
+    def test_cli_reports_a_failed_download(
+        self, command: str, nsrdb: list[dict[str, str]], tmp_path: Path
+    ) -> None:
+        scenario = _scenario_dict(heat_pump=_HEAT_PUMP, weather={"source": "nsrdb"})
+        path = tmp_path / "scenario.yaml"
+        path.write_text(yaml.dump(scenario), encoding="utf-8")
+        result = CliRunner().invoke(app, [command, str(path), "-o", str(tmp_path / "out")])
+        assert result.exit_code == 3, result.output
+        assert "weather.source 'nsrdb'" in result.output
+        assert "Unexpected" not in result.output
+        assert nsrdb == []
+
     def test_missing_csv(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError) as err:
             resolve_thermal_weather(_scenario(heat_pump=_HEAT_PUMP), tmp_path)
