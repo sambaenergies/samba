@@ -773,6 +773,8 @@ class TestJobFullLifecycle:
         from samba_service.config import config as svc_config
 
         monkeypatch.setattr(svc_config, "data_dir", _G01_DIR)
+        # The golden reads the example data, which is not under its own directory.
+        monkeypatch.setattr(svc_config, "allow_any_path", True)
         monkeypatch.setattr(svc_config, "run_base_dir", tmp_path)
         monkeypatch.setattr(svc_config, "max_concurrent", 1)
 
