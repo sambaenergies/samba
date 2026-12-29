@@ -38,6 +38,13 @@ are listed for history without comparison links.
   the UI field states the convention. Results for the example change.
   Importing a YAML file that leaves out `azimuth_deg` in the UI now also gives
   south, as the backend does.
+- Overlapping solve jobs in the service now complete. They could fail or stay
+  "running" forever. Each job runs in its own process, which adds a few seconds.
+- Deleting an unfinished job, or stopping the service, now stops its solve.
+- With the SQLite job store, jobs interrupted by a restart are marked failed with a
+  message to resubmit. They stayed active forever.
+- `samba serve` reads `SAMBA_HOST`, `SAMBA_PORT`, `SAMBA_RUN_DIR`, `SAMBA_SOLVER`,
+  `SAMBA_TIME_LIMIT` and `SAMBA_MAX_CONCURRENT`. Command-line options still win.
 
 ## [6.0.0] - 2026-08-24
 
