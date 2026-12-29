@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { COMPONENT_FIELDS } from "@/components/scenario/componentFields";
+import { COMPONENT_FIELDS, type FieldSpec } from "@/components/scenario/componentFields";
 import { useScenarioStore } from "@/stores/scenario";
 import { toNumberOrNull } from "@/utils/forms";
 
@@ -35,6 +35,27 @@ const isOn = computed({
     }
   },
 });
+
+function fieldId(key: string): string {
+  return `${props.name}-${key}`;
+}
+
+function isUnlisted(field: FieldSpec): boolean {
+  const value = state.value?.[field.key];
+  return value != null && !field.options?.includes(String(value));
+}
+
+function setNumber(key: string, event: Event) {
+  if (!state.value) {
+    return;
+  }
+  const value = toNumberOrNull(event);
+  state.value[key] = value;
+  // The backend ignores a storage capacity unless the sizing is fixed.
+  if (props.name === "thermal_storage" && key === "capacity_kwh_th") {
+    state.value.sizing = value === null ? "investment" : "fixed";
+  }
+}
 </script>
 
 <template>
@@ -50,22 +71,25 @@ const isOn = computed({
 
     <div v-if="isOn && state" class="grid grid-cols-2 gap-3 px-3 py-3">
       <div v-for="field in fields" :key="field.key">
-        <label class="mb-1 block text-xs font-medium">{{ field.label }}</label>
+        <label class="mb-1 block text-xs font-medium" :for="fieldId(field.key)">{{ field.label }}</label>
 
         <select
           v-if="field.kind === 'select'"
+          :id="fieldId(field.key)"
           v-model="state[field.key]"
           class="w-full rounded border border-slate-300 px-2 py-1"
         >
+          <option v-if="isUnlisted(field)" :value="state[field.key]" disabled>{{ state[field.key] }} (not available)</option>
           <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
         </select>
 
-        <label v-else-if="field.kind === 'bool'" class="inline-flex items-center gap-2 py-1 text-xs">
-          <input v-model="state[field.key]" type="checkbox" />
-        </label>
+        <div v-else-if="field.kind === 'bool'" class="inline-flex items-center gap-2 py-1 text-xs">
+          <input :id="fieldId(field.key)" v-model="state[field.key]" type="checkbox" />
+        </div>
 
         <input
           v-else-if="field.kind === 'text'"
+          :id="fieldId(field.key)"
           v-model="state[field.key]"
           type="text"
           class="w-full rounded border border-slate-300 px-2 py-1"
@@ -73,11 +97,12 @@ const isOn = computed({
 
         <input
           v-else
+          :id="fieldId(field.key)"
           :value="state[field.key]"
           type="number"
           :step="field.step ?? 'any'"
           class="w-full rounded border border-slate-300 px-2 py-1"
-          @input="state[field.key] = toNumberOrNull($event)"
+          @input="setNumber(field.key, $event)"
         />
       </div>
     </div>

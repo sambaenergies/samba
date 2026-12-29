@@ -15,6 +15,10 @@ export interface FieldSpec {
   placeholder?: string;
 }
 
+// The backend's bundled turbines (`_TURBINE_SPECS` in samba/compiler/builders/wind.py).
+// The schema only says "string", so this is a copy; componentCard.test.ts fails if it drifts.
+export const TURBINE_MODELS = ["generic_1kw", "generic_10kw", "generic_100kw", "v80_2000"] as const;
+
 export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
   pv: [
     { key: "capacity_kw", label: "Capacity kW (blank = auto)", kind: "number" },
@@ -28,7 +32,7 @@ export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
   ],
   wind_turbine: [
     { key: "count", label: "Count", kind: "number" },
-    { key: "turbine_model", label: "Turbine model", kind: "text" },
+    { key: "turbine_model", label: "Turbine model", kind: "select", options: TURBINE_MODELS },
     { key: "hub_height_m", label: "Hub height (m)", kind: "number" },
     { key: "capex_per_unit", label: "Capex /unit", kind: "number" },
     { key: "opex_per_unit_yr", label: "Opex /unit·yr", kind: "number" },
@@ -90,6 +94,7 @@ export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
     { key: "capex_per_kwh_th", label: "Capex /kWh_th", kind: "number" },
     { key: "loss_rate_per_hour", label: "Loss rate /h", kind: "number", step: 0.001 },
     { key: "include_cooling_storage", label: "Cooling storage", kind: "bool" },
+    { key: "cooling_capacity_kwh_th", label: "Cooling capacity kWh_th (if capacity is set)", kind: "number" },
     { key: "opex_per_year", label: "Opex /yr", kind: "number" },
     { key: "lifetime_years", label: "Lifetime (yr)", kind: "number" },
   ],

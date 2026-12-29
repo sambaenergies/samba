@@ -114,7 +114,7 @@ function createDefaultDraft(): ScenarioDraft {
       wind_turbine: {
         enabled: false,
         count: 1,
-        turbine_model: "Enercon_E33_330kW",
+        turbine_model: "generic_100kw",
         hub_height_m: 50.0,
         capex_per_unit: 450000.0,
         opex_per_unit_yr: 10000.0,
