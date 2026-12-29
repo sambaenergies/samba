@@ -11,13 +11,16 @@ test run.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import pytest
 import typer
+import yaml
 from typer.testing import CliRunner
 
 from samba_cli.main import app
@@ -305,8 +308,62 @@ class TestValidateCliRunner:
     def test_validate_good_temp_yaml_exit_0(self, tmp_path: Path) -> None:
         good_yaml = tmp_path / "good.yaml"
         good_yaml.write_text(_minimal_scenario_yaml(), encoding="utf-8")
+        (tmp_path / "weather.csv").touch()
+        (tmp_path / "load.csv").touch()
         result = runner.invoke(app, ["validate", str(good_yaml)])
         assert result.exit_code == 0, result.output
+
+    def _missing(self, tmp_path: Path, **overrides: Any) -> list[str]:
+        """Return the fields whose files ``samba validate`` reports as missing."""
+        data = yaml.safe_load(_minimal_scenario_yaml())
+        for key, value in overrides.items():
+            data[key] = {**data[key], **value}
+        path = tmp_path / "scenario.yaml"
+        path.write_text(yaml.dump(data), encoding="utf-8")
+        result = runner.invoke(app, ["validate", str(path)])
+        fields = re.findall(r"\* ([\w.]+): file not found", result.output)
+        assert result.exit_code == (1 if fields else 0), result.output
+        return fields
+
+    def test_validate_reports_every_missing_data_file(self, tmp_path: Path) -> None:
+        assert self._missing(tmp_path) == ["load.csv_path", "weather.csv_path"]
+        (tmp_path / "load.csv").touch()
+        assert self._missing(tmp_path) == ["weather.csv_path"]
+
+    def test_validate_checks_thermal_and_ev_files(self, tmp_path: Path) -> None:
+        ev = {
+            "capacity_kwh": 40.0,
+            "max_charge_kw": 7.0,
+            "presence_source": "csv",
+            "presence_csv_path": "ev.csv",
+        }
+        heat_pump = {"cop_source": "dataset", "cop_dataset_path": "cop.csv", "capex": 1.0}
+        fields = self._missing(
+            tmp_path,
+            load={
+                "thermal": {
+                    "source": "csv",
+                    "heating_csv_path": "heat.csv",
+                    "cooling_csv_path": "cool.csv",
+                }
+            },
+            # No PV: the heat pump alone needs the weather file
+            components={"pv": None, "grid": {"capacity_kw": 9.0}, "ev": ev, "heat_pump": heat_pump},
+        )
+        assert fields == [
+            "load.csv_path",
+            "weather.csv_path",
+            "load.thermal.heating_csv_path",
+            "load.thermal.cooling_csv_path",
+            "components.heat_pump.cop_dataset_path",
+            "components.ev.presence_csv_path",
+        ]
+
+    def test_validate_ignores_a_weather_file_the_run_does_not_read(self, tmp_path: Path) -> None:
+        """Without PV, wind or thermal parts the weather file is never opened."""
+        (tmp_path / "load.csv").touch()
+        off = {"enabled": False, "capex_per_kw": 900.0}
+        assert self._missing(tmp_path, components={"pv": off}) == []
 
 
 # ---------------------------------------------------------------------------

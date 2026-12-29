@@ -196,7 +196,7 @@ export type LifetimeYears9 = number;
 export type Name = string;
 export type ReIncentiveRate = number;
 export type Year = number;
-export type SchemaVersion = string;
+export type SchemaVersion = "1.0" | "1.1" | "2.0" | "3.0" | "4.0";
 export type EndogenousTiering = boolean;
 export type MonthlyRates = number[] | null;
 export type MonthlyTiers = TierLevel[][] | null;
@@ -248,7 +248,7 @@ export interface Scenario {
   location: Location;
   objective?: Objective;
   project: Project;
-  schema_version?: SchemaVersion;
+  schema_version: SchemaVersion;
   tariff: Tariff;
   weather: Weather;
 }

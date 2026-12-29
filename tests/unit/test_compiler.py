@@ -62,6 +62,7 @@ def _make_scenario(**overrides: Any) -> Scenario:
     - Flat tariff 0.12 $/kWh
     """
     base: dict[str, Any] = {
+        "schema_version": "4.0",
         "project": {
             "name": "unit-test",
             "discount_rate_nominal": 0.08,

@@ -58,6 +58,7 @@ def _make_scenario_with_ev(ev: EV) -> Any:  # returns samba.scenario.models.Scen
     )
 
     return Scenario(
+        schema_version="4.0",
         project=Project(
             name="ev-unit-test",
             discount_rate_nominal=0.08,

@@ -199,6 +199,7 @@ class TestStrictKiBaMWiring:
 
         return Scenario.model_validate(
             {
+                "schema_version": "4.0",
                 "project": {"name": "strict-kibam", "discount_rate_nominal": 0.08},
                 "location": {
                     "latitude": 37.0,

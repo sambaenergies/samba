@@ -49,6 +49,7 @@ def _run(*, max_emissions=None, degradation=None, battery=True):
 
     scenario = Scenario.model_validate(
         {
+            "schema_version": "4.0",
             "project": {"name": "fidelity-it", "discount_rate_nominal": 0.08, "lifetime_years": 25},
             "location": {
                 "latitude": 37.77,

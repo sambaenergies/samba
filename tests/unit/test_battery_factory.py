@@ -41,6 +41,7 @@ def _deep_update(base: dict[str, Any], overrides: dict[str, Any]) -> None:
 
 def _make_scenario(**overrides: Any) -> Scenario:
     base: dict[str, Any] = {
+        "schema_version": "4.0",
         "project": {"name": "factory-test", "discount_rate_nominal": 0.08},
         "location": {
             "latitude": 37.77,

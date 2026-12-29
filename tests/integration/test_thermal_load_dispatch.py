@@ -87,6 +87,7 @@ def _make_scenario(thermal_dict: dict[str, Any] | None = None, **overrides: Any)
     from samba.scenario.models import Scenario
 
     base: dict[str, Any] = {
+        "schema_version": "4.0",
         "project": {"name": "tl-integ-test", "discount_rate_nominal": 0.08, "year": 2023},
         "location": {"latitude": 51.5, "longitude": -0.1, "timezone": "Europe/London"},
         "weather": {"source": "csv", "csv_path": "dummy.csv"},

@@ -21,10 +21,6 @@ from pydantic import ValidationError
 
 from samba.scenario.models import Scenario
 
-#: Schema versions this build of SAMBA can load.  Bump when the schema gains
-#: a breaking change; update golden YAML files in the same PR.
-_KNOWN_SCHEMA_VERSIONS: frozenset[str] = frozenset({"1.0", "1.1", "2.0", "3.0", "4.0"})
-
 
 class ScenarioValidationError(ValueError):
     """Raised when scenario YAML does not satisfy the Pydantic schema.
@@ -50,27 +46,6 @@ class ScenarioValidationError(ValueError):
             msg = err["msg"]
             lines.append(f"{loc}: {msg}")
         return "\n".join(lines)
-
-
-def _check_schema_version(raw: dict[str, Any]) -> None:
-    """Raise :class:'ScenarioValidationError' for unknown ''schema_version'' values.
-
-    Parameters
-    ----------
-    raw:
-        Raw (pre-validation) YAML dict from the scenario file.
-
-    Raises
-    ------
-    ScenarioValidationError
-        If the ''schema_version'' key is missing or not in
-        :data:'_KNOWN_SCHEMA_VERSIONS'.
-    """
-    v = raw.get("schema_version")
-    if v not in _KNOWN_SCHEMA_VERSIONS:
-        raise ScenarioValidationError(
-            f"Unknown schema_version {v!r}. Known versions: {sorted(_KNOWN_SCHEMA_VERSIONS)}"
-        )
 
 
 def load_scenario(path: str | Path) -> Scenario:
@@ -102,8 +77,6 @@ def load_scenario(path: str | Path) -> Scenario:
 
     if not isinstance(data, dict):
         raise ValueError(f"Scenario file must contain a YAML mapping, got {type(data).__name__}")
-
-    _check_schema_version(data)
 
     try:
         return Scenario.model_validate(data)

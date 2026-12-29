@@ -348,7 +348,9 @@ class Scenario(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str = "1.1"  # 1.0 also accepted (backward compatible)
+    #: Schema versions this build of SAMBA can load. Add one when the schema gains
+    #: a breaking change; update the golden YAML files in the same PR.
+    schema_version: Literal["1.0", "1.1", "2.0", "3.0", "4.0"]
     project: Project
     location: Location
     weather: Weather

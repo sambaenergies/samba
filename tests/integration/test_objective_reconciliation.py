@@ -227,6 +227,7 @@ def _solve(
 
     scenario = Scenario.model_validate(
         {
+            "schema_version": "4.0",
             "project": {
                 "name": "reconcile",
                 "year": 2023,

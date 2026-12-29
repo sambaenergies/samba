@@ -77,6 +77,7 @@ def _make_gas_only_scenario(**overrides: Any) -> Any:
     from samba.scenario.models import Scenario
 
     base: dict[str, Any] = {
+        "schema_version": "4.0",
         "project": {"name": "gas-integ-test", "discount_rate_nominal": 0.05, "year": 2023},
         "location": {"latitude": 51.5, "longitude": -0.1, "timezone": "Europe/London"},
         "weather": {"source": "csv", "csv_path": "dummy.csv"},
@@ -105,6 +106,7 @@ def _make_hp_vs_gas_scenario(**overrides: Any) -> Any:
     from samba.scenario.models import Scenario
 
     base: dict[str, Any] = {
+        "schema_version": "4.0",
         "project": {"name": "hp-gas-integ-test", "discount_rate_nominal": 0.05, "year": 2023},
         "location": {"latitude": 51.5, "longitude": -0.1, "timezone": "Europe/London"},
         "weather": {"source": "csv", "csv_path": "dummy.csv"},
@@ -250,6 +252,7 @@ class TestGasKPIs:
         from samba.weather import stub_weather
 
         sc_dict: dict[str, Any] = {
+            "schema_version": "4.0",
             "project": {"name": "no-gas", "discount_rate_nominal": 0.05, "year": 2023},
             "location": {"latitude": 51.5, "longitude": -0.1, "timezone": "Europe/London"},
             "weather": {"source": "csv", "csv_path": "dummy.csv"},

@@ -18,6 +18,7 @@ from samba.thermal.buses import ThermalBusSet, build_thermal_buses
 # ---------------------------------------------------------------------------
 
 _BASE_SCENARIO: dict[str, Any] = {
+    "schema_version": "4.0",
     "project": {
         "name": "thermal-test",
         "discount_rate_nominal": 0.08,

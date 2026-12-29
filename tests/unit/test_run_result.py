@@ -11,6 +11,7 @@ from samba.run_result.reader import RunResult
 from samba.scenario.models import Scenario
 
 _SCENARIO_RAW = {
+    "schema_version": "4.0",
     "project": {"name": "reader-test", "discount_rate_nominal": 0.08},
     "location": {"latitude": 37.0, "longitude": -122.0, "timezone": "America/Los_Angeles"},
     "weather": {"source": "csv", "csv_path": "d.csv"},

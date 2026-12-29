@@ -125,6 +125,7 @@ def _make_scenario(
     tariff = Tariff(buy=buy_rate)
 
     return Scenario(
+        schema_version="4.0",
         project=Project(
             name="test_scenario",
             year=2030,

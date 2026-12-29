@@ -166,8 +166,47 @@ def run_command(
     print_success(result, result.run_dir, currency=scene.project.currency)
 
 
+def _missing_data_files(scene: Scenario, base_dir: Path) -> list[str]:
+    """Return one error per data file that a run of *scene* would read but cannot find."""
+    comps = scene.components
+    load = scene.load
+    thermal = load.thermal if load.thermal is not None and load.thermal.enabled else None
+    hp = comps.heat_pump if comps.heat_pump is not None and comps.heat_pump.enabled else None
+
+    needs_weather = (
+        (comps.pv is not None and comps.pv.enabled)
+        or (comps.wind_turbine is not None and comps.wind_turbine.enabled)
+        or hp is not None
+        or (thermal is not None and thermal.source == "degree_day")
+    )
+    files: dict[str, str | None] = {"load.csv_path": load.csv_path}
+    if needs_weather and scene.weather.source == "csv":
+        files["weather.csv_path"] = scene.weather.csv_path
+    if thermal is not None and thermal.source == "csv":
+        files["load.thermal.heating_csv_path"] = thermal.heating_csv_path
+        files["load.thermal.cooling_csv_path"] = thermal.cooling_csv_path
+    if hp is not None and hp.cop_source == "dataset":
+        files["components.heat_pump.cop_dataset_path"] = hp.cop_dataset_path
+    found = {field: base_dir / path for field, path in files.items() if path is not None}
+
+    # A run looks for this one from the working directory, not the scenario's.
+    ev = comps.ev
+    if ev is not None and ev.enabled and ev.presence_source == "csv" and ev.presence_csv_path:
+        found["components.ev.presence_csv_path"] = Path(ev.presence_csv_path).absolute()
+
+    return [
+        f"{field}: file not found: {path}. Correct the path or add the file."
+        for field, path in found.items()
+        if not path.is_file()
+    ]
+
+
 def validate_command(scenario: Path) -> None:
-    _load_scenario_or_exit(scenario, title="Validation error")
+    scene = _load_scenario_or_exit(scenario, title="Validation error")
+    missing = _missing_data_files(scene, scenario.parent.resolve())
+    if missing:
+        print_validation_errors(missing)
+        raise typer.Exit(1)
     console.print(f"[green](ok)[/green] Scenario is valid: [bold]{scenario}[/bold]")
     raise typer.Exit(0)
 

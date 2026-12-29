@@ -38,6 +38,7 @@ _TARIFF = TariffArrays(cbuy=_CBUY, csell=_CSELL, service_charge=np.zeros(12))
 
 
 _BASE: dict[str, Any] = {
+    "schema_version": "4.0",
     "project": {
         "name": "thermal-integration-test",
         "discount_rate_nominal": 0.08,

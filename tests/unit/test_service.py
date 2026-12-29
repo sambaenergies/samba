@@ -211,6 +211,22 @@ class TestValidate:
 class TestJobSchemaValidation:
     """Fast tests that exercise the 422 path on POST /api/v1/jobs."""
 
+    @pytest.mark.parametrize("version", ["9.9", None])
+    def test_bad_schema_version_is_rejected_before_queuing(
+        self, client: TestClient, version: str | None
+    ) -> None:
+        """These used to be accepted, and the job then failed when it loaded the scenario."""
+        bad = {k: v for k, v in _MINIMAL_VALID.items() if k != "schema_version"}
+        if version is not None:
+            bad["schema_version"] = version
+        validated = client.post("/api/v1/validate", json={"scenario": bad}).json()
+        assert validated["valid"] is False
+        assert [e.split(":")[0] for e in validated["errors"]] == ["schema_version"]
+
+        resp = client.post("/api/v1/jobs", json={"scenario": bad})
+        assert resp.status_code == 422
+        assert resp.json()["errors"] == validated["errors"]
+
     def test_missing_required_fields_returns_422(self, client: TestClient) -> None:
         resp = client.post("/api/v1/jobs", json={"scenario": {"schema_version": "1.0"}})
         assert resp.status_code == 422

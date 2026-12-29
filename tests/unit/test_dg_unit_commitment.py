@@ -50,6 +50,7 @@ def _make_scenario_with_dg(dg: DieselGenerator) -> Any:
     )
 
     return Scenario(
+        schema_version="4.0",
         project=Project(
             name="uc-unit-test",
             discount_rate_nominal=0.08,

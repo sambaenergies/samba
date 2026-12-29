@@ -28,7 +28,8 @@ objective:  { ... }
 
 ## `schema_version`
 
-Must be one of `"1.0"`, `"1.1"`, `"2.0"`, `"3.0"`, or `"4.0"`. SAMBA rejects files with an unknown or missing version.
+Must be one of `"1.0"`, `"1.1"`, `"2.0"`, `"3.0"`, or `"4.0"`. Keep the quotes. SAMBA rejects
+scenarios with an unknown or missing version, in the CLI, the Python API and the REST API.
 
 | Version | Features |
 |---|---|
