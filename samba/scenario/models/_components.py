@@ -649,23 +649,21 @@ class GasTariff(BaseModel):
 
     # Tiered: parallel lists of monthly cumulative thresholds and $/unit rates.
     # Monthly upper limits in kWh_th; infinity (null in JSON, which has none) = no limit
-    tiered_limits_kwh_th: list[Annotated[float, Field(allow_inf_nan=True)]] | None = None
+    tiered_limits_kwh_th: list[Annotated[float, Field(allow_inf_nan=True)] | None] | None = None
     tiered_rates: list[float] | None = None  # $/unit per tier (same unit as .unit)
 
     monthly_service_charge: float = 0.0  # $/month fixed charge
     min_charge_per_month: float = 0.0  # $/month minimum monthly charge
 
-    @field_validator("tiered_limits_kwh_th", mode="before")
-    @classmethod
-    def _null_is_no_limit(cls, v: Any) -> Any:
-        return [math.inf if limit is None else limit for limit in v] if isinstance(v, list) else v
-
     @field_validator("tiered_limits_kwh_th")
     @classmethod
-    def _validate_limits(cls, v: list[float] | None) -> list[float] | None:
-        if v is not None and any(math.isnan(limit) or limit == -math.inf for limit in v):
+    def _validate_limits(cls, v: list[float | None] | None) -> list[float | None] | None:
+        if v is None:
+            return None
+        limits = [math.inf if limit is None else limit for limit in v]
+        if any(math.isnan(limit) or limit == -math.inf for limit in limits):
             raise ValueError("tiered_limits_kwh_th must be numbers, or .inf or null for no limit")
-        return v
+        return [*limits]
 
     @model_validator(mode="after")
     def _validate_tariff(self) -> GasTariff:

@@ -251,7 +251,16 @@ def test_gas_limit_may_be_infinite() -> None:
     """JSON has no infinity, so it is written as null: a saved scenario must load again."""
     gas = _tiered_gas(_INF)
     assert gas.tariff.tiered_limits_kwh_th == [500.0, _INF]
-    assert GasSupply.model_validate(json.loads(gas.model_dump_json())) == gas
+    dumped = json.loads(gas.model_dump_json())
+    assert dumped["tariff"]["tiered_limits_kwh_th"] == [500.0, None]
+    assert GasSupply.model_validate(dumped) == gas
+
+
+def test_schema_allows_the_null_that_an_infinite_gas_limit_is_saved_as() -> None:
+    """A client that checks a saved scenario against the schema must accept it."""
+    field = Scenario.model_json_schema()["$defs"]["GasTariff"]["properties"]["tiered_limits_kwh_th"]
+    items = next(option["items"] for option in field["anyOf"] if option["type"] == "array")
+    assert items == {"anyOf": [{"type": "number"}, {"type": "null"}]}
 
 
 @pytest.mark.parametrize("bad", [float("nan"), -_INF])
