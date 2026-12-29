@@ -158,6 +158,27 @@ that test instead, so a missed spot fails CI rather than shipping stale.
 > equal length written in the same second can leave a stale `.pyc`; if a version
 > change seems not to take effect, clear `__pycache__`.
 
+### Releasing
+
+Merge the version bump, wait for `CI` to pass on `main`, then tag that commit
+`vX.Y.Z` and push the tag. `release.yml` publishes to PyPI only when:
+
+- the tagged commit has a successful `CI` run from a push to `main`. If you
+  tagged too early, wait for CI and re-run the failed jobs;
+- the tag matches the version of the built wheel;
+- the wheel, installed without `uv.lock` on the oldest and newest supported
+  Python, solves a small scenario (`scripts/smoke_test_install.py`).
+
+Dispatching the workflow by hand from a branch runs the same smoke test and
+publishes to TestPyPI, without the CI and tag checks.
+
+To run the smoke test locally:
+
+```bash
+uv run --no-project --isolated --with "samba-core[cli]" \
+  python scripts/smoke_test_install.py
+```
+
 ## Branch protection & CI gates
 
 `main` requires a **single** status check (GitHub repo setting, not in-repo)
