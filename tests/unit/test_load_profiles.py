@@ -207,8 +207,9 @@ class TestSingleColumn:
 
         rows = ["1.5"] * 8760
         rows[4] = value
+        rows.insert(2, "")  # blank lines are skipped, and not counted
         (tmp_path / "x.csv").write_text("\n".join(["heat", *rows] if thermal else rows))
-        with pytest.raises(ValueError, match=rf"csv_path: .*x.csv' has {message} in data row 5"):
+        with pytest.raises(ValueError, match=rf"csv_path: .*x.csv' has {message} in data row 5 "):
             if thermal:
                 source = ThermalLoad(source="csv", heating_csv_path="x.csv")
                 load_thermal_loads(source, base_dir=tmp_path)

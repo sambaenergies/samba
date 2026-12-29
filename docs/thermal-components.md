@@ -180,7 +180,10 @@ load:
 ```
 
 CSV files must have exactly one header row (column name) followed by 8760 data
-rows (one per hour). Relative paths are resolved relative to the scenario YAML
+rows (one per hour). SAMBA rejects a file with a second value in its rows. The exception
+is a file with one header name whose first values are row labels, such as an hour index
+that counts up evenly. Depending on the pandas version, SAMBA accepts it and reads the
+second value as the load. Relative paths are resolved relative to the scenario YAML
 file location.
 
 ### Option 2: Degree-Day Model

@@ -142,7 +142,8 @@ load:
 
 Load files have one column and no header row. SAMBA rejects a file with more columns,
 such as an hour number or a timestamp next to the load, or with a value that is missing
-or not a number. An empty second column, from a comma at the end of every row, is ignored.
+or not a number. An empty second column, from a comma at the end of every row, is ignored. Row
+numbers in errors count data rows, without a header or blank lines.
 
 ### `source: "monthly_total"`
 
