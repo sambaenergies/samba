@@ -1,11 +1,12 @@
 """Unit tests for samba.solver and samba.run_result.writer.
 
-These tests avoid invoking a real LP solver; they use lightweight mocks and
-synthetic DataFrames so they run in milliseconds.
+These tests use lightweight mocks and synthetic DataFrames so they run in
+milliseconds.  Only TestEffectiveLimits calls a real solver, on a 3-hour model.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 from typing import Any
@@ -60,8 +61,8 @@ class TestSolverConfig:
         cfg = SolverConfig()
         assert cfg.solver_name == "appsi_highs"
         assert cfg.solver_io == ""
-        assert cfg.time_limit_s == 600
-        assert pytest.approx(cfg.mip_gap) == 0.01
+        assert cfg.time_limit_s == 1200
+        assert pytest.approx(cfg.mip_gap) == 0.02
         assert cfg.output_verbose is False
 
     def test_custom_values(self) -> None:
@@ -145,15 +146,77 @@ class TestTerminationMapping:
         monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
 
-        config = runner.SolverConfig(
-            time_limit_s=7, milp_time_limit_s=7, mip_gap=0.03, milp_mip_gap=0.03
-        )
+        config = runner.SolverConfig(time_limit_s=7, mip_gap=0.03)
         assert runner.solve(MagicMock(), MagicMock(), config) is model.solve.return_value
         assert model.solve.call_args.kwargs["solver"] == "highs"
         assert model.solve.call_args.kwargs["cmdline_options"] == {
             "time_limit": 7.0,
             "mip_rel_gap": 0.03,
         }
+
+
+@pytest.mark.skipif(importlib.util.find_spec("highspy") is None, reason="needs HiGHS")
+class TestEffectiveLimits:
+    """The limit and gap HiGHS holds after a real solve of a small LP or MILP."""
+
+    @pytest.mark.parametrize(
+        ("options", "milp", "expected"),
+        [
+            ({}, False, (1200.0, 0.02)),
+            ({}, True, (1200.0, 0.02)),
+            ({"time_limit_s": 7, "mip_gap": 0.03}, False, (7.0, 0.03)),
+            ({"time_limit_s": 7, "mip_gap": 0.03}, True, (7.0, 0.03)),
+            ({"milp_time_limit_s": 9, "milp_mip_gap": 0.04}, False, (1200.0, 0.02)),
+            ({"milp_time_limit_s": 9, "milp_mip_gap": 0.04}, True, (9.0, 0.04)),
+            ({"time_limit_s": 7, "milp_time_limit_s": 9}, False, (7.0, 0.02)),
+            ({"time_limit_s": 7, "milp_time_limit_s": 9}, True, (9.0, 0.02)),
+            ({"time_limit_s": 0}, False, (float("inf"), 0.02)),
+            ({"time_limit_s": 7, "milp_time_limit_s": 0}, True, (float("inf"), 0.02)),
+        ],
+    )
+    def test_highs_uses(
+        self,
+        options: dict[str, Any],
+        milp: bool,
+        expected: tuple[float, float],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import oemof.solph as solph
+        from pyomo.contrib.appsi.solvers.highs import Highs
+
+        from samba.solver import runner
+
+        used: list[tuple[float, float]] = []
+        real_solve = Highs.solve
+
+        def spy(self: Any, *args: Any, **kwargs: Any) -> Any:
+            outcome = real_solve(self, *args, **kwargs)
+            read = self._solver_model.getOptionValue
+            used.append((read("time_limit")[1], read("mip_rel_gap")[1]))
+            return outcome
+
+        monkeypatch.setattr(Highs, "solve", spy)
+        monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
+
+        es = solph.EnergySystem(
+            timeindex=pd.date_range("2023-01-01", periods=4, freq="h"), infer_last_interval=False
+        )
+        bus = solph.Bus(label="bus")
+        commitment = (
+            {"minimum": 0.5, "nonconvex": solph.NonConvex(startup_costs=1.0)} if milp else {}
+        )
+        es.add(
+            bus,
+            solph.components.Source(
+                label="source",
+                outputs={bus: solph.Flow(nominal_capacity=10, variable_costs=1, **commitment)},
+            ),
+            solph.components.Sink(
+                label="sink", inputs={bus: solph.Flow(nominal_capacity=1, fix=[6, 7, 8])}
+            ),
+        )
+        runner.solve(es, MagicMock(), runner.SolverConfig(**options))
+        assert used == [pytest.approx(expected)]
 
 
 # ---------------------------------------------------------------------------

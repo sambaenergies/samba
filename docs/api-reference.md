@@ -56,7 +56,7 @@ Run the full SAMBA pipeline and return a `RunResult`.
 | `ScenarioValidationError` | YAML fails schema validation |
 | `SolverNotFoundError` | Configured solver is not installed |
 | `InfeasibleError` | Problem is infeasible or unbounded |
-| `SolverTimeLimitError` | Solver hit the time limit without finding a solution |
+| `SolverTimeLimitError` | Solver hit the time limit before proving an optimal solution. A feasible solution found by then is discarded. |
 
 ---
 
@@ -99,7 +99,10 @@ from samba.solver.runner import SolverConfig
 
 config = SolverConfig(
     solver_name: str = "appsi_highs",
-    time_limit_s: int = 600,
+    time_limit_s: int = 1200,
+    mip_gap: float = 0.02,
+    milp_time_limit_s: int | None = None,
+    milp_mip_gap: float | None = None,
     output_verbose: bool = False,
 )
 ```
@@ -109,8 +112,23 @@ Solver configuration. Pass to `samba.run(config=...)`.
 | Field | Default | Description |
 |---|---|---|
 | `solver_name` | `"appsi_highs"` | Solver name passed to oemof. Use `"cbc"` for CBC. |
-| `time_limit_s` | `600` | Maximum solver time in seconds. |
+| `time_limit_s` | `1200` | Maximum solver time in seconds, for LP and MILP models alike. `0` means no limit. |
+| `mip_gap` | `0.02` | Relative optimality gap at which a MILP solve stops. No effect on an LP. |
+| `milp_time_limit_s` | `None` | Time limit for MILP models only. `None` means use `time_limit_s`. |
+| `milp_mip_gap` | `None` | Gap for MILP models only. `None` means use `mip_gap`. |
 | `output_verbose` | `False` | Stream solver log to terminal. |
+
+A model is a MILP when it has integer or binary variables, which today means a
+diesel generator with `min_load_fraction`, `startup_cost`, `min_up_hours` or
+`min_down_hours` above zero. Every other scenario is an LP. The time limit that
+applies is:
+
+| You set | LP | MILP |
+|---|---|---|
+| nothing | 1200 s | 1200 s |
+| `time_limit_s` (or `--time-limit`) | `time_limit_s` | `time_limit_s` |
+| `milp_time_limit_s` | 1200 s | `milp_time_limit_s` |
+| both | `time_limit_s` | `milp_time_limit_s` |
 
 ---
 
