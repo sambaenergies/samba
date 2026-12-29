@@ -62,6 +62,9 @@ from samba_service.models import (
 
 log = logging.getLogger(__name__)
 
+if config.max_concurrent < 1:
+    raise SystemExit(f"SAMBA_MAX_CONCURRENT must be at least 1, got {config.max_concurrent}.")
+
 # ---------------------------------------------------------------------------
 # Allowed artifact filenames (path-traversal whitelist)
 # ---------------------------------------------------------------------------
@@ -88,7 +91,9 @@ _ALLOWED_ARTIFACTS: frozenset[str] = frozenset(
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """FastAPI lifespan handler: initialise executor on startup, shut it down."""
+    """FastAPI lifespan handler: clean up after a crash, then run the executor."""
+    if interrupted := store.fail_interrupted():
+        log.warning("Marked %d interrupted job(s) as failed.", interrupted)
     _jobs.init_executor(config.max_concurrent)
     log.info(
         "SAMBA service started (solver=%s, max_concurrent=%d).",
@@ -97,6 +102,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     yield
     _jobs.shutdown_executor(wait=False)
+    store.release()
     log.info("SAMBA service stopped.")
 
 
@@ -524,6 +530,9 @@ def delete_job(
     job = store.get(run_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job '{run_id}' not found.")
+
+    # An unfinished job would otherwise keep a solver running with no record of it.
+    _jobs.cancel_job(run_id)
 
     if delete_artifacts and job.run_dir is not None and job.run_dir.exists():
         import shutil
