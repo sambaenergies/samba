@@ -24,7 +24,7 @@ per-version history.
 |---|---|
 | Objective | Minimise NPC (default), or NPC + weighted emissions (`objective.type: cost_and_emissions`). |
 | Multi-objective Pareto | `samba pareto` supports two methods. `--method weighted_sum` (default) is fast but only recovers points on the **convex hull** of the true frontier. `--method epsilon` (epsilon-constraint) captures non-convex regions at the cost of extra solves. |
-| Diesel unit commitment | `min_up_hours`, `min_down_hours`, and `startup_cost` are modelled as a MILP and solve over the full 8760-h horizon. The **intercept** term of the fuel curve (`intercept_l_per_kw_hr`, fixed litres per operating hour) is accounted for in post-processing rather than in the LP objective, to avoid bilinear terms — so per-hour fuel **cost is slightly underestimated at part load**. The slope (variable) term is exact. |
+| Diesel unit commitment | `min_up_hours`, `min_down_hours`, and `startup_cost` are modelled as a MILP and solve over the full 8760-h horizon. The **intercept** term of the fuel curve (`intercept_l_per_kw_hr`, fixed litres per operating hour) is added to the results after the solve, not to the LP objective. The optimiser therefore sees running the generator as cheaper than it is, and can choose **too little PV and storage and too many running hours**. The effect is large for a lightly loaded generator: `base_scenario.yaml` reports more than twice the cost of a better design ([#131](https://github.com/sambaenergies/samba/issues/131)). Setting `min_load_fraction` limits it but makes the model a slower MILP. The slope (variable) term is exact. |
 | Fuel curve shape | Linear (affine) only; quadratic / piecewise fuel curves are not supported. |
 
 ---
