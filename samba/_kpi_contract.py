@@ -24,6 +24,7 @@ Version history
     ''total_load_served'' is all electricity served (base load, heat pump and net EV
     charging, minus unmet load), and ''lcoe'' and ''lem'' divide by it.  ''lpsp'',
     ''thermal_lpsp_heating'' and ''thermal_lpsp_cooling'' are unmet over demand.
+    ''total_emissions_kg'' and ''lem'' include gas boiler CO2.
 """
 
 from __future__ import annotations

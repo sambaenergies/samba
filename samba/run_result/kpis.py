@@ -225,6 +225,7 @@ def _diesel_and_emissions_statistics(
     dispatch: pd.DataFrame,
     comps: Any,
     total_grid_bought: float,
+    gas_emissions_kg: float,
     total_load_served: float,
 ) -> dict[str, float | int]:
     """Return DG fuel/hours and emissions metrics."""
@@ -246,7 +247,7 @@ def _diesel_and_emissions_statistics(
     )
     dg_emis_kg = dg_emissions_kg(fuel_l, dg_co2_factor)
     grid_emis_kg = grid_emissions_kg(total_grid_bought, grid_co2_factor)
-    total_emis_kg = dg_emis_kg + grid_emis_kg
+    total_emis_kg = dg_emis_kg + grid_emis_kg + gas_emissions_kg
     lem = total_emis_kg / total_load_served if total_load_served > 0.0 else 0.0
     return {
         "dg_operating_hours": dg_op_hours,
@@ -364,19 +365,6 @@ def compute_kpis(
         renewable_generation_ac / total_generation if total_generation > 0.0 else 0.0
     )
 
-    dg_emissions_stats = _diesel_and_emissions_statistics(
-        dispatch=dispatch,
-        comps=comps,
-        total_grid_bought=total_grid_bought,
-        total_load_served=total_load_served,
-    )
-    dg_op_hours = int(dg_emissions_stats["dg_operating_hours"])
-    fuel_l = float(dg_emissions_stats["dg_fuel_consumption_liters"])
-    dg_emis_kg = float(dg_emissions_stats["dg_emissions_kg"])
-    grid_emis_kg = float(dg_emissions_stats["grid_emissions_kg"])
-    total_emis_kg = float(dg_emissions_stats["total_emissions_kg"])
-    lem = float(dg_emissions_stats["lem"])
-
     # ------------------------------------------------------------------
     # Financial KPIs derived from economics dict
     # ------------------------------------------------------------------
@@ -399,6 +387,21 @@ def compute_kpis(
     )
     _gas_co2 = gs.co2_per_kwh_th if _gs_on and gs is not None else 0.205
     annual_gas_co2_kg = annual_gas_kwh_th * _gas_co2
+
+    dg_emissions_stats = _diesel_and_emissions_statistics(
+        dispatch=dispatch,
+        comps=comps,
+        total_grid_bought=total_grid_bought,
+        gas_emissions_kg=annual_gas_co2_kg,
+        total_load_served=total_load_served,
+    )
+    dg_op_hours = int(dg_emissions_stats["dg_operating_hours"])
+    fuel_l = float(dg_emissions_stats["dg_fuel_consumption_liters"])
+    dg_emis_kg = float(dg_emissions_stats["dg_emissions_kg"])
+    grid_emis_kg = float(dg_emissions_stats["grid_emissions_kg"])
+    total_emis_kg = float(dg_emissions_stats["total_emissions_kg"])
+    lem = float(dg_emissions_stats["lem"])
+
     gas_boiler_capex = float(_gas_econ.get("capex", 0.0))
     gas_boiler_npc = (
         gas_boiler_capex

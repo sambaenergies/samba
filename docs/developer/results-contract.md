@@ -68,7 +68,7 @@ All monetary values are in the scenario's `project.currency`.
 
 ### Energy totals, LPSP, LCOE and LEM
 
-All in kWh per year, measured on the AC bus:
+Energy is in kWh per year on the AC bus, emissions in kg per year:
 
 | Quantity | Definition |
 |---|---|
@@ -77,6 +77,7 @@ All in kWh per year, measured on the AC bus:
 | `total_load_served` | electricity demand − `total_unmet_load` |
 | `lpsp` | `total_unmet_load` / electricity demand |
 | `lcoe` | `npc` × `crf` / `total_load_served` |
+| `total_emissions_kg` | CO₂ from grid imports, diesel and gas |
 | `lem` | `total_emissions_kg` / `total_load_served` |
 | `renewable_fraction` | (PV + wind generation) × inverter efficiency / (the same + diesel generation + grid imports) |
 | `thermal_lpsp_heating`, `thermal_lpsp_cooling` | unmet heat (or cooling) / heating (or cooling) demand, in kWh_th |

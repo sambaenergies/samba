@@ -56,7 +56,8 @@ class ParetoPoint:
         Path to the artifact directory for this point (or ''Path(".")'' when
         *output_dir* was ''None'').
     dominated:
-        ''True'' when this point is dominated by another in the sweep set.
+        ''True'' when another point in the sweep has NPC and total emissions
+        both no higher, and at least one of them strictly lower.
         Set by :func:'run_pareto_sweep' after all points are collected.
     """
 
@@ -143,8 +144,8 @@ def run_pareto_sweep(
     -------
     list[ParetoPoint]
         All collected points, sorted by NPC ascending.  The ''dominated''
-        flag is set on each point: a point is dominated if there exists
-        another point with strictly lower NPC **and** strictly lower LEM.
+        flag is set on each point: a point is dominated if another has NPC
+        and total emissions both no higher, and at least one strictly lower.
     """
     import samba
     from samba.scenario.models import Objective
@@ -241,10 +242,10 @@ def run_pareto_sweep_epsilon(
     then swept linearly between them; each interior point is a cost-minimising solve
     with ``constraints.max_total_emissions_kg = epsilon``.
 
-    Note: the LP cap uses the LP-expressible emissions (grid + diesel fuel *slope*);
+    Note: the LP cap uses the LP-expressible emissions (grid + gas + diesel fuel *slope*);
     the reported ``total_emissions_kg`` additionally includes the diesel no-load
     *intercept*, so for diesel systems the reported value may slightly exceed the
-    cap. For grid + renewable systems the cap is exact.
+    cap. For systems without diesel the cap is exact.
 
     Returns the collected points sorted by NPC ascending (``dominated`` flagged).
     """
@@ -386,15 +387,15 @@ def write_pareto_results(points: list[ParetoPoint], output_path: Path | str) -> 
 
 
 def _mark_dominated(points: list[ParetoPoint]) -> None:
-    """Set ''point.dominated = True'' when another point has lower NPC and LEM.
+    """Set ''point.dominated'' on every point that another point beats.
 
-    Assumes *points* is already sorted by NPC ascending.  Under that ordering,
-    a point ''p[i]'' is dominated iff there exists some ''p[j]'' with
-    ''j < i'' (lower NPC) and ''p[j].lem <= p[i].lem''.
+    One point beats another when its NPC and total emissions are both no higher
+    and at least one is strictly lower, so exact ties do not dominate each other.
+    Total emissions are what the sweeps price or cap.  LEM would not do: its
+    denominator, the electricity served, differs between points.
     """
-    min_lem_seen = float("inf")
-    for p in points:
-        if p.lem >= min_lem_seen:
-            p.dominated = True
-        else:
-            min_lem_seen = p.lem
+    costs = [(p.npc, p.total_emissions_kg) for p in points]
+    for point, (npc, kg) in zip(points, costs, strict=True):
+        point.dominated = any(
+            other != (npc, kg) and other[0] <= npc and other[1] <= kg for other in costs
+        )

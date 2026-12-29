@@ -19,7 +19,8 @@
     "annual_gas_co2_kg": 8390.5163,
     "gas_boiler_npc": 21140.1388,
     "annual_heating_demand_kwh_th": 43800.0,
-    "annual_heat_produced_kwh": 6145.0
+    "annual_heat_produced_kwh": 6145.0,
+    "total_emissions_kg": 8390.5163
   },
   "tolerances": {
     "npc": {
@@ -91,6 +92,11 @@
       "type": "absolute",
       "value": 100.0,
       "note": "near-zero \u2014 HP dispatch suppressed by merit order"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     }
   }
 }

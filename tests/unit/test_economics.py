@@ -542,15 +542,20 @@ class TestEnergyTotals:
     """A grid-only site: 2 kW of base load, imports at 0.30/kWh and 0.4 kg/kWh."""
 
     @staticmethod
-    def _run(imported_kw: float, **dispatch: float) -> dict[str, Any]:
+    def _run(
+        imported_kw: float, gas_co2_per_kwh_th: float | None = None, **dispatch: float
+    ) -> dict[str, Any]:
         from samba.run_result.kpis import compute_kpis
-        from samba.scenario.models import Components, Grid, Inverter
+        from samba.scenario.models import Components, GasSupply, Grid, Inverter
+
+        gas = GasSupply(co2_per_kwh_th=gas_co2_per_kwh_th) if gas_co2_per_kwh_th else None
 
         scenario = _make_scenario().model_copy(
             update={
                 "components": Components(
                     inverter=Inverter(capex_per_kw=0.0),
                     grid=Grid(capacity_kw=100.0, emission_factor_kg_per_kwh=0.4),
+                    gas_supply=gas,
                 )
             }
         )
@@ -591,6 +596,13 @@ class TestEnergyTotals:
 
         assert kpis["lpsp"] == pytest.approx(lpsp)
         assert kpis["total_load_served"] == pytest.approx((4.0 - unmet_kw) * 8760)
+
+    def test_gas_co2_counts_in_total_and_lem(self) -> None:
+        # 2 kWh/h of import at 0.4 kg, 5 kWh/h of gas at 0.2 kg.
+        kpis = self._run(2.0, gas_co2_per_kwh_th=0.2, gas_boiler_input_kw_th=5.0)
+
+        assert kpis["total_emissions_kg"] == pytest.approx((2 * 0.4 + 5 * 0.2) * 8760)
+        assert kpis["lem"] == pytest.approx((2 * 0.4 + 5 * 0.2) / 2, abs=1e-6)
 
     def test_thermal_lpsp_is_unmet_over_demand(self) -> None:
         kpis = self._run(

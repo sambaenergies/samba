@@ -269,6 +269,27 @@ class TestMarkDominated:
         assert pts[1].dominated
         assert not pts[2].dominated
 
+    @staticmethod
+    def _flags(*points: tuple[float, float, float]) -> list[bool]:
+        """Return the flags for ``(npc, lem, total_emissions_kg)`` points."""
+        from samba.pareto.sweep import ParetoPoint, _mark_dominated
+
+        pts = [ParetoPoint(alpha=0.0, npc=n, lem=lem, total_emissions_kg=e) for n, lem, e in points]
+        _mark_dominated(pts)
+        return [p.dominated for p in pts]
+
+    def test_lower_lem_does_not_excuse_higher_emissions(self) -> None:
+        """More heat pump electricity can lower LEM while the site emits more."""
+        assert self._flags((100_000, 0.8, 4000), (110_000, 0.6, 4500)) == [False, True]
+
+    def test_exact_tie_is_not_dominated(self) -> None:
+        assert self._flags((100_000, 0.5, 250), (100_000, 0.5, 250)) == [False, False]
+
+    def test_equal_npc_is_ranked_by_emissions_in_either_order(self) -> None:
+        cleaner, dirtier = (100_000, 0.4, 200), (100_000, 0.5, 250)
+        assert self._flags(cleaner, dirtier) == [False, True]
+        assert self._flags(dirtier, cleaner) == [True, False]
+
     def test_empty_list_ok(self) -> None:
         from samba.pareto.sweep import _mark_dominated
 
