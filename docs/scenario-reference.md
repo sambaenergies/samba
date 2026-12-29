@@ -445,13 +445,21 @@ tariff:
 ```yaml
 constraints:
   max_lpsp: 0.0001              # Loss of Power Supply Probability; fraction [0-1]
-  min_renewable_fraction: 0.50  # Minimum RE fraction; fraction [0-1]
+  min_renewable_fraction: 0.50  # Minimum share of on-site use met by renewables; fraction [0-1]
   max_annual_diesel_l: null     # Max annual diesel [L]; null = unconstrained
   max_battery_cycles_yr: null   # Max battery cycles/yr; null = unconstrained
   force_grid_disconnect: false  # true = treat grid as absent even if grid component present
 ```
 
 All constraints are hard LP constraints enforced during optimisation.
+
+`min_renewable_fraction` limits the reported
+[`renewable_fraction`](developer/results-contract.md#renewable-fraction): the share of the
+electricity used on site that does not come from the grid or diesel. Selling or dumping
+surplus PV does not help to meet it. PV alone covers only daytime use, so a target much
+above that share needs storage; without it the solve stops with an error that names this
+limit. With the limit set, unmet load is held to `max_lpsp`, so dropping load does not help
+either.
 
 ---
 

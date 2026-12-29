@@ -56,6 +56,7 @@ characters replaced by underscores.
   "npc": 82451.23,
   "lcoe": 0.187,
   "renewable_fraction": 0.642,
+  "renewable_fraction_with_sales": 0.731,
   "lpsp": 0.0,
   "total_pv_generation": 11240.5,
   "dg_fuel_consumption_liters": 0.0,
@@ -79,7 +80,6 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
 | `lcoe` | `npc` × `crf` / `total_load_served` |
 | `total_emissions_kg` | CO₂ from grid imports, diesel and gas |
 | `lem` | `total_emissions_kg` / `total_load_served` |
-| `renewable_fraction` | (PV + wind generation) × inverter efficiency / (the same + diesel generation + grid imports) |
 | `thermal_lpsp_heating`, `thermal_lpsp_cooling` | unmet heat (or cooling) / heating (or cooling) demand, in kWh_th |
 
 - EV charging counts with its losses. V2G discharge is subtracted because it either
@@ -88,8 +88,6 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
   energy: its revenue already lowers `npc`, so dividing by it as well would credit it twice.
 - `lem` gives no credit for sold energy: the emissions of electricity that is generated or
   bought and then exported stay in the total.
-- `renewable_fraction` is a share of supply, not of load: renewable energy that is
-  exported or curtailed counts.
 - `lcoe` and `lem` are 0 when no electricity is served, which means undefined, not free.
 - On sites with heating or cooling, `npc` includes the thermal equipment and any gas,
   but the denominator is electricity only. Where gas supplies much of the heat, `lcoe`
@@ -113,6 +111,34 @@ output (PV, wind and battery), diesel, grid imports and unmet load.
 - Avoided purchases are not in it, so 0 does not mean that V2G has no value.
 - It uses the hourly sell rate. Under net metering the bill can pay less, because
   monthly credits are settled afterwards.
+
+### Renewable fraction
+
+Yearly energy on the AC bus:
+
+| KPI | Definition |
+|---|---|
+| `renewable_fraction` | 1 − (grid imports + diesel generation) / electricity served |
+| `renewable_fraction_with_sales` | 1 − (grid imports + diesel generation) / (electricity served + energy sold) |
+
+Electricity served is the base load, heat pump electricity and EV charging, less EV
+discharge and unmet load. `constraints.min_renewable_fraction` limits the first KPI, by
+the same definition.
+
+- **Sold energy** does not raise `renewable_fraction`. It does raise the second KPI, which
+  shows how renewable everything the site delivers is, whoever uses it.
+- **Dumped energy** raises neither.
+- **EV charging** counts as use, with its losses. V2G discharge is subtracted, because it
+  covers use that is already counted or is sold.
+- **Unmet load** is not served, so it counts neither for nor against renewables.
+- **Stored energy** is not traced to its origin. All grid and diesel energy counts as not
+  renewable, including what is lost in a battery or sold again, so the share can be
+  understated but not overstated. Both KPIs stop at 0.
+- **Gas** burned for heat is not electricity and does not count.
+
+Other tools define their renewable fraction in different ways, so check the formula before
+comparing. Runs with a `kpi_contract_version` below 3.0 reported the renewable share of
+supply, with sold and dumped energy included; the figures are not comparable.
 
 ---
 
