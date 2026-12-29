@@ -137,6 +137,46 @@ class TestValidateEnergyBalance:
         assert exc_info.value.max_imbalance > 1.0
         assert exc_info.value.tolerance_kwh == pytest.approx(1.0)
 
+    def test_dc_side_dump_is_not_an_imbalance(self) -> None:
+        """Surplus PV dumped on the DC bus never reaches the AC balance.
+
+        ``energy_dump`` is the DC + AC total, so it can exceed the AC surplus.
+        """
+        from samba.solver.extract import validate_energy_balance
+
+        df = _dispatch_df(
+            eload=np.full(8760, 5.0),
+            inverter_dc_to_ac=np.full(8760, 5.0),
+            energy_dump=np.full(8760, 14.8),
+        )
+        validate_energy_balance(df, tolerance_kwh=1.0)
+
+    def test_ac_surplus_beyond_dump_raises(self) -> None:
+        """AC surplus that the dump cannot account for is a violation."""
+        from samba.solver.extract import EnergyBalanceError, validate_energy_balance
+
+        df = _dispatch_df(
+            eload=np.full(8760, 5.0),
+            grid_buy=np.full(8760, 12.0),
+            energy_dump=np.full(8760, 3.0),
+        )
+        with pytest.raises(EnergyBalanceError) as exc_info:
+            validate_energy_balance(df, tolerance_kwh=1.0)
+        assert exc_info.value.max_imbalance == pytest.approx(4.0)
+
+    def test_dump_does_not_hide_a_deficit(self) -> None:
+        """A shortfall is reported at full size even when energy was dumped."""
+        from samba.solver.extract import EnergyBalanceError, validate_energy_balance
+
+        df = _dispatch_df(
+            eload=np.full(8760, 10.0),
+            grid_buy=np.full(8760, 5.0),
+            energy_dump=np.full(8760, 3.0),
+        )
+        with pytest.raises(EnergyBalanceError) as exc_info:
+            validate_energy_balance(df, tolerance_kwh=1.0)
+        assert exc_info.value.max_imbalance == pytest.approx(5.0)
+
     def test_energy_balance_error_attributes(self) -> None:
         """EnergyBalanceError carries max_imbalance and tolerance_kwh."""
         from samba.solver.extract import EnergyBalanceError

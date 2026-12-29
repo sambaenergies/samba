@@ -93,7 +93,8 @@ def build_generic_load_from_annual_total(
     shape = _generic_shape(peak_month)
     total = float(np.sum(shape))
     factor = annual_total_kwh / total if total > 0 else 0.0
-    return shape * factor
+    profile: np.ndarray = shape * factor
+    return profile
 
 
 def build_generic_load_normalized(peak_month: str) -> np.ndarray:

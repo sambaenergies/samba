@@ -1990,7 +1990,7 @@ requires-dist = [
     { name = "highspy", specifier = ">=1.5" },
     { name = "httpx", marker = "extra == 'service'", specifier = ">=0.24" },
     { name = "numpy", specifier = ">=1.24" },
-    { name = "oemof-solph", specifier = ">=0.6.2,<0.7" },
+    { name = "oemof-solph", specifier = ">=0.6.2,<0.6.6" },
     { name = "pandas", specifier = ">=2.0" },
     { name = "pvlib", specifier = ">=0.15.1" },
     { name = "pyarrow", specifier = ">=12.0" },

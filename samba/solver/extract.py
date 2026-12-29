@@ -256,7 +256,13 @@ def validate_energy_balance(
     dispatch: pd.DataFrame,
     tolerance_kwh: float = 1.0,
 ) -> None:
-    """Check AC-side generation/consumption balance at each timestep."""
+    """Check AC-side generation/consumption balance at each timestep.
+
+    ``energy_dump`` is the sum of the DC-side and AC-side dumps, and only the
+    AC share enters this balance. How the solver splits a surplus between the
+    two is arbitrary when both cost nothing, so the AC surplus only has to lie
+    between zero and the total dump.
+    """
     ev_discharge = dispatch.get("ev_discharge_kw", pd.Series(0.0, index=dispatch.index))
     ac_supply = (
         dispatch["inverter_dc_to_ac"]
@@ -267,9 +273,10 @@ def validate_energy_balance(
     )
 
     ev_charge = dispatch.get("ev_charge_kw", pd.Series(0.0, index=dispatch.index))
-    ac_demand = dispatch["eload"] + dispatch["grid_sell"] + dispatch["energy_dump"] + ev_charge
+    ac_demand = dispatch["eload"] + dispatch["grid_sell"] + ev_charge
 
-    imbalance = (ac_supply - ac_demand).abs()
+    surplus = ac_supply - ac_demand
+    imbalance = (surplus - surplus.clip(lower=0.0, upper=dispatch["energy_dump"])).abs()
     max_imbalance = float(imbalance.max())
 
     if max_imbalance > tolerance_kwh:

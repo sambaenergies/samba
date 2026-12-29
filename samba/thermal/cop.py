@@ -196,7 +196,8 @@ def compute_heating_cop(
         float(np.min(cop)),
         float(np.max(cop)),
     )
-    return cop.astype(float)
+    result: np.ndarray = cop.astype(float)
+    return result
 
 
 def compute_cooling_cop(
@@ -243,7 +244,8 @@ def compute_cooling_cop(
         float(np.min(cop)),
         float(np.max(cop)),
     )
-    return cop.astype(float)
+    result: np.ndarray = cop.astype(float)
+    return result
 
 
 # ---------------------------------------------------------------------------
