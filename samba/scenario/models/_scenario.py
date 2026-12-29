@@ -17,7 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from samba.scenario.models._components import Components
-from samba.scenario.models._tariff import Tariff
+from samba.scenario.models._tariff import BuyRate, SellRate, Tariff, check_coverage_at
 
 log = logging.getLogger(__name__)
 
@@ -435,10 +435,12 @@ class Scenario(BaseModel):
     def _check_tariff_coverage(self) -> Scenario:
         grid, ev = self.components.grid, self.components.ev
         grid_on = grid is not None and grid.enabled and not self.constraints.force_grid_disconnect
+        used: dict[tuple[str, ...], BuyRate | SellRate] = {}
         if grid_on:
-            self.tariff.buy.check_coverage("tariff.buy")
+            used["tariff", "buy"] = self.tariff.buy
         # Vehicle-to-grid discharge earns the sell rate even without a grid
         v2g_on = ev is not None and ev.enabled and ev.v2g_enabled
         if self.tariff.sell is not None and (grid_on or v2g_on):
-            self.tariff.sell.check_coverage("tariff.sell")
+            used["tariff", "sell"] = self.tariff.sell
+        check_coverage_at("Scenario", used)
         return self

@@ -9,10 +9,17 @@ Defines the leaf TOU/tier/seasonal structures and the top-level
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Literal
+from collections.abc import Iterable, Mapping
+from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails
 
 __all__ = [
     "TouPeriod",
@@ -120,7 +127,7 @@ def _ranges(values: Iterable[int]) -> str:
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
 
 
-def _check_tou_coverage(field: str, periods: list[TouPeriod]) -> None:
+def _check_tou_coverage(periods: list[TouPeriod]) -> None:
     """Raise ''ValueError'' naming the hours that no period covers."""
     missing: dict[tuple[str, frozenset[int]], list[int]] = {}
     for month in range(1, 13):
@@ -140,9 +147,28 @@ def _check_tou_coverage(field: str, periods: list[TouPeriod]) -> None:
             for (days, hours), months in missing.items()
         )
         raise ValueError(
-            f"{field} has no rate for {gaps_text}. Add periods that cover them, "
+            f"tou_schedule has no rate for {gaps_text}. Add periods that cover them, "
             "with rate_per_kwh: 0 if the rate really is zero"
         )
+
+
+class _Rate(Protocol):
+    def check_coverage(self) -> None: ...
+
+
+def check_coverage_at(title: str, rates: Mapping[tuple[str, ...], _Rate]) -> None:
+    """Check each rate, and report its error at its location, relative to the model *title*.
+
+    A plain ''ValueError'' from the model's validator would be located at the model itself.
+    """
+    errors: list[InitErrorDetails] = []
+    for loc, rate in rates.items():
+        try:
+            rate.check_coverage()
+        except ValueError as exc:
+            errors.append({"type": "value_error", "loc": loc, "input": rate, "ctx": {"error": exc}})
+    if errors:
+        raise ValidationError.from_exception_data(title, errors)
 
 
 def check_month_coverage(field: str, covered: Iterable[int], rate_field: str) -> None:
@@ -194,7 +220,7 @@ class BuyRate(BaseModel):
             if not self.tou_schedule:
                 raise ValueError(f"tou_schedule is required when buy.type='{t}'")
             if t == "ul_tou":  # a run fails on a gap, even without a grid
-                _check_tou_coverage("tou_schedule", self.tou_schedule)
+                _check_tou_coverage(self.tou_schedule)
         elif t == "tiered":
             if not self.tiers:
                 raise ValueError("tiers is required when buy.type='tiered'")
@@ -232,13 +258,13 @@ class BuyRate(BaseModel):
             )
         return self
 
-    def check_coverage(self, field: str) -> None:
-        """Raise ''ValueError'' if an hour or month has no rate; *field* is this rate's path."""
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if an hour or month has no rate."""
         if self.type == "tou" and self.tou_schedule:
-            _check_tou_coverage(f"{field}.tou_schedule", self.tou_schedule)
+            _check_tou_coverage(self.tou_schedule)
         elif self.type == "seasonal" and self.seasonal_schedule:
             check_month_coverage(
-                f"{field}.seasonal_schedule",
+                "seasonal_schedule",
                 (m for season in self.seasonal_schedule for m in season.months),
                 "rate_per_kwh",
             )
@@ -248,7 +274,7 @@ class BuyRate(BaseModel):
                 m: season.tiers for season in self.seasonal_tiers for m in season.months
             }
             check_month_coverage(
-                f"{field}.seasonal_tiers",
+                "seasonal_tiers",
                 (m for m, tiers in tiers_by_month.items() if tiers),
                 "rate_per_kwh",
             )
@@ -281,10 +307,10 @@ class SellRate(BaseModel):
             )
         return self
 
-    def check_coverage(self, field: str) -> None:
-        """Raise ''ValueError'' if an hour has no rate; *field* is this rate's path."""
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if an hour has no rate."""
         if self.type == "tou" and self.tou_schedule:
-            _check_tou_coverage(f"{field}.tou_schedule", self.tou_schedule)
+            _check_tou_coverage(self.tou_schedule)
 
 
 # ---------------------------------------------------------------------------

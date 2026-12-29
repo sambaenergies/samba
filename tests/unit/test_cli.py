@@ -313,6 +313,29 @@ class TestValidateCliRunner:
         result = runner.invoke(app, ["validate", str(good_yaml)])
         assert result.exit_code == 0, result.output
 
+    def test_tariff_gaps_name_the_field(self, tmp_path: Path) -> None:
+        data = yaml.safe_load(_minimal_scenario_yaml())
+        period = {"name": "p", "hours": [0], "rate_per_kwh": 0.2}
+        gap = {"type": "tou", "tou_schedule": [period]}
+        season = {"months": [1], "rate": 0.05}
+        data["components"]["grid"] = {"capacity_kw": 10.0}
+        path = tmp_path / "scenario.yaml"
+
+        def errors() -> str:
+            path.write_text(yaml.dump(data), encoding="utf-8")
+            result = runner.invoke(app, ["validate", str(path)])
+            assert result.exit_code == 1
+            return result.output
+
+        data["tariff"] = {"buy": gap, "sell": gap}
+        output = errors()
+        assert "tariff.buy: " in output
+        assert "tariff.sell: " in output
+        data["tariff"] = {"buy": {"type": "flat", "rate_per_kwh": 0.2}}
+        gas = {"rate_type": "seasonal", "seasonal_schedule": [season]}
+        data["components"]["gas_supply"] = {"tariff": gas}
+        assert "components.gas_supply.tariff: " in errors()
+
     def _missing(self, tmp_path: Path, **overrides: Any) -> list[str]:
         """Return the fields whose files ``samba validate`` reports as missing."""
         data = yaml.safe_load(_minimal_scenario_yaml())

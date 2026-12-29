@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from samba.scenario.models._tariff import check_month_coverage
+from samba.scenario.models._tariff import check_coverage_at, check_month_coverage
 
 __all__ = [
     "PV",
@@ -682,6 +682,13 @@ class GasTariff(BaseModel):
             raise ValueError("GasTariff: min_charge_per_month must be >= 0")
         return self
 
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if a month has no rate."""
+        if self.rate_type == "seasonal" and self.seasonal_schedule:
+            check_month_coverage(
+                "seasonal_schedule", (m for s in self.seasonal_schedule for m in s.months), "rate"
+            )
+
 
 class GasSupply(BaseModel):
     """Natural gas supply configuration (Phase 23).
@@ -705,11 +712,8 @@ class GasSupply(BaseModel):
 
     @model_validator(mode="after")
     def _validate_gas_supply(self) -> GasSupply:
-        seasons = self.tariff.seasonal_schedule
-        if self.enabled and self.tariff.rate_type == "seasonal" and seasons:
-            check_month_coverage(
-                "tariff.seasonal_schedule", (m for s in seasons for m in s.months), "rate"
-            )
+        if self.enabled:
+            check_coverage_at("GasSupply", {("tariff",): self.tariff})
         if not (0.0 < self.boiler_efficiency <= 1.0):
             raise ValueError("GasSupply: boiler_efficiency must be in (0, 1]")
         if self.max_output_kw_th is not None and self.max_output_kw_th <= 0:

@@ -114,9 +114,10 @@ def _gas(months: list[int], **fields: Any) -> GasSupply:
 def test_gas_seasonal_months_without_a_rate_are_named() -> None:
     winter = [10, 11, 12, 1, 2, 3]
     with pytest.raises(
-        ValidationError, match=r"tariff.seasonal_schedule has no rate for months 4-9.*with rate: 0"
-    ):
+        ValidationError, match="seasonal_schedule has no rate for months 4-9.*with rate: 0"
+    ) as exc:
         _gas(winter)
+    assert [e["loc"] for e in exc.value.errors()] == [("tariff",)]
     _gas(ALL_YEAR)
     _gas(winter, enabled=False)
 
@@ -134,8 +135,9 @@ _GRID_OFF: list[dict[str, Any]] = [
 @pytest.mark.parametrize("side", ["buy", "sell"])
 class TestOnlyUsedTariffsNeedFullCoverage:
     def test_gap_is_rejected_with_an_active_grid(self, side: str) -> None:
-        with pytest.raises(ValidationError, match=rf"tariff\.{side}\.tou_schedule has no rate"):
+        with pytest.raises(ValidationError, match="tou_schedule has no rate") as exc:
             _scenario({side: _GAP})
+        assert [e["loc"] for e in exc.value.errors()] == [("tariff", side)]
 
     @pytest.mark.parametrize("off", _GRID_OFF, ids=["absent", "disabled", "disconnected"])
     def test_gap_is_accepted_without_an_active_grid(self, side: str, off: dict[str, Any]) -> None:
@@ -145,10 +147,17 @@ class TestOnlyUsedTariffsNeedFullCoverage:
 @pytest.mark.parametrize("off", _GRID_OFF, ids=["absent", "disabled", "disconnected"])
 def test_vehicle_to_grid_uses_the_sell_rate_without_a_grid(off: dict[str, Any]) -> None:
     components = {**off.get("components", {}), "ev": _EV}
-    with pytest.raises(ValidationError, match=r"tariff\.sell\.tou_schedule has no rate"):
+    with pytest.raises(ValidationError, match="tou_schedule has no rate") as exc:
         _scenario({"sell": _GAP}, **{**off, "components": components})
+    assert [e["loc"] for e in exc.value.errors()] == [("tariff", "sell")]
     components["ev"] = {**_EV, "enabled": False}
     _scenario({"sell": _GAP}, **{**off, "components": components})
+
+
+def test_gaps_in_both_rates_are_reported_together() -> None:
+    with pytest.raises(ValidationError) as exc:
+        _scenario({"buy": _GAP, "sell": _GAP})
+    assert [e["loc"] for e in exc.value.errors()] == [("tariff", "buy"), ("tariff", "sell")]
 
 
 def test_tiered_rate_needs_an_unlimited_last_tier() -> None:
