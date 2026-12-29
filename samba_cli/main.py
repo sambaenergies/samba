@@ -134,24 +134,35 @@ def fetch_cop_data(
 
 @app.command()
 def serve(
-    host: str = typer.Option("127.0.0.1", "--host", help="Bind host"),  # noqa: B008
-    port: int = typer.Option(8000, "--port", help="Bind port"),  # noqa: B008
+    host: str = typer.Option(  # noqa: B008
+        "127.0.0.1", "--host", envvar="SAMBA_HOST", help="Bind host"
+    ),
+    port: int = typer.Option(  # noqa: B008
+        8000, "--port", envvar="SAMBA_PORT", help="Bind port"
+    ),
     run_dir: Path = typer.Option(  # noqa: B008
         Path("results"),
         "--run-dir",
+        envvar="SAMBA_RUN_DIR",
         help="Base directory for run artifacts",
     ),
     data_dir: Path = typer.Option(  # noqa: B008
         None,
         "--data-dir",
+        envvar="SAMBA_DATA_DIR",
         help=(
             "Base directory for resolving relative CSV paths in scenarios. "
             "Defaults to the current working directory."
         ),
     ),
-    solver: str = typer.Option("appsi_highs", "--solver", help="LP solver name"),  # noqa: B008
+    solver: str = typer.Option(  # noqa: B008
+        "appsi_highs", "--solver", envvar="SAMBA_SOLVER", help="LP solver name"
+    ),
     time_limit: int = typer.Option(  # noqa: B008
-        600, "--time-limit", help="Solver time limit in seconds"
+        600,
+        "--time-limit",
+        envvar="SAMBA_TIME_LIMIT",
+        help="Solver time limit in seconds",
     ),
     api_key: str = typer.Option(  # noqa: B008
         None,
@@ -176,6 +187,8 @@ def serve(
     max_concurrent: int = typer.Option(  # noqa: B008
         4,
         "--max-concurrent",
+        envvar="SAMBA_MAX_CONCURRENT",
+        min=1,
         help="Maximum number of simultaneous background solve jobs.",
     ),
 ) -> None:
