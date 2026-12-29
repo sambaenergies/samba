@@ -1,8 +1,9 @@
 import { defineStore } from "pinia";
-import { dump, load, YAML11_SCHEMA } from "js-yaml";
+import { dump, load } from "js-yaml";
 
 import { validateScenario } from "@/api/validate";
 import type { ScenarioDraft, ValidationError } from "@/api/types";
+import { PYYAML_SCHEMA } from "@/utils/pyyamlSchema";
 import { fillScenarioDefaults } from "@/utils/schemaDefaults";
 
 const COMPONENT_ORDER = [
@@ -300,8 +301,8 @@ export const useScenarioStore = defineStore("scenario", {
     },
     async importYaml(text: string) {
       try {
-        // The backend's loader reads YAML 1.1, where `on`/`no` are booleans and `<<` merges.
-        const parsed = load(text, { schema: YAML11_SCHEMA });
+        // Values mean what they mean to the backend: `on`/`no` are booleans, `<<` merges, `08:00` is text.
+        const parsed = load(text, { schema: PYYAML_SCHEMA });
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
           this.validationErrors = [{ path: [], message: "YAML must be a scenario object.", severity: "error" }];
           return;

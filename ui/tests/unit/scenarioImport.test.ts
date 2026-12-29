@@ -102,4 +102,17 @@ describe("YAML import", () => {
     expect(sent.components.pv).toMatchObject({ capex_per_kw: 1, enabled: false });
     expect(store.exportYaml()).toMatch(/name: ['"]no['"]/);
   });
+
+  it("does not rewrite an unquoted date, and quotes it on export", async () => {
+    const sent = await submittedFrom("project: {name: 2026-01-01}\n");
+    expect(sent.project.name).toBe("2026-01-01");
+    expect(useScenarioStore().exportYaml()).toMatch(/name: ['"]2026-01-01['"]/);
+  });
+
+  it("keeps an explicit null where the schema has a default", async () => {
+    // The backend rejects these; replacing them would hide that.
+    const sent = await submittedFrom("constraints: null\nproject: {year: null}\n");
+    expect(sent.constraints).toBeNull();
+    expect(sent.project.year).toBeNull();
+  });
 });
