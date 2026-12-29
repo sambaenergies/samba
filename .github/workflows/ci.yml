@@ -22,6 +22,7 @@ jobs:
       code: ${{ steps.detect.outputs.code }}
       rust: ${{ steps.detect.outputs.rust }}
       docs: ${{ steps.detect.outputs.docs }}
+      docker: ${{ steps.detect.outputs.docker }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +35,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "docker=true" >> "$GITHUB_OUTPUT"
             echo "Non-PR event (${{ github.event_name }}): running the full gate."
             exit 0
           fi
@@ -44,6 +46,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "docker=true" >> "$GITHUB_OUTPUT"
             echo "Empty diff -- running the full gate (fail-safe)."
             exit 0
           fi
@@ -79,6 +82,16 @@ jobs:
           else
             echo "docs=false" >> "$GITHUB_OUTPUT"
             echo "Nothing that affects the docs build: docs gate skips."
+          fi
+          # The image gate covers what decides whether the image builds: the
+          # Dockerfile, its context filter, every root file it copies, and the
+          # build backend's inputs. Package source is left to the test jobs.
+          if echo "$changed" | grep -qE '^(Dockerfile|\.dockerignore|pyproject\.toml|uv\.lock|README\.md|LICENSE|\.github/workflows/ci\.yml)$'; then
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+            echo "Image inputs or this workflow touched: running the Docker gate."
+          else
+            echo "docker=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing that affects the image build: Docker gate skips."
           fi
 
   check:
@@ -375,6 +388,26 @@ jobs:
       - name: just docs-build
         run: uvx --from rust-just just docs-build
 
+  docker:
+    name: Docker (build + /health)
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t samba-service .
+
+      - name: Start the service and check /health
+        run: |
+          docker run -d --name samba -p 8000:8000 samba-service
+          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 \
+              --retry-all-errors --max-time 5 http://localhost:8000/health; then
+            docker logs samba
+            exit 1
+          fi
+
   ci-gate:
     # The single required status check. It ALWAYS runs (no path gate) so it always
     # reports, and it passes only when every upstream job either succeeded or was
@@ -385,7 +418,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [changes, check, test, ui, ui-external, compat-ui, contract-breaking, rust, docs]
+    needs: [changes, check, test, ui, ui-external, compat-ui, contract-breaking, rust, docs, docker]
     steps:
       - name: Require all upstream jobs to succeed or skip
         run: |
@@ -406,6 +439,7 @@ jobs:
           check_result contract-breaking '${{ needs.contract-breaking.result }}'
           check_result rust             '${{ needs.rust.result }}'
           check_result docs             '${{ needs.docs.result }}'
+          check_result docker           '${{ needs.docker.result }}'
           if [ "$fail" -ne 0 ]; then
             echo "CI gate: FAILED"
             exit 1

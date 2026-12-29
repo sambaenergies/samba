@@ -18,6 +18,8 @@ are listed for history without comparison links.
 - `validate_energy_balance` no longer reports a violation when surplus PV is
   dumped on the DC side of the inverter, which HiGHS 1.16 does where earlier
   versions dumped on the AC side.
+- The Docker image builds again: the `Dockerfile` did not copy `LICENSE`, which the
+  package metadata requires. CI now builds the image and checks `/health`.
 
 ## [6.0.0] - 2026-08-24
 
