@@ -100,6 +100,39 @@ class TestSolverExceptionHierarchy:
             raise InfeasibleError("infeasible problem")
 
 
+class TestTerminationMapping:
+    """Each solver outcome must surface as its own exception type."""
+
+    @pytest.mark.parametrize(
+        ("condition", "expected"),
+        [
+            ("infeasible", "InfeasibleError"),
+            ("infeasibleOrUnbounded", "InfeasibleError"),
+            ("maxTimeLimit", "SolverTimeLimitError"),
+            ("unbounded", "SolverError"),
+            ("unknown", "SolverError"),
+        ],
+    )
+    def test_condition_raises(
+        self, condition: str, expected: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from samba.solver import runner
+
+        model = MagicMock()
+        model.solve.return_value = SimpleNamespace(
+            solver=SimpleNamespace(termination_condition=condition, status="0")
+        )
+        monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
+        monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
+
+        with pytest.raises(runner.SolverError) as caught:
+            runner.solve(MagicMock(), MagicMock())
+        assert type(caught.value).__name__ == expected
+
+
 # ---------------------------------------------------------------------------
 # samba.solver.extract — validate_energy_balance
 # ---------------------------------------------------------------------------

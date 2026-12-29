@@ -144,31 +144,16 @@ def _make_168h_es_with_dg(
 
 
 def _solve_168h(es: Any) -> Any:
-    """Build a solph.Model, solve it with HiGHS, and return the model."""
-    import oemof.solph as solph
-    import pyomo.environ as pyo  # noqa: F401 — registers APPSI
-
-    model = solph.Model(es)
-
-    # APPSI compat fix (same as runner.py)
-    for _attr in ("dual", "rc"):
-        if model.__dict__.get(_attr) is None:
-            model.__dict__.pop(_attr, None)
-
-    opt = pyo.SolverFactory("appsi_highs")
-    opt.options["time_limit"] = 120.0
-    opt.options["mip_rel_gap"] = 0.01
-    solver_results = opt.solve(model, tee=False)
-    model.solver_results = solver_results
-    model.es.results = solver_results
-    return model
-
-
-def _dg_dispatch_168(model: Any) -> np.ndarray:
-    """Return 168-element array of DG output (kW) from the solved model."""
+    """Build a solph.Model, solve it with HiGHS, and return the results."""
     import oemof.solph as solph
 
-    results = solph.Results(model)
+    return solph.Model(es).solve(
+        solver="highs", cmdline_options={"time_limit": 120.0, "mip_rel_gap": 0.01}
+    )
+
+
+def _dg_dispatch_168(results: Any) -> np.ndarray:
+    """Return 168-element array of DG output (kW) from the solver results."""
     flows = results.get("flow")
 
     for (from_node, to_node), series in flows.items():
@@ -289,21 +274,21 @@ class TestMILPMinUptime:
     def test_lp_baseline_solves(self) -> None:
         """LP baseline (no UC) completes without error."""
         es = _make_168h_es_with_dg()
-        model = _solve_168h(es)
-        tc = str(model.solver_results.Solver.Termination_condition).lower()
+        results = _solve_168h(es)
+        tc = str(results.solver.termination_condition).lower()
         assert "optimal" in tc
 
     def test_milp_min_up_4_solves(self) -> None:
         es = _make_168h_es_with_dg(min_up_hours=4)
-        model = _solve_168h(es)
-        tc = str(model.solver_results.Solver.Termination_condition).lower()
+        results = _solve_168h(es)
+        tc = str(results.solver.termination_condition).lower()
         assert "optimal" in tc
 
     def test_milp_min_up_4_no_short_on_segments(self) -> None:
         """Every DG on-segment must be ≥ 4 hours long."""
         es = _make_168h_es_with_dg(min_up_hours=4)
-        model = _solve_168h(es)
-        dg_out = _dg_dispatch_168(model)
+        results = _solve_168h(es)
+        dg_out = _dg_dispatch_168(results)
         on_segs = _run_segments(dg_out, on=True, threshold=0.01)
         for seg_len in on_segs:
             assert seg_len >= 4, (
@@ -314,11 +299,8 @@ class TestMILPMinUptime:
     def test_milp_energy_balance(self) -> None:
         """Total DG output + grid buy >= total load (within 1% tolerance)."""
         es = _make_168h_es_with_dg(min_up_hours=4)
-        model = _solve_168h(es)
+        results = _solve_168h(es)
         # Get grid output
-        import oemof.solph as solph
-
-        results = solph.Results(model)
         flows = results.get("flow")
         grid_out: np.ndarray | None = None
         dg_out: np.ndarray | None = None
@@ -344,15 +326,15 @@ class TestMILPMinDowntime:
 
     def test_milp_min_down_4_solves(self) -> None:
         es = _make_168h_es_with_dg(min_down_hours=4)
-        model = _solve_168h(es)
-        tc = str(model.solver_results.Solver.Termination_condition).lower()
+        results = _solve_168h(es)
+        tc = str(results.solver.termination_condition).lower()
         assert "optimal" in tc
 
     def test_milp_min_down_4_no_short_off_gaps(self) -> None:
         """Every DG off-gap must be ≥ 4 hours long (if the DG ever turns off)."""
         es = _make_168h_es_with_dg(min_down_hours=4)
-        model = _solve_168h(es)
-        dg_out = _dg_dispatch_168(model)
+        results = _solve_168h(es)
+        dg_out = _dg_dispatch_168(results)
         off_segs = _run_segments(dg_out, on=False, threshold=0.01)
         for seg_len in off_segs:
             assert seg_len >= 4, (
@@ -378,8 +360,8 @@ class TestMILPStartupCost:
 
     def test_startup_cost_50_solves(self) -> None:
         es = _make_168h_es_with_dg(startup_cost=50.0)
-        model = _solve_168h(es)
-        tc = str(model.solver_results.Solver.Termination_condition).lower()
+        results = _solve_168h(es)
+        tc = str(results.solver.termination_condition).lower()
         assert "optimal" in tc
 
     def test_startup_cost_reduces_cycling(self) -> None:
@@ -388,13 +370,13 @@ class TestMILPStartupCost:
         We run both variants and assert starts(high_cost) <= starts(zero_cost).
         """
         es_cheap = _make_168h_es_with_dg(startup_cost=0.0, min_up_hours=1)
-        model_cheap = _solve_168h(es_cheap)
-        dg_cheap = _dg_dispatch_168(model_cheap)
+        results_cheap = _solve_168h(es_cheap)
+        dg_cheap = _dg_dispatch_168(results_cheap)
         starts_cheap = self._count_starts(dg_cheap)
 
         es_costly = _make_168h_es_with_dg(startup_cost=200.0)
-        model_costly = _solve_168h(es_costly)
-        dg_costly = _dg_dispatch_168(model_costly)
+        results_costly = _solve_168h(es_costly)
+        dg_costly = _dg_dispatch_168(results_costly)
         starts_costly = self._count_starts(dg_costly)
 
         assert starts_costly <= starts_cheap, (
