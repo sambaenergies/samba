@@ -24,21 +24,23 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
 ]
+# The minimums are the oldest versions that work together, checked weekly by
+# install-check.yml.
 dependencies = [
     "oemof-solph>=0.6.7,<0.6.8",  # Model.solve(solver="highs") returning Results with .solver needs 0.6.6; 0.6.7 is the version tested. Patch releases change the solver API, so widen one release at a time
-    "pyomo>=6.0",
+    "pyomo>=6.8",
     "highspy>=1.5",         # HiGHS LP/MIP solver — pip-installable, cross-platform
-    "pydantic>=2.0",
-    "pandas>=2.0",
-    "numpy>=1.24",
-    "pyarrow>=12.0",
+    "pydantic>=2.0.2",
+    "pandas>=2.2.2",
+    "numpy>=2.0",
+    "pyarrow>=16.0",
     "pyyaml>=6.0",
     "pvlib>=0.15.1",
 ]
 
 [project.optional-dependencies]
-cli     = ["typer>=0.9", "rich>=13.0"]
-service = ["fastapi>=0.100", "uvicorn[standard]>=0.23", "httpx>=0.24"]
+cli     = ["typer>=0.15.4", "rich>=13.0"]
+service = ["fastapi>=0.117", "uvicorn[standard]>=0.23", "httpx>=0.24"]
 # Desktop-app packaging: freeze `samba serve` into a standalone binary for the
 # Tauri sidecar (epic: cross-platform desktop app). Not a runtime/user extra.
 packaging = ["pyinstaller>=6.0", "pyinstaller-hooks-contrib>=2024.0"]
