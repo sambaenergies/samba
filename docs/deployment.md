@@ -18,13 +18,17 @@ and artifacts survive container restarts.
 
 ## Configuration
 
-All settings are environment variables (see `samba_service/config.py`):
+All settings are environment variables (see `samba_service/config.py`). `samba serve`
+also has an option for most of them; an option given on the command line wins
+over the environment variable:
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `SAMBA_HOST` / `SAMBA_PORT` | `127.0.0.1` / `8000` | Bind address |
 | `SAMBA_RUN_DIR` | `results` | Where per-run artifacts are written |
 | `SAMBA_DATA_DIR` | cwd | Base dir for resolving scenario `csv_path`s |
+| `SAMBA_SOLVER` | `appsi_highs` | Solver name |
+| `SAMBA_TIME_LIMIT` | `600` | Solver time limit in seconds |
 | `SAMBA_API_KEY` | _(unset)_ | When set, all non-health routes require `X-API-Key` |
 | `SAMBA_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `SAMBA_MAX_CONCURRENT` | `4` | Max simultaneous background solves |
