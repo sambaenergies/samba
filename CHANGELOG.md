@@ -18,6 +18,8 @@ are listed for history without comparison links.
   support and requires 0.6.7.
 - A solve that runs out of time before finding any solution now raises
   `SolverTimeLimitError`. It was reported as infeasible.
+- An unbounded problem raises `InfeasibleError` with CBC and GLPK too, as it
+  already did with HiGHS. They raised a generic `SolverError`.
 - `validate_energy_balance` no longer reports a violation when surplus PV is
   dumped on the DC side of the inverter, which HiGHS 1.16 does where earlier
   versions dumped on the AC side.
