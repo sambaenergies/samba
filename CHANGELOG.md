@@ -53,8 +53,8 @@ are listed for history without comparison links.
   Importing a YAML file that leaves out `azimuth_deg` in the UI now also gives
   south, as the backend does.
 - Importing YAML in the UI no longer changes the scenario. Fields the file leaves
-  out get the schema defaults, not the demo scenario's values, and values such as
-  `y`, `08:00` and dates keep the text in the file.
+  out get the schema defaults, not the demo scenario's values. Values such as `on`,
+  `no` and `010` are read as the backend reads them.
 - The UI's results page shows an error, with a retry, when a run is lost or a
   request fails, and never shows one run's data under another.
 - The UI offers the bundled wind turbines as a list; its old default did not exist.
