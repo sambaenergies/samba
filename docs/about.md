@@ -93,4 +93,4 @@ A PyPI package (`samba-core`) with:
 - `pip install samba-core[cli]`
 - `samba run scenario.yaml` produces a complete, reproducible results directory
 - Full documentation: installation, quickstart, results interpretation, known limitations
-- 22 golden scenarios passing in CI (electrical, EV, thermal, demand-charge/NEM, bifacial)
+- Golden scenarios passing in CI (electrical, EV, thermal, demand-charge/NEM, bifacial)

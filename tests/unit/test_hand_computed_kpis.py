@@ -10,7 +10,7 @@ cancel out. The dispatch is synthetic, so no solver is needed.
 LCOE and renewable fraction follow the definitions in the code today, which the
 docs do not match:
 
-* LCOE divides by the load. ``docs/developer/domain-model.md`` also adds the
+* LCOE and LEM divide by the load. ``docs/developer/domain-model.md`` also adds the
   energy sold to the denominator.
 * Renewable fraction is the renewable share of generation plus import, after the
   inverter. ``docs/api-reference.md`` calls it the fraction of load met.
@@ -258,6 +258,8 @@ def test_lcoe_divides_by_load_served() -> None:
 #
 # A gas boiler burns 2 kWh an hour at 0.04. Grid energy prices rise 2% a year, on
 # top of inflation, from the first year on. The monthly service charge does not.
+# The docs call the escalation rate nominal, which would be lower: #147 is to decide,
+# and may change the NPC and grid cost below. The cashflow table leaves it out.
 #
 # Left out because of known errors: total emissions and LEM (no gas CO2, #136),
 # LCOE (no car charging in the denominator, #135), operating cost and the cashflow
