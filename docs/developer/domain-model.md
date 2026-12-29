@@ -337,7 +337,7 @@ Where:
 - $MO_{cost}$: Annual O&M, discounted
 - $C_{fuel}$: DG fuel cost with annual escalation, discounted
 - $Salvage$: Remaining value of components at end of project life
-- $Grid_{cost,net}$: Annual grid buy cost minus sell revenue, with escalation, taxes, credits
+- $Grid_{cost,net}$: Annual grid buy cost minus sell revenue, with escalation above inflation, taxes, credits
 
 ### Levelized Cost of Energy (LCOE)
 

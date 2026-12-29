@@ -77,8 +77,8 @@ class Project(BaseModel):
     budget: float | None = None  # hard capital-budget limit; same currency as costs
     currency: str = "USD"  # display label only
     capex_year: int = 0  # year of initial investment
-    # annual rate at which grid electricity prices escalate
-    # (e.g. 0.02 = 2 %/yr); 0 = no escalation
+    # annual rise in grid electricity prices above inflation
+    # (e.g. 0.02 = 2 %/yr); 0 = prices keep pace with inflation
     grid_escalation_rate: float = 0.0
 
     @model_validator(mode="after")
