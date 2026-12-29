@@ -498,20 +498,21 @@ diesel_generator:
 > (MILP). Annual-resolution (8760 h) MILP runs are slow; use 168-h subsets for MILP
 > validation. Full-year runs keep `startup_cost: 0.0` and `min_up_hours: 0`.
 
-### `electric_vehicle`
+### `ev`
 
 ```yaml
 components:
-  electric_vehicle:
-    capacity_kwh: 60.0         # battery capacity
+  ev:
+    capacity_kwh: 60.0         # usable battery capacity
     max_charge_kw: 7.4         # maximum charge rate
-    arrival_hour: 18           # hour of arrival (0–23)
-    departure_hour: 8          # hour at which EV departs with full SOC
-    workdays_per_week: 5       # days/week EV is away (Mon–Fri by default)
-    initial_soc: 0.20          # SOC on arrival [0-1]
-    target_soc: 1.00           # required SOC at departure [0-1]
-    v2g_enabled: false         # true = allow discharge back to grid
-    max_discharge_kw: 7.4      # V2G export rate; ignored if v2g_enabled=false
+    v2g_enabled: false         # true = the EV may supply the site or export
+    max_discharge_kw: 0.0      # V2G power; above 0 with V2G, 0 without
+    soc_initial: 0.50          # state of charge at the start of the year [0-1]
+    soc_arrival: 0.30          # assumed state of charge on each return [0-1]
+    soc_departure: 0.80        # target state of charge at each departure [0-1]
+    arrival_hour: 18           # hour the EV returns (0-23)
+    departure_hour: 8          # hour the EV leaves (0-23)
+    workdays_per_week: 5       # weekdays the EV is away, counted from Monday (1-7)
 ```
 
 EV KPIs added to `kpis.json`:
