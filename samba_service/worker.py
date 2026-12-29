@@ -96,10 +96,7 @@ def run_in_process(request: SolveRequest, cancelled: threading.Event) -> dict[st
             wait([process.sentinel], timeout=_EXIT_GRACE_S)
             _kill_group(process)
             process.join()
-            raise SolveError(
-                f"The solver process stopped unexpectedly (exit code {process.exitcode}). "
-                "It may have run out of memory or been killed."
-            )
+            raise SolveError(_describe_exit(process.exitcode))
         if not ok:
             raise SolveError(*payload)
         process.join(_EXIT_GRACE_S)
@@ -109,6 +106,21 @@ def run_in_process(request: SolveRequest, cancelled: threading.Event) -> dict[st
         receiver.close()
         if process.pid is not None:
             _kill(process)
+
+
+def _describe_exit(exitcode: int | None) -> str:
+    """Explain to the user why a worker ended without reporting a result."""
+    if exitcode in (-signal.SIGTERM, -signal.SIGINT):
+        # A service manager may signal every process of the service at once, so
+        # the worker can go before the server has begun to shut down.
+        return (
+            f"The solver process was told to stop ({signal.Signals(-exitcode).name}), "
+            "usually because the server is stopping. Please submit the job again."
+        )
+    return (
+        f"The solver process stopped unexpectedly (exit code {exitcode}). "
+        "It may have run out of memory or been killed."
+    )
 
 
 def _kill(process: multiprocessing.process.BaseProcess) -> None:
@@ -139,6 +151,8 @@ def _kill_group(process: multiprocessing.process.BaseProcess) -> None:
 
 def _worker_main(request: SolveRequest, sender: Connection) -> None:
     """Process entry point: solve, then send ''(ok, payload)'' to the parent."""
+    # End on Ctrl-C like on any other signal, without a KeyboardInterrupt traceback.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     if os.name == "posix":
         # Own session: Ctrl-C in the server's terminal reaches only the server,
         # and the parent can kill this process together with its children.

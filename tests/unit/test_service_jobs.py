@@ -137,6 +137,29 @@ class TestWorkerLifetime:
         assert body["completed_at"] is not None
         assert client.get("/health").json()["active_jobs"] == 0
 
+    @pytest.mark.skipif(os.name != "posix", reason="needs POSIX signals")
+    @pytest.mark.parametrize(
+        ("signum", "expected", "memory_hint"),
+        [
+            (signal.SIGTERM, "told to stop (SIGTERM)", False),
+            (signal.SIGINT, "told to stop (SIGINT)", False),
+            (getattr(signal, "SIGKILL", None), "stopped unexpectedly", True),
+        ],
+    )
+    def test_error_tells_a_stop_from_a_crash(
+        self, client: TestClient, store: JobStore, signum: int, expected: str, memory_hint: bool
+    ) -> None:
+        run_id = _submit(client)
+        pid = _wait_for(_workers)[0].pid
+        _wait_for(lambda: os.getpgid(pid) == pid)  # start-up done, solve begun
+        os.kill(pid, signum)
+        _wait_for(lambda: _finished(store, run_id))
+
+        job = store.get(run_id)
+        assert job is not None and job.status == JobStatus.FAILED
+        assert expected in (job.error or "")
+        assert ("out of memory" in (job.error or "")) is memory_hint
+
     def test_deleting_a_running_job_stops_its_worker(self, client: TestClient) -> None:
         run_id = _submit(client)
         _wait_for(_workers)
