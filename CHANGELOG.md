@@ -40,11 +40,13 @@ are listed for history without comparison links.
   south, as the backend does.
 - Overlapping solve jobs in the service now complete. They could fail or stay
   "running" forever. Each job runs in its own process, which adds a few seconds.
-- Deleting an unfinished job, or stopping the service, now stops its solve.
+- Deleting an unfinished job, or stopping the service, now stops its solve. If
+  several servers share a job store, delete the job through the one running it.
 - With the SQLite job store, jobs interrupted by a restart are marked failed with a
   message to resubmit. They stayed active forever.
 - `samba serve` reads `SAMBA_HOST`, `SAMBA_PORT`, `SAMBA_RUN_DIR`, `SAMBA_SOLVER`,
-  `SAMBA_TIME_LIMIT` and `SAMBA_MAX_CONCURRENT`. Command-line options still win.
+  `SAMBA_TIME_LIMIT` and `SAMBA_MAX_CONCURRENT`. Command-line options still win. A
+  concurrency limit below 1 is rejected with a clear message.
 
 ## [6.0.0] - 2026-08-24
 
