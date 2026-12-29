@@ -38,6 +38,8 @@ are listed for history without comparison links.
   the UI field states the convention. Results for the example change.
   Importing a YAML file that leaves out `azimuth_deg` in the UI now also gives
   south, as the backend does.
+- The declared minimum versions are now ones that work: pydantic 2.0.2, pyarrow 16,
+  typer 0.15.4, fastapi 0.117, numpy 2.0, pandas 2.2.2 and pyomo 6.8.
 
 ## [6.0.0] - 2026-08-24
 
