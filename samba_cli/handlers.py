@@ -187,12 +187,9 @@ def _missing_data_files(scene: Scenario, base_dir: Path) -> list[str]:
         files["load.thermal.cooling_csv_path"] = thermal.cooling_csv_path
     if hp is not None and hp.cop_source == "dataset":
         files["components.heat_pump.cop_dataset_path"] = hp.cop_dataset_path
+    if comps.ev is not None and comps.ev.enabled and comps.ev.presence_source == "csv":
+        files["components.ev.presence_csv_path"] = comps.ev.presence_csv_path
     found = {field: base_dir / path for field, path in files.items() if path is not None}
-
-    # A run looks for this one from the working directory, not the scenario's.
-    ev = comps.ev
-    if ev is not None and ev.enabled and ev.presence_source == "csv" and ev.presence_csv_path:
-        found["components.ev.presence_csv_path"] = Path(ev.presence_csv_path).absolute()
 
     return [
         f"{field}: file not found: {path}. Correct the path or add the file."

@@ -425,13 +425,12 @@ class TestValidateCliRunner:
             == []
         )
 
-    def test_validate_looks_for_the_ev_file_from_the_working_directory(
+    def test_validate_looks_for_the_ev_file_next_to_the_scenario(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """As a run does."""
         (tmp_path / "load.csv").touch()
-        (tmp_path / "ev.csv").touch()
         (tmp_path / "cwd").mkdir()
+        (tmp_path / "cwd" / "ev.csv").touch()
         monkeypatch.chdir(tmp_path / "cwd")
         ev = {
             "capacity_kwh": 40.0,
@@ -442,7 +441,7 @@ class TestValidateCliRunner:
         components = {"pv": None, "grid": {"capacity_kw": 9.0}, "ev": ev}
         field = "components.ev.presence_csv_path"
         assert self._missing(tmp_path, components=components) == [field]
-        (tmp_path / "cwd" / "ev.csv").touch()
+        (tmp_path / "ev.csv").touch()
         assert self._missing(tmp_path, components=components) == []
 
     def test_validate_ignores_a_weather_file_the_run_does_not_read(self, tmp_path: Path) -> None:

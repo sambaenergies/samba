@@ -14,6 +14,8 @@ Tests cover:
 
 from __future__ import annotations
 
+import threading
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -290,3 +292,74 @@ class TestEVBuilderV2G:
         labels = [n.label for n in nodes]
         assert "ev_bus" in labels
         assert "ev_travel" in labels
+
+
+# ---------------------------------------------------------------------------
+# Presence CSV location
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("where", ["scenario_dir", "absolute", "no_scenario_dir"])
+def test_presence_csv_is_found_from_the_scenario_dir(
+    where: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The working directory only counts when there is no scenario directory."""
+    from samba.compiler import CompilerInputs, compile_energy_system
+    from samba.tariff import resolve_tariff
+    from samba.weather import stub_weather
+
+    right, wrong = tmp_path / "right", tmp_path / "wrong"
+    for directory, value in ((right, "1"), (wrong, "0")):
+        directory.mkdir()
+        (directory / "ev.csv").write_text("presence\n" + f"{value}\n" * 8760, encoding="utf-8")
+    monkeypatch.chdir(right if where == "no_scenario_dir" else wrong)
+
+    path = str(right / "ev.csv") if where == "absolute" else "ev.csv"
+    scenario = _make_scenario_with_ev(_make_ev(presence_source="csv", presence_csv_path=path))
+    load_kw = np.ones(8760)
+    energy_system = compile_energy_system(
+        CompilerInputs(
+            scenario=scenario,
+            load_kw=load_kw,
+            tariff_arrays=resolve_tariff(scenario.tariff, load_kw, scenario.project.year),
+            weather=stub_weather(),
+            scenario_dir={"scenario_dir": right, "absolute": wrong}.get(where),
+        )
+    )
+    charger = next(n for n in energy_system.nodes if n.label == "ev_charger")
+    charge = next(iter(charger.inputs.values()))
+    assert set(np.asarray(charge.maximum, dtype=float)) == {1.0}
+
+
+@pytest.mark.parametrize("entry", ["run", "service"])
+def test_missing_presence_csv_is_named(
+    entry: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file of that name in the working directory is not used instead."""
+    import samba
+    from samba_service import jobs, worker
+    from samba_service.config import config
+
+    data_dir, cwd = tmp_path / "data", tmp_path / "cwd"
+    for directory in (data_dir, cwd):
+        directory.mkdir()
+    (cwd / "ev.csv").write_text("presence\n" + "1\n" * 8760, encoding="utf-8")
+    monkeypatch.chdir(cwd)
+    scenario = _make_scenario_with_ev(_make_ev(presence_source="csv", presence_csv_path="ev.csv"))
+
+    if entry == "run":
+        with pytest.raises(FileNotFoundError) as error:
+            samba.run(scenario, load_kw=np.ones(8760), output_dir=None, scenario_dir=data_dir)
+        message = str(error.value)
+    else:
+        errors: list[Any] = []
+        monkeypatch.setattr(config, "data_dir", data_dir)
+        monkeypatch.setattr(config, "run_base_dir", tmp_path / "runs")
+        # Solve in this process, and keep the outcome.
+        monkeypatch.setattr(
+            worker, "run_in_process", lambda request, _cancelled: worker._solve(request)
+        )
+        monkeypatch.setattr(jobs.store, "update", lambda _id, **kw: errors.append(kw.get("error")))
+        jobs._run_job("ev", scenario.model_dump(mode="json"), None, threading.Event())
+        message = errors[-1]
+    assert message == f"Presence CSV not found: {data_dir / 'ev.csv'}"

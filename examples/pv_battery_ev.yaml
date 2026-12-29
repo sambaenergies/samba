@@ -140,7 +140,7 @@ components:
 
     # Uncomment to load a custom presence CSV (8760 rows, 0/1 values):
     # presence_source: "csv"
-    # presence_csv_path: "data/ev/my_ev_presence.csv"
+    # presence_csv_path: "data/ev/my_ev_presence.csv"   # relative to this file
 
     # Economics (lifecycle cost tracking — not an optimisation objective)
     capex: 0.0                      # sunk cost; set to vehicle price for NPC tracking
