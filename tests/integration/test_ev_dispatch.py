@@ -227,7 +227,7 @@ class TestEVV2G:
         validate_energy_balance(dr.dispatch, tolerance_kwh=5.0)
 
 
-def _run_v2g(sell: float, export_allowed: bool = True) -> Any:
+def _run_v2g(sell: float, export_allowed: bool = True, sun: bool = True) -> Any:
     """Solve a site with cheap nights, 10 kW of PV and an EV that can discharge."""
     import samba
 
@@ -251,7 +251,8 @@ def _run_v2g(sell: float, export_allowed: bool = True) -> Any:
             "sell": {"type": "flat", "rate_per_kwh": sell},
         },
     )
-    return samba.run(scenario, load_kw=_LOAD_KW.copy(), pv_per_kwp=_PV_HALF.copy())
+    pv = _PV_HALF if sun else np.zeros(_N)
+    return samba.run(scenario, load_kw=_LOAD_KW.copy(), pv_per_kwp=pv.copy())
 
 
 @skip_no_solver
@@ -259,7 +260,8 @@ class TestV2GValue:
     """Discharge is worth the purchase it avoids or the export it feeds, nothing more."""
 
     def test_sell_rate_is_irrelevant_without_exports(self) -> None:
-        free, priced = (_run_v2g(sell, export_allowed=False) for sell in (0.0, 0.25))
+        # No sun: surplus PV would hide a dispatch that wastes the battery.
+        free, priced = (_run_v2g(sell, export_allowed=False, sun=False) for sell in (0.0, 0.25))
         assert free.kpis["annual_ev_discharge_kwh"] > 0.0
         assert priced.kpis["npc"] == pytest.approx(free.kpis["npc"], rel=1e-6)
         assert priced.kpis["ev_v2g_revenue"] == 0.0
@@ -278,8 +280,10 @@ class TestV2GValue:
 
     def test_revenue_is_part_of_the_export_income(self) -> None:
         result = _run_v2g(0.35)
-        income = 0.35 * result.kpis["total_grid_sold"]
-        assert 0.0 < result.kpis["ev_v2g_revenue"] < income
+        revenue = result.kpis["ev_v2g_revenue"]
+        assert 0.0 < revenue < 0.35 * result.kpis["total_grid_sold"]
+        # The site itself uses part of the discharge, and that part earns nothing.
+        assert revenue < 0.99 * 0.35 * result.kpis["annual_ev_discharge_kwh"]
 
 
 # ---------------------------------------------------------------------------
