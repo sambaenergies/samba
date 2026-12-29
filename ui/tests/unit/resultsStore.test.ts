@@ -31,12 +31,12 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** Artifact contents whose NPC identifies the run they belong to. */
-function artifact(filename: string, npc: number): Blob {
-  if (filename === "kpis.json") return new Blob([JSON.stringify({ npc })]);
-  if (filename === "dispatch.csv") return new Blob(["timestamp,pv_gen,eload\n2026-01-01 00:00,1,2\n"]);
-  if (filename === "sizing.csv") return new Blob(["component,capacity,unit,count,capital_cost\npv,1,kW,1,1\n"]);
-  return new Blob([JSON.stringify({ cashflow_annual: [] })]);
+/** Artifact contents in which `mark` identifies the run they belong to. */
+function artifact(filename: string, mark: number): Blob {
+  if (filename === "kpis.json") return new Blob([JSON.stringify({ npc: mark })]);
+  if (filename === "dispatch.csv") return new Blob([`timestamp,pv_gen,eload\n2026-01-01 00:00,${mark},2\n`]);
+  if (filename === "sizing.csv") return new Blob([`component,capacity,unit,count,capital_cost\npv,${mark},kW,1,1\n`]);
+  return new Blob([JSON.stringify({ cashflow_annual: [{ year: 0, total: mark }] })]);
 }
 
 describe("results store", () => {
@@ -121,24 +121,43 @@ describe("results store", () => {
     expect(fetchArtifactMock).not.toHaveBeenCalled();
   });
 
-  it("drops artifacts that arrive after another run was opened", async () => {
-    const firstKpis = deferred<Blob>();
-    getJobMock.mockImplementation(async (runId: string) => job(runId, "completed"));
-    fetchArtifactMock.mockImplementation((runId: string, filename: string) =>
-      runId === "r1" && filename === "kpis.json"
-        ? firstKpis.promise
-        : Promise.resolve(artifact(filename, runId === "r1" ? 111 : 222)),
-    );
+  it.each(["kpis.json", "dispatch.csv", "economics.json", "sizing.csv"])(
+    "drops a %s that arrives after another run was opened",
+    async (late) => {
+      const first = deferred<Blob>();
+      getJobMock.mockImplementation(async (runId: string) => job(runId, "completed"));
+      fetchArtifactMock.mockImplementation((runId: string, filename: string) =>
+        runId === "r1" && filename === late
+          ? first.promise
+          : Promise.resolve(artifact(filename, runId === "r1" ? 111 : 222)),
+      );
+      const store = useResultsStore();
+      const shown = () =>
+        JSON.stringify([store.kpis, store.dispatch, store.monthlySummary, store.cashflows, store.sizing]);
+
+      const loadingFirst = store.loadResult("r1");
+      await vi.waitFor(() => expect(fetchArtifactMock).toHaveBeenCalledWith("r1", late));
+      await store.loadResult("r2");
+      const second = shown();
+      expect(second).toContain("222");
+      first.resolve(artifact(late, 111));
+      await loadingFirst;
+
+      expect(shown()).toBe(second);
+    },
+  );
+
+  it("cancels the previous run's next poll when another run is opened", async () => {
+    vi.useFakeTimers();
+    getJobMock.mockImplementation(async (runId: string) => job(runId, runId === "r1" ? "running" : "failed"));
     const store = useResultsStore();
+    await store.loadResult("r1");
 
-    const loadingFirst = store.loadResult("r1");
-    await vi.waitFor(() => expect(fetchArtifactMock).toHaveBeenCalledWith("r1", "kpis.json"));
     await store.loadResult("r2");
-    firstKpis.resolve(artifact("kpis.json", 111));
-    await loadingFirst;
+    await vi.advanceTimersByTimeAsync(10_000);
 
-    expect(store.activeRunId).toBe("r2");
-    expect(store.kpis?.npc).toBe(222);
+    expect(getJobMock.mock.calls).toEqual([["r1"], ["r2"]]);
+    expect(store.job?.run_id).toBe("r2");
   });
 
   it("drops an error that arrives after another run was opened", async () => {
