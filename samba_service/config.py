@@ -62,8 +62,8 @@ class ServiceConfig:
     cors_origins:
         List of allowed CORS origins.  ''["*"]'' allows all (default).
     max_concurrent:
-        Maximum number of simultaneous background solve jobs kept in the
-        :class:'~concurrent.futures.ThreadPoolExecutor'.
+        Maximum number of simultaneous background solve jobs, each of which
+        runs in its own process.
     job_ttl_hours:
         Number of hours to retain completed/failed job records in the
         job store before they are eligible for eviction.

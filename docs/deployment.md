@@ -31,6 +31,17 @@ All settings are environment variables (see `samba_service/config.py`):
 | `SAMBA_JOB_TTL_HOURS` | `24` | Retention before completed/failed jobs are evicted |
 | `SAMBA_PERSIST_JOBS` | `false` | **Use the SQLite job store** (`SAMBA_RUN_DIR/jobs.db`) so jobs survive restart |
 
+## Concurrent solves
+
+Each solve runs in its own process, so jobs can overlap without affecting each
+other. Up to `SAMBA_MAX_CONCURRENT` run at once and the rest wait in the queue.
+Allow memory and CPU for that many solver processes, plus a few seconds of
+start-up time per job.
+
+If a solver process dies, for example because it ran out of memory, its job is
+marked `failed`. Deleting an unfinished job stops its solve. Stopping the server
+stops all solves and marks the unfinished jobs `failed`.
+
 ## Job persistence
 
 By default the job store is **in-process and non-persistent** — job records (and

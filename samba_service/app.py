@@ -525,6 +525,9 @@ def delete_job(
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job '{run_id}' not found.")
 
+    # An unfinished job would otherwise keep a solver running with no record of it.
+    _jobs.cancel_job(run_id)
+
     if delete_artifacts and job.run_dir is not None and job.run_dir.exists():
         import shutil
 

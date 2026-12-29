@@ -5,9 +5,11 @@
 
 Architecture
 ------------
-Solve jobs are executed in a :class:'concurrent.futures.ThreadPoolExecutor'.
-HiGHS/CBC releases the GIL during its solve loop, so multiple jobs can make
-real progress concurrently despite Python's GIL.
+Each solve runs in its own process (see :mod:'samba_service.worker'), because
+Pyomo redirects the process-wide stdout/stderr and overlapping solves in one
+process break each other.  A :class:'concurrent.futures.ThreadPoolExecutor'
+limits how many run at once: each of its threads starts one process, waits for
+it and records the outcome.
 
 Each job is identified by a UUID4 *run_id* and passes through four states::
 
@@ -23,8 +25,8 @@ Lifecycle
 1. Caller generates a ''run_id = str(uuid.uuid4())''.
 2. :func:'submit_job' creates a ''PENDING'' job record and enqueues
    ''_run_job'' in the executor.
-3. ''_run_job'' writes a temporary scenario YAML, calls ''samba.run()'',
-   and updates the job to ''COMPLETED'' (or ''FAILED'').
+3. ''_run_job'' writes a temporary scenario YAML, solves it in a new
+   process, and updates the job to ''COMPLETED'' (or ''FAILED'').
 4. Callers poll the store via :meth:'JobStore.get'.
 5. Stale jobs are evicted by :meth:'JobStore.expire_old' (called lazily
    on each ''list_all'' call).
@@ -46,6 +48,7 @@ store (see audit item M2 / a future ''PersistentJobStore'').
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import uuid
@@ -66,6 +69,7 @@ __all__ = [
     "init_executor",
     "shutdown_executor",
     "submit_job",
+    "cancel_job",
 ]
 
 
@@ -268,6 +272,11 @@ store: JobStore = _make_store()
 _executor: ThreadPoolExecutor | None = None
 _executor_lock = threading.Lock()
 
+#: Stop signals of the queued and running jobs, by run_id.
+_cancel_events: dict[str, threading.Event] = {}
+
+_INTERRUPTED = "The server stopped before this job finished. Please submit it again."
+
 
 def init_executor(max_workers: int = 4) -> None:
     """Initialise the background ''ThreadPoolExecutor''.
@@ -294,15 +303,24 @@ def shutdown_executor(wait: bool = False) -> None:
     Parameters
     ----------
     wait:
-        If ''True'', block until all running jobs finish.  If ''False''
-        (default), cancel pending futures and do not wait for active jobs.
+        If ''True'', block until all jobs finish.  If ''False'' (default),
+        drop queued jobs, stop the running solver processes and mark all of
+        them failed.
     """
     global _executor  # noqa: PLW0603
     with _executor_lock:
         if _executor is None:
             return
-        _executor.shutdown(wait=wait, cancel_futures=not wait)
+        if not wait:
+            for event in list(_cancel_events.values()):
+                event.set()
+        # The threads return as soon as their solver process has been stopped.
+        _executor.shutdown(wait=True, cancel_futures=not wait)
         _executor = None
+        # Only jobs that were still queued are left.
+        for run_id in list(_cancel_events):
+            _fail(run_id, _INTERRUPTED)
+            _cancel_events.pop(run_id, None)
     log.info("Job executor shut down.")
 
 
@@ -347,9 +365,17 @@ def submit_job(
                 "Job executor is not initialised. Call samba_service.jobs.init_executor() first."
             )
         store.create(run_id)
-        future = _executor.submit(_run_job, run_id, scenario_dict, run_dir_name)
+        cancelled = _cancel_events[run_id] = threading.Event()
+        future = _executor.submit(_run_job, run_id, scenario_dict, run_dir_name, cancelled)
     log.info("Submitted job %s to executor.", run_id)
     return future
+
+
+def cancel_job(run_id: str) -> None:
+    """Stop *run_id* if this server has it queued or running; otherwise do nothing."""
+    event = _cancel_events.get(run_id)
+    if event is not None:
+        event.set()
 
 
 # ---------------------------------------------------------------------------
@@ -361,103 +387,90 @@ def _run_job(
     run_id: str,
     scenario_dict: dict[str, Any],
     run_dir_name: str | None,
+    cancelled: threading.Event,
 ) -> None:
-    """Execute the SAMBA pipeline for *run_id*.
+    """Solve *run_id* in a separate process and record the outcome.
 
-    This function runs entirely in a background thread spawned by the
-    executor.  All state updates go through :data:'store'.
+    Runs in an executor thread.  All state updates go through :data:'store'.
 
     Steps
     -----
     1. Mark job ''RUNNING''.
     2. Write scenario dict to a temporary YAML file under
        ''{config.run_base_dir}/.tmp/{run_id}.yaml''.
-    3. Call ''samba.run()'', passing the temp YAML path.
+    3. Solve it in a new process and wait for the result.
     4. On success: mark ''COMPLETED'', persist ''kpis'' and ''sizing''.
-    5. On failure: mark ''FAILED'', persist ''error''.
+    5. On failure, including the process dying: mark ''FAILED'', persist
+       ''error''.
     6. Delete the temporary YAML file (in a ''finally'' block).
     """
 
     import yaml
 
-    import samba
-    from samba.scenario import load_scenario
     from samba_service.config import config
-
-    store.update(
-        run_id,
-        status=JobStatus.RUNNING,
-        started_at=datetime.now(UTC),
-    )
-    log.info("Job %s started.", run_id)
+    from samba_service.worker import JobCancelledError, SolveError, SolveRequest, run_in_process
 
     tmp_yaml: Path | None = None
     try:
-        # -- Write temp YAML ---------------------------------------------------
+        if cancelled.is_set():
+            raise JobCancelledError
+        store.update(
+            run_id,
+            status=JobStatus.RUNNING,
+            started_at=datetime.now(UTC),
+        )
+        log.info("Job %s started.", run_id)
+
         tmp_dir = config.run_base_dir / ".tmp"
         tmp_dir.mkdir(parents=True, exist_ok=True)
         tmp_yaml = tmp_dir / f"{run_id}.yaml"
         tmp_yaml.write_text(yaml.dump(scenario_dict, allow_unicode=True), encoding="utf-8")
 
-        # -- Resolve arrays ----------------------------------------------------
-        scene = load_scenario(tmp_yaml)
-        from samba.input_resolver import resolve_arrays
-
-        load_kw, pv_per_kwp, wind_power_kw = resolve_arrays(scene, config.data_dir)
-
-        # -- Build SolverConfig ------------------------------------------------
-        from samba.solver.runner import SolverConfig
-
-        solver_cfg = SolverConfig(
-            solver_name=config.solver,
-            time_limit_s=config.time_limit_s,
+        result = run_in_process(
+            SolveRequest(
+                scenario_path=tmp_yaml,
+                output_dir=(
+                    config.run_base_dir / run_dir_name if run_dir_name else config.run_base_dir
+                ),
+                data_dir=config.data_dir,
+                solver=config.solver,
+                time_limit_s=config.time_limit_s,
+            ),
+            cancelled,
         )
-
-        # -- Run SAMBA ---------------------------------------------------------
-        output_dir = config.run_base_dir / run_dir_name if run_dir_name else config.run_base_dir
-        result = samba.run(
-            scene,
-            load_kw=load_kw,
-            pv_per_kwp=pv_per_kwp,
-            wind_power_kw=wind_power_kw,
-            output_dir=output_dir,
-            config=solver_cfg,
-            # Resolve weather + thermal/HP CSV paths relative to the data dir so
-            # degree-day thermal demand is computed (not stubbed to zero).
-            scenario_dir=config.data_dir,
-        )
-
-        # -- Extract sizing ----------------------------------------------------
-        sizing_records: list[dict[str, Any]] | None = None
-        if result.sizing is not None and not result.sizing.empty:
-            sizing_records = result.sizing.to_dict(orient="records")
-
-        # -- Mark COMPLETED ----------------------------------------------------
         store.update(
             run_id,
             status=JobStatus.COMPLETED,
             completed_at=datetime.now(UTC),
-            run_dir=result.run_dir,
-            kpis=result.kpis,
-            sizing=sizing_records,
-            solve_time_s=result.metadata.get("wall_time_seconds"),
+            **result,
         )
-        log.info("Job %s completed successfully (run_dir=%s).", run_id, result.run_dir)
+        log.info("Job %s completed successfully (run_dir=%s).", run_id, result["run_dir"])
 
+    # Mark the job failed before logging, so that nothing can get in between.
+    except JobCancelledError:
+        _fail(run_id, _INTERRUPTED)
+        log.info("Job %s stopped before it finished.", run_id)
+    except SolveError as exc:
+        _fail(run_id, str(exc))
+        log.error("Job %s failed: %s\n%s", run_id, exc, exc.details)
     except Exception as exc:  # noqa: BLE001
+        _fail(run_id, str(exc))
         log.exception("Job %s failed: %s", run_id, exc)
-        store.update(
-            run_id,
-            status=JobStatus.FAILED,
-            completed_at=datetime.now(UTC),
-            error=str(exc),
-        )
     finally:
-        if tmp_yaml is not None and tmp_yaml.exists():
-            import contextlib
-
+        _cancel_events.pop(run_id, None)
+        if tmp_yaml is not None:
             with contextlib.suppress(OSError):
-                tmp_yaml.unlink()
+                tmp_yaml.unlink(missing_ok=True)
+
+
+def _fail(run_id: str, error: str) -> None:
+    """Mark *run_id* failed with a message for the user."""
+    store.update(
+        run_id,
+        status=JobStatus.FAILED,
+        completed_at=datetime.now(UTC),
+        error=error,
+    )
 
 
 def generate_run_id() -> str:
