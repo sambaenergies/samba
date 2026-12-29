@@ -34,7 +34,7 @@ from samba.tariff.demand import annual_demand_charge, nem_annual_grid_cost
 if TYPE_CHECKING:
     import pandas as pd
 
-    from samba.scenario.models import Scenario
+    from samba.scenario.models import Components, Scenario
     from samba.solver.extract import DispatchResult
     from samba.tariff.resolver import TariffArrays
 
@@ -82,7 +82,7 @@ def build_economics(
         ''economics.json''-compatible dictionary.
     """
     project = scenario.project
-    comps = scenario.components
+    comps = active_components(scenario)
     caps = dispatch_result.capacities  # e.g. {"pv_kw": 50.0, "battery_kwh": 100.0, ...}
     dispatch = dispatch_result.dispatch
 
@@ -243,7 +243,14 @@ def build_economics(
     # Grid costs
     # ------------------------------------------------------------------
     grid_breakdown, grid_net_npv = _grid_costs(
-        dispatch, tariff_arrays, pwf, r_real, n, project.grid_escalation_rate, scenario.tariff
+        dispatch,
+        tariff_arrays,
+        pwf,
+        r_real,
+        n,
+        project.grid_escalation_rate,
+        scenario.tariff,
+        connected=comps.grid is not None,
     )
 
     # ------------------------------------------------------------------
@@ -320,6 +327,25 @@ def build_economics(
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
+
+def active_components(scenario: Scenario) -> Components:
+    """Return the scenario's components with every switched-off one set to ``None``.
+
+    The compiler builds no nodes for a component with ``enabled: false``, nor for
+    the grid under ``constraints.force_grid_disconnect``. Costs, emissions and
+    sizing must come from this view, or equipment that was never in the solved
+    system is billed.
+    """
+    comps = scenario.components
+    off: dict[str, None] = {
+        name: None
+        for name in type(comps).model_fields
+        if not getattr(getattr(comps, name), "enabled", True)
+    }
+    if scenario.constraints.force_grid_disconnect:
+        off["grid"] = None
+    return comps.model_copy(update=off)
 
 
 def _build_replacement_schedule(
@@ -585,8 +611,11 @@ def _grid_costs(
     n: int = 0,
     grid_escalation_rate: float = 0.0,
     tariff: Any = None,
+    connected: bool = True,
 ) -> tuple[dict[str, Any], float]:
     """Compute grid cost breakdown and total net NPV.
+
+    The monthly service charge is billed only when the site is ``connected``.
 
     When ``tariff.nem`` is set, energy cost uses monthly NEM reconciliation
     instead of the simple annual ``bought − sold`` netting. When
@@ -602,7 +631,7 @@ def _grid_costs(
 
     annual_bought_cost = float(np.dot(grid_buy, cbuy))
     annual_sold_revenue = float(np.dot(grid_sell, csell))
-    annual_service_charge = float(service_charges.sum())
+    annual_service_charge = float(service_charges.sum()) if connected else 0.0
 
     nem = getattr(tariff, "nem", None) if tariff is not None else None
     if nem is not None:

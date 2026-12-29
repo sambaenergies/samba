@@ -28,6 +28,7 @@ from samba.economics.cashflow import (
     _get_battery_kwh,
     _get_inverter_kw,
     _get_pv_kw,
+    active_components,
     build_economics,
 )
 from samba.economics.emissions import (
@@ -292,7 +293,7 @@ def compute_kpis(
 
     dispatch = dispatch_result.dispatch
     caps = dispatch_result.capacities
-    comps = scenario.components
+    comps = active_components(scenario)
     project = scenario.project
 
     n = project.lifetime_years
@@ -510,7 +511,7 @@ def _build_sizing(
     Columns: ''component'', ''capacity'', ''unit'', ''count'',
     ''capital_cost''.
     """
-    comps = scenario.components
+    comps = active_components(scenario)
     rows = []
 
     def _row(

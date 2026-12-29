@@ -132,7 +132,7 @@ debugging.
 ╭─ SAMBA Environment ──────────────────────────╮
 │ SAMBA version          1.0.0                  │
 │ Python version         3.11.9                 │
-│ oemof-solph version    0.6.4                  │
+│ oemof-solph version    0.6.7                  │
 │ Pyomo version          6.7.3                  │
 │ HiGHS (default solver) ✓ available (highspy)  │
 │ CBC solver             ✗ not found            │

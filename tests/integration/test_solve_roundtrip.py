@@ -264,6 +264,27 @@ class TestInfeasibleScenario:
             solve(es, scenario, config=config)
 
 
+@skip_no_solver
+class TestTimeLimit:
+    def test_timeout_is_not_reported_as_infeasible(self) -> None:
+        from samba.compiler import CompilerInputs, compile_energy_system
+        from samba.solver import SolverConfig, SolverTimeLimitError, solve
+        from samba.weather import stub_weather as _stub_weather
+
+        scenario = _make_scenario()
+        es = compile_energy_system(
+            CompilerInputs(
+                scenario=scenario,
+                load_kw=_LOAD_KW.copy(),
+                tariff_arrays=_TARIFF,
+                weather=_stub_weather(),
+                pv_per_kwp=np.zeros(8760),
+            )
+        )
+        with pytest.raises(SolverTimeLimitError):
+            solve(es, scenario, SolverConfig(time_limit_s=1e-6, milp_time_limit_s=1e-6))  # type: ignore[arg-type]
+
+
 # ---------------------------------------------------------------------------
 # 4. PV + Battery Investment mode  (slow — marks as slow)
 # ---------------------------------------------------------------------------

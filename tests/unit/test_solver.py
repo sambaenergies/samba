@@ -100,6 +100,62 @@ class TestSolverExceptionHierarchy:
             raise InfeasibleError("infeasible problem")
 
 
+class TestTerminationMapping:
+    """Each solver outcome must surface as its own exception type."""
+
+    @pytest.mark.parametrize(
+        ("condition", "expected"),
+        [
+            ("infeasible", "InfeasibleError"),
+            ("infeasibleOrUnbounded", "InfeasibleError"),
+            ("maxTimeLimit", "SolverTimeLimitError"),
+            ("unbounded", "InfeasibleError"),
+            ("unknown", "SolverError"),
+        ],
+    )
+    def test_condition_raises(
+        self, condition: str, expected: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from samba.solver import runner
+
+        model = MagicMock()
+        model.solve.return_value = SimpleNamespace(
+            solver=SimpleNamespace(termination_condition=condition, status="0")
+        )
+        monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
+        monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
+
+        with pytest.raises(runner.SolverError) as caught:
+            runner.solve(MagicMock(), MagicMock())
+        assert type(caught.value).__name__ == expected
+
+    def test_highs_receives_time_limit_and_gap(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from samba.solver import runner
+
+        model = MagicMock()
+        model.solve.return_value = SimpleNamespace(
+            solver=SimpleNamespace(termination_condition="optimal", status="0")
+        )
+        monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
+        monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
+
+        config = runner.SolverConfig(
+            time_limit_s=7, milp_time_limit_s=7, mip_gap=0.03, milp_mip_gap=0.03
+        )
+        assert runner.solve(MagicMock(), MagicMock(), config) is model.solve.return_value
+        assert model.solve.call_args.kwargs["solver"] == "highs"
+        assert model.solve.call_args.kwargs["cmdline_options"] == {
+            "time_limit": 7.0,
+            "mip_rel_gap": 0.03,
+        }
+
+
 # ---------------------------------------------------------------------------
 # samba.solver.extract — validate_energy_balance
 # ---------------------------------------------------------------------------

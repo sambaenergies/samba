@@ -134,7 +134,7 @@ def solve(
        termination condition ourselves.
     4. Raises a typed exception for infeasible, not-found, or time-limit
        outcomes.
-    5. Returns ''solph.Results(model)''.
+    5. Returns the ''solph.Results'' that ''model.solve()'' produced.
 
     Parameters
     ----------
@@ -149,7 +149,7 @@ def solve(
     Returns
     -------
     solph.Results
-        The new-style 0.6.3 Results object.  Access flows via
+        Solver outcome in ''results.solver''.  Access flows via
         ''results.get("flow")'', investments via ''results.get("invest")'',
         and storage content via ''results.get("storage_content")''.
 
@@ -224,10 +224,8 @@ def solve(
 
     # Build solver-specific keyword arguments.
     #
-    # HiGHS (via Pyomo APPSI + highspy Python API)
-    #   appsi_highs doesn't accept solver_io, so we BYPASS oemof's model.solve()
-    #   and drive the solve directly, then patch model.solver_results so that
-    #   the rest of our termination-condition logic can remain identical.
+    # HiGHS (via oemof's native "highs" path: Pyomo APPSI + highspy Python API)
+    #   options are passed to HiGHS by name: time_limit (seconds), mip_rel_gap
     #
     # CBC / GLPK (LP-file interface, via oemof's model.solve())
     #   solver_io="lp", options passed via cmdline_options dict
@@ -239,42 +237,22 @@ def solve(
 
     try:
         if _is_highs:
-            # APPSI path: oemof's model.solve() passes solver_io= to
-            # SolverFactory, but appsi_highs rejects that kwarg.  We call the
-            # solver directly and patch the model attributes that oemof would
-            # normally set, so that solph.Results(model) still works.
-            import pyomo.environ as pyo  # registers APPSI solver plugins
-
-            opt = pyo.SolverFactory("appsi_highs")
+            highs_options: dict[str, Any] = {"mip_rel_gap": effective_mip_gap}
             if effective_time_limit > 0:
-                opt.options["time_limit"] = float(effective_time_limit)
-            opt.options["mip_rel_gap"] = effective_mip_gap
-
-            # APPSI compatibility: oemof-solph sets model.dual = None and
-            # model.rc = None as plain Python __dict__ entries (not registered
-            # Pyomo components).  Pyomo's APPSI LegacySolverInterface.solve()
-            # checks BOTH model.dual.import_enabled() and
-            # model.rc.import_enabled(), which crash when the value is None.
-            # Removing both attributes via __dict__.pop makes hasattr() return
-            # False, so APPSI skips dual/RC loading entirely.
-            # Guard: only pop if still None -- forward-compat if a future oemof
-            # release sets these to proper Pyomo Suffixes before calling solve.
-            for _attr in ("dual", "rc"):
-                if model.__dict__.get(_attr) is None:
-                    model.__dict__.pop(_attr, None)
-
-            solver_results = opt.solve(model, tee=config.output_verbose)
-
-            # Mirror what oemof's model.solve() sets so downstream code works.
-            model.solver_results = solver_results
-            model.es.results = solver_results
+                highs_options["time_limit"] = float(effective_time_limit)
+            results = model.solve(
+                solver="highs",
+                allow_nonoptimal=True,
+                solve_kwargs={"tee": config.output_verbose},
+                cmdline_options=highs_options,
+            )
 
         elif _is_glpk:
             solver_io = config.solver_io or "lp"
             glpk_cmdline: dict[str, Any] = {"mipgap": str(effective_mip_gap)}
             if effective_time_limit > 0:
                 glpk_cmdline["tmlim"] = str(effective_time_limit)
-            model.solve(
+            results = model.solve(
                 solver=config.solver_name,
                 solver_io=solver_io,
                 allow_nonoptimal=True,
@@ -288,7 +266,7 @@ def solve(
             cbc_cmdline: dict[str, Any] = {"ratioGap": str(effective_mip_gap)}
             if effective_time_limit > 0:
                 cbc_cmdline["sec"] = str(effective_time_limit)
-            model.solve(
+            results = model.solve(
                 solver=config.solver_name,
                 solver_io=solver_io,
                 allow_nonoptimal=True,
@@ -303,9 +281,9 @@ def solve(
         # error, etc.) -- NOT non-optimal termination (that never raises when
         # allow_nonoptimal=True).
         msg = str(exc).lower()
-        # HiGHS (appsi) raises RuntimeError("A feasible solution was not found
-        # ...") when infeasible.  Check this BEFORE the generic "not found" test
-        # so it isn't mis-classified as SolverNotFoundError.
+        # Some solver interfaces raise "A feasible solution was not found".
+        # Check this BEFORE the generic "not found" test so it isn't
+        # mis-classified as SolverNotFoundError.
         if "feasible solution was not found" in msg or "infeasible" in msg:
             raise InfeasibleError(
                 f"Solver '{config.solver_name}' reported infeasibility: {exc}"
@@ -328,8 +306,8 @@ def solve(
     # ------------------------------------------------------------------
     # 4. Inspect termination condition
     # ------------------------------------------------------------------
-    tc = str(model.solver_results.Solver.Termination_condition).lower()
-    status = str(model.solver_results.Solver.Status).lower()
+    tc = str(results.solver.termination_condition).lower()
+    status = str(results.solver.status).lower()
     build_time = time.perf_counter() - t0
     log.info("Solver finished in %.1f s -- status=%r  tc=%r", build_time, status, tc)
 
@@ -337,6 +315,11 @@ def solve(
         raise InfeasibleError(
             "Problem is infeasible. Check that there is sufficient generation "
             "capacity to meet demand (or relax max_lpsp > 0)."
+        )
+    if "unbounded" in tc:
+        raise InfeasibleError(
+            "Problem is unbounded: cost can fall without limit. Check for "
+            "negative prices or export revenue with no capacity limit."
         )
     # "maxtimelimit", "timelimit", "time" are all CBC / pyomo variants
     if "time" in tc:
@@ -354,4 +337,4 @@ def solve(
     # ------------------------------------------------------------------
     # 5. Return Results object
     # ------------------------------------------------------------------
-    return solph.Results(model)
+    return results
