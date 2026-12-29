@@ -88,10 +88,7 @@ def run_in_process(request: SolveRequest, cancelled: threading.Event) -> dict[st
         while not wait([receiver, process.sentinel], timeout=_POLL_S):
             if cancelled.is_set():
                 raise JobCancelledError
-        try:
-            ok, payload = receiver.recv() if receiver.poll() else (False, None)
-        except EOFError:
-            ok, payload = False, None
+        ok, payload = _receive(receiver)
         if payload is None:
             wait([process.sentinel], timeout=_EXIT_GRACE_S)
             _kill_group(process)
@@ -108,8 +105,24 @@ def run_in_process(request: SolveRequest, cancelled: threading.Event) -> dict[st
             _kill(process)
 
 
-def _describe_exit(exitcode: int | None) -> str:
+def _receive(receiver: Connection) -> tuple[bool, Any]:
+    """Return the worker's message, or ''(False, None)'' if it died without one."""
+    try:
+        return receiver.recv() if receiver.poll() else (False, None)
+    except (EOFError, OSError):
+        # The pipe is closed.  On Windows poll() reports that as BrokenPipeError.
+        return False, None
+
+
+def _describe_exit(exitcode: int | None, *, posix: bool = os.name == "posix") -> str:
     """Explain to the user why a worker ended without reporting a result."""
+    if not posix:
+        # Windows exit codes do not tell a requested stop from a crash: ending a
+        # process from outside is reported as SIGTERM whatever the reason.
+        return (
+            f"The solver process stopped unexpectedly (exit code {exitcode}). "
+            "Please submit the job again."
+        )
     if exitcode in (-signal.SIGTERM, -signal.SIGINT):
         # A service manager may signal every process of the service at once, so
         # the worker can go before the server has begun to shut down.

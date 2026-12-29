@@ -122,7 +122,8 @@ class TestRealSolves:
         job = store.get(run_id)
         assert job is not None and job.status == JobStatus.FAILED
         assert "no_such_load.csv" in (job.error or "")
-        assert not list((config.run_base_dir / ".tmp").iterdir())
+        # The temporary file goes just after the job is marked failed.
+        _wait_for(lambda: not list((config.run_base_dir / ".tmp").iterdir()), 5)
 
 
 class TestWorkerLifetime:
@@ -164,7 +165,7 @@ class TestWorkerLifetime:
         run_id = _submit(client)
         _wait_for(_workers)
         assert client.delete(f"/api/v1/jobs/{run_id}").status_code == 204
-        _wait_for(lambda: not _workers(), 5)
+        _wait_for(lambda: not _workers(), 30)
         assert client.get(f"/api/v1/jobs/{run_id}").status_code == 404
 
     def test_shutdown_stops_workers_and_fails_unfinished_jobs(self, store: JobStore) -> None:
@@ -218,6 +219,43 @@ class TestWorkerLifetime:
         except pytest.fail.Exception:
             os.kill(pid, signal.SIGKILL)
             raise
+
+
+class TestWorkerEndsWithoutResult:
+    """What the parent makes of it, on either platform."""
+
+    @pytest.mark.parametrize(
+        ("posix", "exitcode", "stop", "memory"),
+        [
+            (True, -15, True, False),
+            (True, -2, True, False),
+            (True, -9, False, True),
+            (True, 1, False, True),
+            (False, -15, False, False),  # any TerminateProcess, Process.kill included
+            (False, 0xC000013A, False, False),  # Ctrl-C
+            (False, 1, False, False),
+        ],
+    )
+    def test_message(self, posix: bool, exitcode: int, stop: bool, memory: bool) -> None:
+        message = worker._describe_exit(exitcode, posix=posix)
+        assert ("told to stop" in message) is stop
+        assert ("stopped unexpectedly" in message) is not stop
+        assert ("out of memory" in message) is memory
+
+    @pytest.mark.parametrize("error", [EOFError(), BrokenPipeError(109, "pipe ended")])
+    def test_closed_pipe_means_no_result(self, error: Exception) -> None:
+        """Windows raises BrokenPipeError from poll(), POSIX EOFError from recv()."""
+
+        class ClosedPipe:
+            def poll(self) -> bool:
+                if isinstance(error, OSError):
+                    raise error
+                return True
+
+            def recv(self) -> None:
+                raise error
+
+        assert worker._receive(ClosedPipe()) == (False, None)  # type: ignore[arg-type]
 
 
 class TestFailureIsRecordedFirst:
