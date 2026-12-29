@@ -311,7 +311,7 @@ tariff:
 # tiered: monthly blocks; the solver prices all gas at the first rate
 tariff:
   rate_type: "tiered"
-  tiered_limits_kwh_th: [500, 100000]
+  tiered_limits_kwh_th: [500, .inf]   # .inf: no upper limit
   tiered_rates: [0.03, 0.045]
 ```
 

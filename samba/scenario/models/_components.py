@@ -9,7 +9,8 @@ Grid, EV, and the top-level ''Components'' container.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import math
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -646,11 +647,24 @@ class GasTariff(BaseModel):
     seasonal_schedule: list[GasSeasonalRate] | None = None
 
     # Tiered: parallel lists of monthly cumulative thresholds and $/unit rates.
-    tiered_limits_kwh_th: list[float] | None = None  # monthly upper limits in kWh_th
+    # Monthly upper limits in kWh_th; infinity (null in JSON, which has none) = no limit
+    tiered_limits_kwh_th: list[Annotated[float, Field(allow_inf_nan=True)]] | None = None
     tiered_rates: list[float] | None = None  # $/unit per tier (same unit as .unit)
 
     monthly_service_charge: float = 0.0  # $/month fixed charge
     min_charge_per_month: float = 0.0  # $/month minimum monthly charge
+
+    @field_validator("tiered_limits_kwh_th", mode="before")
+    @classmethod
+    def _null_is_no_limit(cls, v: Any) -> Any:
+        return [math.inf if limit is None else limit for limit in v] if isinstance(v, list) else v
+
+    @field_validator("tiered_limits_kwh_th")
+    @classmethod
+    def _validate_limits(cls, v: list[float] | None) -> list[float] | None:
+        if v is not None and any(math.isnan(limit) or limit == -math.inf for limit in v):
+            raise ValueError("tiered_limits_kwh_th must be numbers, or .inf or null for no limit")
+        return v
 
     @model_validator(mode="after")
     def _validate_tariff(self) -> GasTariff:

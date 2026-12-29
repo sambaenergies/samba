@@ -9,12 +9,14 @@ Defines the leaf TOU/tier/seasonal structures and the top-level
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from typing import Literal, Protocol
 
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     ValidationError,
     field_validator,
     model_validator,
@@ -72,8 +74,16 @@ class TierLevel(BaseModel):
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    limit_kwh: float | None = None  # None = unlimited (final / top tier)
+    # None = unlimited (final / top tier); infinity means the same and becomes None
+    limit_kwh: float | None = Field(default=None, allow_inf_nan=True)
     rate_per_kwh: float
+
+    @field_validator("limit_kwh")
+    @classmethod
+    def _validate_limit(cls, v: float | None) -> float | None:
+        if v is not None and (math.isnan(v) or v == -math.inf):
+            raise ValueError("limit_kwh must be a number, or .inf or null for no limit")
+        return None if v == math.inf else v
 
 
 class SeasonalRate(BaseModel):

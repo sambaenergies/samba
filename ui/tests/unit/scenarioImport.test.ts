@@ -122,6 +122,14 @@ describe("YAML import", () => {
     expect(store.exportYaml()).toMatch(/name: ['"]no['"]/);
   });
 
+  it("keeps an infinite tier limit on export and sends it as null", async () => {
+    const sent = await submittedFrom(
+      "components: {gas_supply: {tariff: {rate_type: tiered, tiered_limits_kwh_th: [500, .inf]}}}\n",
+    );
+    expect(JSON.stringify(sent.components.gas_supply)).toContain('"tiered_limits_kwh_th":[500,null]');
+    expect(useScenarioStore().exportYaml()).toContain("- .inf");
+  });
+
   it("does not rewrite an unquoted date, and quotes it on export", async () => {
     const sent = await submittedFrom("project: {name: 2026-01-01}\n");
     expect(sent.project.name).toBe("2026-01-01");

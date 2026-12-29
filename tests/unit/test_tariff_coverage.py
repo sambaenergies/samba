@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -200,3 +201,66 @@ def test_gas_rates_must_be_finite(bad: float) -> None:
     ):
         with pytest.raises(ValidationError, match="finite number"):
             GasSupply.model_validate({"tariff": tariff})
+
+
+_INF = float("inf")
+
+
+def _tiers(limit: float) -> list[dict[str, Any]]:
+    return [{"limit_kwh": 100.0, "rate_per_kwh": 0.1}, {"limit_kwh": limit, "rate_per_kwh": 0.2}]
+
+
+_LIMITS: dict[str, Any] = {
+    "tiered": lambda x: {"buy": {"type": "tiered", "tiers": _tiers(x)}},
+    "seasonal_tiered": lambda x: {
+        "buy": {
+            "type": "seasonal_tiered",
+            "seasonal_tiers": [{"name": "s", "months": ALL_YEAR, "tiers": _tiers(x)}],
+        }
+    },
+    "monthly_tiered": lambda x: {
+        "buy": {"type": "monthly_tiered", "monthly_tiers": [_tiers(x)] * 12}
+    },
+    "service_charge": lambda x: {"service_charge": {"type": "tiered_kwh", "tiers": _tiers(x)}},
+}
+
+
+@pytest.mark.parametrize("tariff", _LIMITS.values(), ids=_LIMITS)
+class TestTierLimits:
+    def test_infinite_limit_means_no_limit(self, tariff: Any) -> None:
+        scenario = _scenario(tariff(_INF))
+        assert scenario == _scenario(tariff(None))
+        assert Scenario.model_validate(json.loads(scenario.model_dump_json())) == scenario
+
+    @pytest.mark.parametrize("bad", [float("nan"), -_INF])
+    def test_other_limits_must_be_finite(self, tariff: Any, bad: float) -> None:
+        with pytest.raises(ValidationError, match="limit_kwh\n.*must be a number, or .inf"):
+            _scenario(tariff(bad))
+
+
+def _tiered_gas(limit: float | None, rate: float = 0.04) -> GasSupply:
+    tariff = {
+        "rate_type": "tiered",
+        "tiered_limits_kwh_th": [500.0, limit],
+        "tiered_rates": [0.03, rate],
+    }
+    return GasSupply.model_validate({"tariff": tariff})
+
+
+def test_gas_limit_may_be_infinite() -> None:
+    """JSON has no infinity, so it is written as null: a saved scenario must load again."""
+    gas = _tiered_gas(_INF)
+    assert gas.tariff.tiered_limits_kwh_th == [500.0, _INF]
+    assert GasSupply.model_validate(json.loads(gas.model_dump_json())) == gas
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -_INF])
+def test_other_gas_limits_must_be_finite(bad: float) -> None:
+    with pytest.raises(ValidationError, match="tiered_limits_kwh_th\n.*must be numbers, or .inf"):
+        _tiered_gas(bad)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), _INF])
+def test_tiered_gas_rates_must_be_finite(bad: float) -> None:
+    with pytest.raises(ValidationError, match="finite number"):
+        _tiered_gas(1000.0, rate=bad)
