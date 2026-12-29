@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from samba.scenario.models import Scenario
     from samba.weather.models import WeatherData
 
-__all__ = ["resolve_arrays"]
+__all__ = ["resolve_arrays", "resolve_thermal_weather", "thermal_needs_weather"]
 
 # NSRDB weather CSVs provide wind speed measured at 10 m above ground.
 _NSRDB_WIND_REF_HEIGHT_M = 10.0
@@ -41,31 +41,84 @@ def _adjust_wind_to_hub_height(
 
 
 def _resolve_weather(scenario: Scenario, base_dir: Path) -> WeatherData:
-    """Load weather data from the scenario weather source."""
+    """Load weather data from the scenario weather source.
+
+    Both sources go through ``read_nsrdb_csv``, so they share units, hour order and
+    leap-day handling. Every error names the setting and the file it came from.
+    """
     from samba.weather import read_nsrdb_csv
 
     weather_cfg = scenario.weather
 
     if weather_cfg.source == "nsrdb":
-        from samba.weather.fetch import fetch_weather
+        from samba.weather.fetch import WeatherFetchError, fetch_weather, nsrdb_cache_file
 
         loc = scenario.location
-        return fetch_weather(
-            latitude=loc.latitude,
-            longitude=loc.longitude,
-            year=scenario.project.year,
-            source="nsrdb",
-            api_key=weather_cfg.nsrdb_api_key,
-            email=weather_cfg.nsrdb_email,
-        )
+        year = scenario.project.year
+        try:
+            return fetch_weather(
+                latitude=loc.latitude,
+                longitude=loc.longitude,
+                year=year,
+                source="nsrdb",
+                api_key=weather_cfg.nsrdb_api_key,
+                email=weather_cfg.nsrdb_email,
+            )
+        except WeatherFetchError as exc:
+            raise WeatherFetchError(f"weather.source 'nsrdb', year {year}: {exc}") from exc
+        except (ValueError, IndexError) as exc:
+            cached = nsrdb_cache_file(loc.latitude, loc.longitude, year)
+            raise ValueError(
+                f"weather.source 'nsrdb': cannot read the downloaded file {cached}: {exc}. "
+                "Delete it to download it again."
+            ) from exc
 
     if weather_cfg.csv_path is None:
         raise ValueError("weather.csv_path is required when weather.source='csv'.")
-    csv_p = Path(weather_cfg.csv_path)
-    if not csv_p.is_absolute():
-        csv_p = base_dir / csv_p
+    csv_p = base_dir / weather_cfg.csv_path
 
-    return read_nsrdb_csv(csv_p)
+    try:
+        return read_nsrdb_csv(csv_p)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"weather.csv_path: {exc}") from exc
+    except (ValueError, IndexError, OSError) as exc:
+        raise ValueError(f"weather.csv_path: cannot read {csv_p}: {exc}") from exc
+
+
+def thermal_needs_weather(scenario: Scenario) -> bool:
+    """Return whether a heat pump or thermal load in *scenario* uses outdoor temperature."""
+    hp = scenario.components.heat_pump
+    thermal = scenario.load.thermal
+    return (hp is not None and hp.enabled and hp.cop_source != "fixed") or (
+        thermal is not None and thermal.enabled and thermal.source == "degree_day"
+    )
+
+
+def resolve_thermal_weather(
+    scenario: Scenario,
+    base_dir: Path | str | None,
+    weather: WeatherData | None = None,
+) -> WeatherData | None:
+    """Return the weather for the thermal models, or ``None`` when nothing needs it.
+
+    A *weather* object given by the caller is used as it is. Without a *base_dir*,
+    a relative ``weather.csv_path`` is read from the working directory, like the
+    thermal load and COP files.
+
+    Raises
+    ------
+    FileNotFoundError, ValueError, WeatherFetchError
+        If a thermal model needs weather and it cannot be read.
+    """
+    if weather is not None or not thermal_needs_weather(scenario):
+        return weather
+    try:
+        return _resolve_weather(scenario, Path(base_dir) if base_dir is not None else Path.cwd())
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"{exc}. The heat pump or degree-day load needs outdoor temperatures: correct "
+            "the path, or in Python pass scenario_dir= or weather=."
+        ) from exc
 
 
 def _resolve_load_kw(scenario: Scenario, base_dir: Path) -> np.ndarray:

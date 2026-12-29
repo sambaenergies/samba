@@ -63,31 +63,12 @@ def _resolve_weather(
     scenario_dir: Path | None,
     weather: WeatherData | None,
 ) -> WeatherData:
-    """Resolve weather for thermal scenarios, with a safe fallback stub."""
+    """Return the run's weather; a placeholder only when no thermal model reads it."""
+    from samba.input_resolver import resolve_thermal_weather
     from samba.weather import stub_weather
 
-    resolved_weather = weather
-    if resolved_weather is None and scenario_dir is not None:
-        hp = scenario.components.heat_pump
-        thermal_cfg = getattr(getattr(scenario, "load", None), "thermal", None)
-        needs_weather = (hp is not None and hp.enabled) or (
-            thermal_cfg is not None
-            and getattr(thermal_cfg, "enabled", False)
-            and getattr(thermal_cfg, "source", None) == "degree_day"
-        )
-        if needs_weather and scenario.weather.source == "csv" and scenario.weather.csv_path:
-            from samba.weather.nsrdb import read_nsrdb_csv
-
-            weather_path = Path(scenario.weather.csv_path)
-            if not weather_path.is_absolute():
-                weather_path = scenario_dir / weather_path
-            try:
-                resolved_weather = read_nsrdb_csv(weather_path)
-                log.debug("Auto-resolved weather from %s for HP/thermal scenario", weather_path)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("Could not auto-resolve weather for HP scenario: %s", exc)
-
-    return resolved_weather if resolved_weather is not None else stub_weather()
+    resolved = resolve_thermal_weather(scenario, scenario_dir, weather)
+    return resolved if resolved is not None else stub_weather()
 
 
 def _compile_energy_system(

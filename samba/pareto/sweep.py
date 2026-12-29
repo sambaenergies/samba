@@ -21,9 +21,13 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from samba.scenario.models import Scenario
+    from samba.weather import WeatherData
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +112,7 @@ def run_pareto_sweep(
     config: object | None = None,  # samba.solver.runner.SolverConfig
     progress_callback: Callable[[int, int, float], None] | None = None,
     scenario_dir: Path | str | None = None,
+    weather: WeatherData | None = None,
 ) -> list[ParetoPoint]:
     """Run SAMBA for each alpha value in *alphas* and return colected Pareto points.
 
@@ -139,6 +144,11 @@ def run_pareto_sweep(
     progress_callback:
         Optional ''(point_index, total_points, alpha) -> None'' callable
         invoked before each solve for progress reporting.
+    scenario_dir:
+        Directory that relative data file paths start from.
+    weather:
+        Weather for heat pumps and degree-day loads.  ''None'' = read it once
+        from the scenario's weather source, if a thermal model needs it.
 
     Returns
     -------
@@ -148,12 +158,15 @@ def run_pareto_sweep(
         and total emissions both no higher, and at least one strictly lower.
     """
     import samba
+    from samba.input_resolver import resolve_thermal_weather
     from samba.scenario.models import Objective
     from samba.solver.runner import SolverConfig
 
     solver_config: SolverConfig | None = cast("SolverConfig | None", config)
 
     run_base = Path(run_base_dir) if run_base_dir is not None else None
+    # Read once, before the solves: an error in a solve only skips that point.
+    weather = resolve_thermal_weather(cast("Scenario", scenario), scenario_dir, weather)
 
     points: list[ParetoPoint] = []
     n = len(alphas)
@@ -186,6 +199,7 @@ def run_pareto_sweep(
                 output_dir=point_dir,
                 config=solver_config,
                 scenario_dir=scenario_dir,
+                weather=weather,
             )
         except Exception:
             log.exception("Pareto sweep: point %d (alpha=%.4g) failed -- skipping", i + 1, alpha)
@@ -230,6 +244,7 @@ def run_pareto_sweep_epsilon(
     config: object | None = None,  # samba.solver.runner.SolverConfig
     progress_callback: Callable[[int, int, float], None] | None = None,
     scenario_dir: Path | str | None = None,
+    weather: WeatherData | None = None,
 ) -> list[ParetoPoint]:
     """Trace the Pareto front by the **epsilon-constraint** method.
 
@@ -250,6 +265,7 @@ def run_pareto_sweep_epsilon(
     Returns the collected points sorted by NPC ascending (``dominated`` flagged).
     """
     import samba
+    from samba.input_resolver import resolve_thermal_weather
     from samba.scenario.models import Objective
     from samba.solver.runner import SolverConfig
 
@@ -258,6 +274,8 @@ def run_pareto_sweep_epsilon(
 
     solver_config: SolverConfig | None = cast("SolverConfig | None", config)
     run_base = Path(run_base_dir) if run_base_dir is not None else None
+    # Read once, before the solves: an error in a solve only skips that point.
+    weather = resolve_thermal_weather(cast("Scenario", scenario), scenario_dir, weather)
     sc: Any = scenario
 
     def _solve(modified: Any, label: str, epsilon: float | None) -> ParetoPoint | None:
@@ -271,6 +289,7 @@ def run_pareto_sweep_epsilon(
                 output_dir=point_dir,
                 config=solver_config,
                 scenario_dir=scenario_dir,
+                weather=weather,
             )
         except Exception:
             log.exception("Epsilon sweep: solve %r failed -- skipping", label)

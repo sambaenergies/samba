@@ -61,14 +61,16 @@ def _load_scenario_or_exit(scenario: Path, *, title: str) -> Scenario:
 def _resolve_arrays_or_exit(
     scene: Scenario,
     base_dir: Path,
-) -> tuple[Any, Any, Any]:
-    from samba.input_resolver import resolve_arrays
+) -> tuple[Any, Any, Any, Any]:
+    """Return the load, PV and wind arrays and the weather for thermal models."""
+    from samba.input_resolver import resolve_arrays, resolve_thermal_weather
+    from samba.weather.fetch import WeatherFetchError
 
     try:
-        return resolve_arrays(scene, base_dir)
+        return *resolve_arrays(scene, base_dir), resolve_thermal_weather(scene, base_dir)
     except FileNotFoundError as exc:
         _raise_cli_error("Data file not found", str(exc), exit_code=3)
-    except ValueError as exc:
+    except (ValueError, WeatherFetchError) as exc:
         _raise_cli_error("Data pipeline error", str(exc), exit_code=3)
     except Exception as exc:  # noqa: BLE001
         _raise_cli_error(
@@ -89,7 +91,9 @@ def run_command(
 ) -> None:
     _ensure_scenario_exists(scenario)
     scene = _load_scenario_or_exit(scenario, title="Scenario validation error")
-    load_kw, pv_per_kwp, wind_power_kw = _resolve_arrays_or_exit(scene, scenario.parent.resolve())
+    load_kw, pv_per_kwp, wind_power_kw, weather = _resolve_arrays_or_exit(
+        scene, scenario.parent.resolve()
+    )
 
     from samba.solver.runner import (
         InfeasibleError,
@@ -131,10 +135,9 @@ def run_command(
                 wind_power_kw=wind_power_kw,
                 output_dir=output_dir,
                 config=config,
-                # Needed so weather (and thermal/HP CSV paths) resolve relative to
-                # the scenario file; otherwise degree-day thermal demand falls back
-                # to a stub and reads as zero.
+                # Relative data file paths start from the scenario file's directory.
                 scenario_dir=scenario.parent.resolve(),
+                weather=weather,
             )
     except FileNotFoundError as exc:
         _raise_cli_error("File not found", str(exc), exit_code=1)
@@ -168,6 +171,8 @@ def run_command(
 
 def _missing_data_files(scene: Scenario, base_dir: Path) -> list[str]:
     """Return one error per data file that a run of *scene* would read but cannot find."""
+    from samba.input_resolver import thermal_needs_weather
+
     comps = scene.components
     load = scene.load
     thermal = load.thermal if load.thermal is not None and load.thermal.enabled else None
@@ -176,8 +181,7 @@ def _missing_data_files(scene: Scenario, base_dir: Path) -> list[str]:
     needs_weather = (
         (comps.pv is not None and comps.pv.enabled)
         or (comps.wind_turbine is not None and comps.wind_turbine.enabled)
-        or hp is not None
-        or (thermal is not None and thermal.source == "degree_day")
+        or thermal_needs_weather(scene)
     )
     files: dict[str, str | None] = {"load.csv_path": load.csv_path if load.reads_csv else None}
     if needs_weather and scene.weather.source == "csv":
@@ -352,7 +356,9 @@ def pareto_command(
 ) -> None:
     _ensure_scenario_exists(scenario)
     scene = _load_scenario_or_exit(scenario, title="Scenario validation error")
-    load_kw, pv_per_kwp, wind_power_kw = _resolve_arrays_or_exit(scene, scenario.parent.resolve())
+    load_kw, pv_per_kwp, wind_power_kw, weather = _resolve_arrays_or_exit(
+        scene, scenario.parent.resolve()
+    )
 
     from samba.pareto import default_alpha_range, run_pareto_sweep, run_pareto_sweep_epsilon
     from samba.pareto.sweep import write_pareto_results
@@ -414,6 +420,7 @@ def pareto_command(
                     config=config,
                     progress_callback=_cb,
                     scenario_dir=scenario.parent.resolve(),
+                    weather=weather,
                 )
             else:
                 points = run_pareto_sweep(
@@ -426,6 +433,7 @@ def pareto_command(
                     config=config,
                     progress_callback=_cb,
                     scenario_dir=scenario.parent.resolve(),
+                    weather=weather,
                 )
             progress.update(task, completed=n_points, description="Done")
     except KeyboardInterrupt:
