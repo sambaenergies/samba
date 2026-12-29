@@ -61,10 +61,14 @@ def parse_scenario(data: dict[str, Any]) -> Scenario:
     ScenarioValidationError
         When ''schema_version'' is missing or *data* does not satisfy the schema.
     """
+    known = ", ".join(repr(v) for v in get_args(SchemaVersion))
     if "schema_version" not in data:
-        known = ", ".join(repr(v) for v in get_args(SchemaVersion))
         raise ScenarioValidationError(
             f"schema_version: missing. Add it with one of the known versions: {known}"
+        )
+    if isinstance(data["schema_version"], int | float):
+        raise ScenarioValidationError(
+            f"schema_version: must be text, not a number. Put it in quotes: {known}"
         )
     try:
         return Scenario.model_validate(data)

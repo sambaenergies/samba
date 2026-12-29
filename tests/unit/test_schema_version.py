@@ -62,8 +62,7 @@ class TestSchemaVersionValidation:
     # Unknown or missing versions — must be rejected
     # ------------------------------------------------------------------
 
-    # 1.0 is what an unquoted `schema_version: 1.0` in YAML gives
-    @pytest.mark.parametrize("version", ["9.9", "0.0", 1.0, None])
+    @pytest.mark.parametrize("version", ["9.9", "0.0", None])
     def test_unknown_version_raises(self, version: object, tmp_path: Path) -> None:
         """The error names the field and lists the known versions."""
         from samba.scenario import ScenarioValidationError, load_scenario
@@ -76,6 +75,17 @@ class TestSchemaVersionValidation:
         )
         with pytest.raises(ValidationError, match="schema_version"):
             Scenario.model_validate(raw)
+
+    @pytest.mark.parametrize("version", [1.0, 2])
+    def test_unquoted_version_says_to_quote_it(self, version: object, tmp_path: Path) -> None:
+        """An unquoted ``schema_version: 1.0`` is a number in YAML."""
+        from samba.scenario import ScenarioValidationError, load_scenario
+
+        raw = {**self._minimal_raw(), "schema_version": version}
+        with pytest.raises(
+            ScenarioValidationError, match="^schema_version: must be text.*in quotes: '1.0', "
+        ):
+            load_scenario(self._dump_yaml(tmp_path, raw))
 
     def test_missing_version_raises(self, tmp_path: Path) -> None:
         """Missing schema_version raises ScenarioValidationError."""
