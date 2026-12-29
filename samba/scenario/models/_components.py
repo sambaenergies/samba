@@ -192,18 +192,19 @@ def _add_turbine_examples(schema: dict[str, Any]) -> None:
     """List the bundled turbines in the JSON schema, where the UI reads them."""
     from samba.compiler.builders.wind import _TURBINE_SPECS
 
-    schema["examples"] = sorted(_TURBINE_SPECS)
+    schema["properties"]["turbine_model"]["examples"] = sorted(_TURBINE_SPECS)
 
 
 class WindTurbine(BaseModel):
     """Wind turbine configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    # On the model, because pydantic 2.0 does not take a function on a field
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_add_turbine_examples)
 
     enabled: bool = True
     count: int = 1  # fixed unit count in v1
     # looked up in the power-curve table, samba/compiler/builders/wind.py
-    turbine_model: str = Field(json_schema_extra=_add_turbine_examples)
+    turbine_model: str
     hub_height_m: float = 50.0
     capex_per_unit: float
     opex_per_unit_yr: float = 0.0

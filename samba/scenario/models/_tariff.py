@@ -21,7 +21,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_core import InitErrorDetails
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 __all__ = [
     "TouPeriod",
@@ -176,7 +176,8 @@ def check_coverage_at(title: str, rates: Mapping[tuple[str, ...], _Rate]) -> Non
         try:
             rate.check_coverage()
         except ValueError as exc:
-            errors.append({"type": "value_error", "loc": loc, "input": rate, "ctx": {"error": exc}})
+            error = PydanticCustomError("value_error", "Value error, {error}", {"error": str(exc)})
+            errors.append({"type": error, "loc": loc, "input": rate})
     if errors:
         raise ValidationError.from_exception_data(title, errors)
 
