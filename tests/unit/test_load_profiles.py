@@ -174,8 +174,8 @@ class TestSingleColumn:
     @pytest.mark.parametrize(
         ("text", "message"),
         [
-            ("load_kw\n" + "0.6\n" * 24, r"has 'load_kw' where a number .* with no header row"),
-            ('"0,6"\n' * 24, "has '0,6' where a number .* with a decimal point"),
+            ("load_kw\n" + "0.6\n" * 24, r"has 'load_kw' in data row 1 .* with no header row"),
+            ('"0,6"\n' * 24, "has '0,6' in data row 1 .* with a decimal point"),
             ("1,5\n" * 24, r"2 columns .* If these are decimal commas \(1,5\), write"),
             ("load_kw\n" + "1,5\n" * 24, "cannot read"),
             ("", "cannot read"),
@@ -192,6 +192,49 @@ class TestSingleColumn:
         assert "d.csv'" in str(exc.value)
         assert re.search(message, str(exc.value))
         assert "Remove" not in str(exc.value)
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [("nan", "no value"), ("NA", "no value"), ('""', "no value"), ("inf", "'inf'")],
+    )
+    @pytest.mark.parametrize("thermal", [False, True], ids=["load", "thermal"])
+    def test_value_that_is_not_a_finite_number_is_rejected(
+        self, tmp_path: pathlib.Path, value: str, message: str, thermal: bool
+    ) -> None:
+        from samba.load_profiles import expand_load
+        from samba.load_profiles.thermal import load_thermal_loads
+        from samba.scenario.models import Load, ThermalLoad
+
+        rows = ["1.5"] * 8760
+        rows[4] = value
+        (tmp_path / "x.csv").write_text("\n".join(["heat", *rows] if thermal else rows))
+        with pytest.raises(ValueError, match=rf"csv_path: .*x.csv' has {message} in data row 5"):
+            if thermal:
+                source = ThermalLoad(source="csv", heating_csv_path="x.csv")
+                load_thermal_loads(source, base_dir=tmp_path)
+            else:
+                expand_load(Load(source="hourly_csv", csv_path="x.csv"), base_dir=tmp_path)
+
+    @pytest.mark.parametrize(
+        ("rows", "message"),
+        [
+            ([], "has no values"),
+            (["1.5"] * 24, "must have 8760 rows; got 24"),
+            (["-1.5"] * 8760, "contains negative values"),
+        ],
+        ids=["header only", "short", "negative"],
+    )
+    @pytest.mark.parametrize("field", ["heating_csv_path", "cooling_csv_path"])
+    def test_bad_thermal_csv_names_the_field(
+        self, tmp_path: pathlib.Path, field: str, rows: list[str], message: str
+    ) -> None:
+        from samba.load_profiles.thermal import load_thermal_loads
+        from samba.scenario.models import ThermalLoad
+
+        (tmp_path / "t.csv").write_text("\n".join(["heat", *rows]))
+        thermal = ThermalLoad.model_validate({"source": "csv", field: "t.csv"})
+        with pytest.raises(ValueError, match=rf"^load\.thermal\.{field}: .*t.csv' {message}"):
+            load_thermal_loads(thermal, base_dir=tmp_path)
 
     @pytest.mark.parametrize(
         ("header", "end"), [("heat", ""), ("heat", ","), ("heat,", ","), ("heat,", "")]

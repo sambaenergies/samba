@@ -92,9 +92,9 @@ def _read_single_csv(path: str | Path, field: str) -> np.ndarray:
     """
     arr = read_single_column(path, field, header=True)
     if len(arr) != _HOURS_PER_YEAR:
-        raise ValueError(f"Thermal CSV '{path}' must have {_HOURS_PER_YEAR} rows; got {len(arr)}.")
+        raise ValueError(f"{field}: '{path}' must have {_HOURS_PER_YEAR} rows; got {len(arr)}.")
     if np.any(arr < 0.0):
-        raise ValueError(f"Thermal CSV '{path}' contains negative values.")
+        raise ValueError(f"{field}: '{path}' contains negative values.")
     return arr
 
 

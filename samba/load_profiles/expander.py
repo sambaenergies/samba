@@ -65,11 +65,13 @@ def read_single_column(path: str | pathlib.Path, field: str, *, header: bool) ->
             f"one value per row {row_rule}.{advice}"
         )
     column = df.iloc[:, 0]
-    bad = column[pd.to_numeric(column, errors="coerce").isna() & column.notna()]
-    if not bad.empty:
+    bad = np.flatnonzero(~np.isfinite(pd.to_numeric(column, errors="coerce")))
+    if bad.size:
+        value = column.iloc[bad[0]]
+        found = "no value" if pd.isna(value) else f"'{value}'"
         raise ValueError(
-            f"{field}: '{path}' has {bad.iloc[0]!r} where a number is expected. It must have one "
-            f"value per row {row_rule}, with a decimal point and no unit."
+            f"{field}: '{path}' has {found} in data row {bad[0] + 1} where a number is expected. "
+            f"It must have one value per row {row_rule}, with a decimal point and no unit."
         )
     values: np.ndarray = column.to_numpy(dtype=np.float64)
     return values
