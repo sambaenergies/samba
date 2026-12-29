@@ -172,9 +172,11 @@ Merge the version bump, wait for `CI` to pass on `main`, then tag that commit
 Dispatching the workflow by hand from a branch runs the same smoke test and
 publishes to TestPyPI, without the CI and tag checks.
 
-`install-check.yml` repeats the smoke test every Monday with the newest
-dependencies `pyproject.toml` allows, for a build of `main` and for the release
-on PyPI. If only the PyPI jobs fail, users are affected until the next release.
+`install-check.yml` repeats the smoke test every Monday, and also starts the
+service, with the newest dependencies `pyproject.toml` allows, for a build of
+`main` and for the release on PyPI. If only the PyPI jobs fail, users are
+affected until the next release. One more job uses the oldest allowed versions;
+if it fails, raise the minimum in `pyproject.toml` to a version that works.
 To run it locally:
 
 ```bash
