@@ -54,7 +54,7 @@ project:
   discount_rate_nominal: 0.045  # float in [0, 1]; nominal annual discount rate
   inflation_rate: 0.02          # float in [0, 1]; annual inflation rate
   re_incentive_rate: 0.0        # float in [0, 1); ITC applied to PV + battery capex
-  grid_escalation_rate: 0.0     # float; yearly rise in grid prices above inflation
+  grid_escalation_rate: 0.0     # float in (-1, 0.5); yearly rise in grid prices above inflation; 4% is 0.04
   budget: null                  # float > 0 or null; hard capital budget limit [$]
   currency: "USD"               # string; display label only
   capex_year: 0                 # int >= 0; year index when initial investment occurs

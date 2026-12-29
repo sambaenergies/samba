@@ -246,6 +246,21 @@ class TestValidationErrors:
         with pytest.raises(ValidationError, match="inverter"):
             Scenario.model_validate(d)
 
+    @pytest.mark.parametrize("rate", [4.0, 0.5, -1.0, -2.0, float("nan")])
+    def test_implausible_grid_escalation_rate(self, rate: float) -> None:
+        from pydantic import ValidationError
+
+        d = _minimal_scenario_dict()
+        d["project"]["grid_escalation_rate"] = rate
+        with pytest.raises(ValidationError, match="write 4% as 0.04"):
+            Scenario.model_validate(d)
+
+    @pytest.mark.parametrize("rate", [-0.05, 0.0, 0.04, 0.49])
+    def test_plausible_grid_escalation_rate(self, rate: float) -> None:
+        d = _minimal_scenario_dict()
+        d["project"]["grid_escalation_rate"] = rate
+        assert Scenario.model_validate(d).project.grid_escalation_rate == rate
+
     def test_discount_rate_out_of_range(self) -> None:
         """discount_rate_nominal > 1 raises a validation error."""
         from pydantic import ValidationError
