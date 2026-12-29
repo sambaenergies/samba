@@ -127,7 +127,7 @@ components:
   # wind_turbine:
   #   enabled: true
   #   count: 1                       # int > 0; fixed number of units in v1
-  #   turbine_model: "Enercon_E33_330kW"  # string; must match an entry in the power-curve table
+  #   turbine_model: "generic_100kw" # "generic_1kw" | "generic_10kw" | "generic_100kw" | "v80_2000"
   #   hub_height_m: 50.0             # float > 0
   #   capex_per_unit: 450000.0       # float; total installed cost per turbine
   #   opex_per_unit_yr: 10000.0      # float; annual O&M per turbine

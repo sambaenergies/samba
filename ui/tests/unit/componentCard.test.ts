@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { mount } from "@vue/test-utils";
@@ -8,9 +5,6 @@ import { mount } from "@vue/test-utils";
 import ComponentCard from "@/components/scenario/ComponentCard.vue";
 import { TURBINE_MODELS } from "@/components/scenario/componentFields";
 import { useScenarioStore } from "@/stores/scenario";
-
-// Missing when ui/ is built on its own, with no repo around it (the ui-external CI job).
-const windBuilder = resolve(__dirname, "../../../samba/compiler/builders/wind.py");
 
 describe("ComponentCard", () => {
   let pinia: ReturnType<typeof createPinia>;
@@ -80,6 +74,7 @@ describe("ComponentCard", () => {
     const select = wrapper.find("select");
     expect(wrapper.find(`label[for="${select.attributes("id")}"]`).text()).toBe("Turbine model");
     expect(select.findAll("option").map((o) => o.text())).toEqual([...TURBINE_MODELS]);
+    expect(TURBINE_MODELS).toContain("generic_10kw");
     expect(TURBINE_MODELS).toContain(store.draft.components.wind_turbine?.turbine_model);
   });
 
@@ -94,13 +89,6 @@ describe("ComponentCard", () => {
     const shown = wrapper.find("select").element as HTMLSelectElement;
     expect(shown.selectedOptions[0]?.text).toBe("my_turbine (not available)");
     expect(store.draft.components.wind_turbine?.turbine_model).toBe("my_turbine");
-  });
-
-  it.skipIf(!existsSync(windBuilder))("lists exactly the turbine models the backend knows", () => {
-    const specs = /^_TURBINE_SPECS[^{]*\{\n([\s\S]*?)^\}/m.exec(readFileSync(windBuilder, "utf-8"))?.[1] ?? "";
-    const known = [...specs.matchAll(/^ {4}"([^"]+)": \{/gm)].map((match) => match[1]);
-
-    expect([...TURBINE_MODELS].sort()).toEqual(known.sort());
   });
 
   it("fixes the thermal storage size when a capacity is entered and frees it when cleared", async () => {

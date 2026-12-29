@@ -226,17 +226,22 @@ components:
   wind_turbine:
     enabled: true
     count: 1                   # number of identical units (integer)
-    rated_power_kw: 1.0        # rated power per turbine [kW]
-    hub_height_m: 17.0
-    anemometer_height_m: 43.6  # height at which wind speed is measured
-    friction_coefficient: 0.14 # Hellman exponent for wind shear
-    cut_in_speed_ms: 2.5       # [m/s]
-    cut_out_speed_ms: 25.0
-    rated_speed_ms: 9.5
+    turbine_model: "generic_1kw"  # required; see the table below
+    hub_height_m: 17.0         # wind speed is scaled from 10 m to this height
     capex_per_unit: 1200.0     # $ per turbine
     opex_per_unit_yr: 48.0
     lifetime_years: 20
 ```
+
+`turbine_model` must be one of the bundled models. SAMBA rejects any other name when
+the turbine is enabled.
+
+| `turbine_model` | Rated power | Cut-in | Rated speed | Cut-out |
+|---|---|---|---|---|
+| `generic_1kw` | 1 kW | 2.5 m/s | 12 m/s | 25 m/s |
+| `generic_10kw` | 10 kW | 2.5 m/s | 12 m/s | 25 m/s |
+| `generic_100kw` | 100 kW | 3 m/s | 13 m/s | 25 m/s |
+| `v80_2000` | 2000 kW | 4 m/s | 15 m/s | 25 m/s |
 
 ### `diesel_generator`
 

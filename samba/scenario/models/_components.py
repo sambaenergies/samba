@@ -9,9 +9,9 @@ Grid, EV, and the top-level ''Components'' container.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from samba.scenario.models._tariff import check_month_coverage
 
@@ -187,6 +187,13 @@ class Battery(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _add_turbine_examples(schema: dict[str, Any]) -> None:
+    """List the bundled turbines in the JSON schema, where the UI reads them."""
+    from samba.compiler.builders.wind import _TURBINE_SPECS
+
+    schema["examples"] = sorted(_TURBINE_SPECS)
+
+
 class WindTurbine(BaseModel):
     """Wind turbine configuration."""
 
@@ -194,11 +201,26 @@ class WindTurbine(BaseModel):
 
     enabled: bool = True
     count: int = 1  # fixed unit count in v1
-    turbine_model: str  # looked up in internal power-curve table
+    # looked up in the power-curve table, samba/compiler/builders/wind.py
+    turbine_model: str = Field(json_schema_extra=_add_turbine_examples)
     hub_height_m: float = 50.0
     capex_per_unit: float
     opex_per_unit_yr: float = 0.0
     lifetime_years: int = 20
+
+    @model_validator(mode="after")
+    def _check_turbine_model(self) -> WindTurbine:
+        # Only when enabled: scenarios exported by the 6.0 UI carry an unknown
+        # model in a turbine that is switched off, and a run never looks it up.
+        if self.enabled:
+            # Imported here because the compiler imports the scenario models.
+            from samba.compiler.builders.wind import get_turbine_rated_kw
+
+            try:
+                get_turbine_rated_kw(self.turbine_model)
+            except KeyError as exc:
+                raise ValueError(f"turbine_model: {exc.args[0]}") from exc
+        return self
 
 
 # ---------------------------------------------------------------------------

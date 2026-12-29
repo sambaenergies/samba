@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import textwrap
 from pathlib import Path
 from typing import Any
@@ -275,6 +276,34 @@ class TestValidationErrors:
         # No tariff.sell key
         with pytest.raises(ValidationError, match="sell"):
             Scenario.model_validate(d)
+
+    def test_unknown_turbine_model_lists_the_known_ones(self) -> None:
+        from pydantic import ValidationError
+
+        d = _minimal_scenario_dict()
+        d["components"]["wind_turbine"] = {
+            "turbine_model": "Enercon_E33_330kW",
+            "capex_per_unit": 450000.0,
+        }
+        with pytest.raises(
+            ValidationError,
+            match="turbine_model: Unknown turbine model 'Enercon_E33_330kW'. "
+            "Available models: generic_100kw, generic_10kw, generic_1kw, v80_2000",
+        ):
+            Scenario.model_validate(d)
+
+        # A turbine that is off is never looked up
+        d["components"]["wind_turbine"]["enabled"] = False
+        Scenario.model_validate(d)
+
+    def test_commented_wind_example_is_valid(self) -> None:
+        """Uncommenting the wind turbine in the annotated example gives a valid scenario."""
+        text = (EXAMPLES_DIR / "base_scenario.yaml").read_text(encoding="utf-8")
+        block = re.search(r"^  # wind_turbine:\n(  #   .*\n)+", text, re.M)
+        assert block is not None
+        uncommented = re.sub(r"^  # ", "  ", block.group(), flags=re.M)
+        scenario = Scenario.model_validate(yaml.safe_load(text.replace(block.group(), uncommented)))
+        assert scenario.components.wind_turbine is not None
 
     def test_extra_field_on_pv_raises(self) -> None:
         """An unknown field on components.pv raises due to extra='forbid'."""

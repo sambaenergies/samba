@@ -2104,6 +2104,12 @@
           "type": "number"
         },
         "turbine_model": {
+          "examples": [
+            "generic_100kw",
+            "generic_10kw",
+            "generic_1kw",
+            "v80_2000"
+          ],
           "title": "Turbine Model",
           "type": "string"
         }
