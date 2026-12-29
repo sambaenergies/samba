@@ -62,6 +62,9 @@ from samba_service.models import (
 
 log = logging.getLogger(__name__)
 
+if config.max_concurrent < 1:
+    raise SystemExit(f"SAMBA_MAX_CONCURRENT must be at least 1, got {config.max_concurrent}.")
+
 # ---------------------------------------------------------------------------
 # Allowed artifact filenames (path-traversal whitelist)
 # ---------------------------------------------------------------------------

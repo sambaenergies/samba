@@ -6,6 +6,9 @@
 from __future__ import annotations
 
 import dataclasses
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -92,3 +95,23 @@ def test_option_set_to_its_default_still_wins(monkeypatch: pytest.MonkeyPatch) -
 def test_server_binds_to_the_environment_address(monkeypatch: pytest.MonkeyPatch) -> None:
     _, bound = _serve(monkeypatch, [], {"SAMBA_HOST": "0.0.0.0", "SAMBA_PORT": "9002"})
     assert (bound["host"], bound["port"]) == ("0.0.0.0", 9002)
+
+
+def test_option_below_one_concurrent_job_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SAMBA_MAX_CONCURRENT", "0")
+    result = CliRunner().invoke(app, ["serve"])
+    assert result.exit_code == 2
+    assert "SAMBA_MAX_CONCURRENT" in result.output
+
+
+def test_app_started_directly_rejects_it_without_a_traceback() -> None:
+    """As under uvicorn, in the Docker image and in the desktop sidecar."""
+    result = subprocess.run(
+        [sys.executable, "-c", "import samba_service.app"],
+        env={**os.environ, "SAMBA_MAX_CONCURRENT": "0"},
+        cwd=Path(__file__).parents[2],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert result.stderr.strip() == "SAMBA_MAX_CONCURRENT must be at least 1, got 0."

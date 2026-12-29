@@ -188,6 +188,7 @@ def serve(
         4,
         "--max-concurrent",
         envvar="SAMBA_MAX_CONCURRENT",
+        min=1,
         help="Maximum number of simultaneous background solve jobs.",
     ),
 ) -> None:
