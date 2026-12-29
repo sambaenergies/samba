@@ -169,8 +169,13 @@ Merge the version bump, wait for `CI` to pass on `main`, then tag that commit
 - the wheel, installed without `uv.lock` on the oldest and newest supported
   Python, solves a small scenario (`scripts/smoke_test_install.py`).
 
-Dispatching the workflow by hand from a branch runs the same smoke test and
-publishes to TestPyPI, without the CI and tag checks.
+If the tag is wrong or the smoke test finds a real fault, nothing was published.
+Re-running cannot help, because the run stays on the same commit. Delete the tag,
+fix the fault on `main`, wait for CI and tag again.
+
+Dispatching the workflow by hand from `main` runs the same smoke test and
+publishes to TestPyPI, without the CI and tag checks. Do not dispatch it from a
+`v*` tag, because that also publishes to PyPI.
 
 `install-check.yml` repeats the smoke test every Monday, and also starts the
 service, with the newest dependencies `pyproject.toml` allows, for a build of

@@ -39,8 +39,9 @@ jobs:
           path: dist/
 
   ci-passed:
-    # Only a push to main runs every CI job (a docs-only PR skips most of them),
-    # so look for that run rather than for any green check on the commit.
+    # A push to main runs every CI job except the two that compare a pull request
+    # with its base. A docs-only pull request skips most jobs and is still green,
+    # so look for the run on main rather than for any green check on the commit.
     name: Require passing CI for the tagged commit
     runs-on: ubuntu-latest
     permissions:
