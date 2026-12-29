@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
+import re
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -27,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from samba_service.jobs import INTERRUPTED, Job, JobStatus, JobStore
+
+log = logging.getLogger(__name__)
 
 __all__ = ["PersistentJobStore"]
 
@@ -85,12 +89,14 @@ class PersistentJobStore(JobStore):
                 )
                 """
             )
-            columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
-            if "owner" not in columns:  # database from an older version
-                # Another server starting now may add the column first.
-                with contextlib.suppress(sqlite3.OperationalError):
-                    self._conn.execute("ALTER TABLE jobs ADD COLUMN owner TEXT")
             self._conn.commit()
+
+    def _begin_write(self) -> None:
+        """Open a write transaction, first upgrading an older database."""
+        self._conn.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+        if "owner" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN owner TEXT")
 
     # ------------------------------------------------------------------
     # Ownership
@@ -127,19 +133,17 @@ class PersistentJobStore(JobStore):
             probe = sqlite3.connect(str(path), timeout=0, isolation_level=None)
             with contextlib.closing(probe):
                 probe.execute("BEGIN EXCLUSIVE")
-        except sqlite3.OperationalError:
-            # Locked, or unreadable, in which case leave its jobs alone.
+        except sqlite3.DatabaseError:
+            # Locked, or not a lock file that can be read: leave it and its jobs alone.
             return True
         return False
 
     def _lock_file_owners(self) -> set[str]:
         """Return the owners that have a lock file, or a leftover journal of one."""
-        prefix = f"{self.db_path.name}."
-        return {
-            path.name.removeprefix(prefix).removesuffix("-journal").removesuffix(".lock")
-            for path in self.db_path.parent.iterdir()
-            if path.name.startswith(prefix) and path.name.endswith((".lock", ".lock-journal"))
-        }
+        # The exact id format, so that no file of another database or tool matches.
+        pattern = re.compile(re.escape(self.db_path.name) + r"\.([0-9a-f]{32})\.lock(-journal)?")
+        names = (path.name for path in self.db_path.parent.iterdir())
+        return {match[1] for name in names if (match := pattern.fullmatch(name))}
 
     def _remove_lock_files(self, owner: str) -> None:
         path = self._lock_path(owner)
@@ -183,7 +187,7 @@ class PersistentJobStore(JobStore):
         cols = ", ".join(_COLUMNS)
         placeholders = ", ".join(f":{c}" for c in _COLUMNS)
         with self._conn:  # commits, or rolls back on an error
-            self._conn.execute("BEGIN IMMEDIATE")
+            self._begin_write()
             self._hold_owner_lock()
             self._conn.execute(
                 f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
@@ -260,14 +264,30 @@ class PersistentJobStore(JobStore):
     def fail_interrupted(self) -> int:
         """Mark unfinished jobs whose server is gone as failed.
 
-        Also removes the lock files of such servers.
+        Also removes the lock files of such servers.  Writes nothing when there
+        is nothing to clean up.  Clean-up that is not possible, because the
+        database is read-only or stays locked, is left to the next start.
         """
+        try:
+            return self._fail_interrupted()
+        except (sqlite3.OperationalError, OSError) as exc:
+            log.warning("Could not clean up after stopped servers: %s", exc)
+            return 0
+
+    def _fail_interrupted(self) -> int:
         unfinished = (JobStatus.PENDING.value, JobStatus.RUNNING.value)
         failed = 0
         with self._lock, self._conn:
-            self._conn.execute("BEGIN IMMEDIATE")
-            owners = {row["owner"] for row in self._conn.execute("SELECT DISTINCT owner FROM jobs")}
-            owners |= self._lock_file_owners()
+            found = self._conn.execute(
+                "SELECT 1 FROM jobs WHERE status IN (?, ?) LIMIT 1", unfinished
+            ).fetchone()
+            if found is None and not self._lock_file_owners():
+                return 0
+            self._begin_write()
+            rows = self._conn.execute(
+                "SELECT DISTINCT owner FROM jobs WHERE status IN (?, ?)", unfinished
+            )
+            owners = {row["owner"] for row in rows} | self._lock_file_owners()
             for owner in owners:
                 # No owner: written by a version that did not record one.
                 if owner is not None and (owner == self._owner or self._is_alive(owner)):

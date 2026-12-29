@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
+import stat
 import subprocess
 import sys
 import threading
@@ -150,6 +152,16 @@ def _lock_files(directory: Path) -> list[str]:
     return sorted(p.name for p in directory.iterdir() if ".lock" in p.name)
 
 
+def _wait_for_cleanup(store: PersistentJobStore, *, failed: int) -> None:
+    """Clean up after a killed server; Windows may release its lock with a delay."""
+    deadline = time.monotonic() + 10
+    total = store.fail_interrupted()
+    while (total < failed or _lock_files(store.db_path.parent)) and time.monotonic() < deadline:
+        time.sleep(0.05)
+        total += store.fail_interrupted()
+    assert total == failed
+
+
 class TestInterruptedJobs:
     def test_unfinished_jobs_of_a_stopped_server_fail(self, tmp_path: Path) -> None:
         old = _store(tmp_path)
@@ -184,7 +196,8 @@ class TestInterruptedJobs:
             other.kill()
             other.communicate()
 
-        assert store.fail_interrupted() == 1
+        store.release()  # leaves only the other server's files to wait for
+        _wait_for_cleanup(store, failed=1)
         theirs, ours = store.get("theirs"), store.get("ours")
         assert theirs is not None and theirs.status == JobStatus.FAILED
         assert ours is not None and ours.status == JobStatus.PENDING
@@ -251,11 +264,11 @@ class TestLockFiles:
             other.kill()
             other.communicate()
 
-        store.fail_interrupted()
+        _wait_for_cleanup(store, failed=0)
         assert _lock_files(tmp_path) == []
 
     def test_startup_removes_a_lone_journal(self, tmp_path: Path) -> None:
-        (tmp_path / "jobs.db.0123abcd.lock-journal").touch()
+        (tmp_path / f"jobs.db.{'0a' * 16}.lock-journal").touch()
         _store(tmp_path).fail_interrupted()
         assert _lock_files(tmp_path) == []
 
@@ -302,3 +315,65 @@ class TestLockFiles:
     def test_checking_an_owner_creates_no_file(self, tmp_path: Path) -> None:
         assert _store(tmp_path)._is_alive("nobody") is False
         assert _lock_files(tmp_path) == []
+
+    def test_files_that_are_not_ours_are_left_alone(self, tmp_path: Path) -> None:
+        contents = {
+            "jobs.db.backup.lock": b"",
+            "jobs.db.notes.lock": b"not a database" * 100,
+            "jobs.db.lock": b"",
+            f"jobs.db.{'0A' * 16}.lock": b"",
+            f"jobs.db.{'0b' * 16}.lock": b"not a database" * 100,  # right name, not a lock
+        }
+        for name, data in contents.items():
+            (tmp_path / name).write_bytes(data)
+        second = PersistentJobStore(tmp_path / "jobs.db.old")
+        second.create("run-1")
+        second.close()  # leaves a lock file that only the second database may remove
+        before = _lock_files(tmp_path)
+        assert len(before) == len(contents) + 1
+
+        store = _store(tmp_path)
+        assert store.fail_interrupted() == 0
+        assert _lock_files(tmp_path) == before
+        for name, data in contents.items():
+            assert (tmp_path / name).read_bytes() == data
+
+        assert PersistentJobStore(tmp_path / "jobs.db.old").fail_interrupted() == 1
+        assert _lock_files(tmp_path) == sorted(contents)
+
+
+class TestStartupOnAnUnwritableStore:
+    def test_nothing_to_clean_up_writes_nothing(self, tmp_path: Path) -> None:
+        old = _store(tmp_path)
+        old.create("done")
+        old.update("done", status=JobStatus.COMPLETED, completed_at=datetime.now(UTC))
+        old.release()
+        old.close()
+
+        db = tmp_path / "jobs.db"
+        db.chmod(stat.S_IREAD)
+        try:
+            store = _store(tmp_path)
+            statements: list[str] = []
+            store._conn.set_trace_callback(statements.append)
+            assert store.fail_interrupted() == 0
+            assert [s for s in statements if not s.startswith("SELECT")] == []
+            assert store.get("done") is not None
+            store.close()
+        finally:
+            db.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_locked_database_does_not_stop_the_server(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        old = _store(tmp_path)
+        old.create("run-1")
+        old.close()
+
+        store = _store(tmp_path)
+        store._conn.execute("PRAGMA busy_timeout = 50")
+        with contextlib.closing(sqlite3.connect(tmp_path / "jobs.db")) as busy:
+            busy.execute("BEGIN IMMEDIATE")
+            assert store.fail_interrupted() == 0
+            assert "database is locked" in caplog.text
+        assert store.fail_interrupted() == 1  # the next start
