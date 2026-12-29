@@ -182,6 +182,11 @@ verify different things. The compatibility and breaking-change jobs are
 `|| github.event_name == 'merge_group'` to their `if:` so they still run in the
 queue.
 
+**Outdated runs.** A new commit on a PR cancels the CI run for the previous commit. A
+cancelled run never counts for the new one: `CI gate` must pass on the PR's latest commit.
+Do not re-run an old commit's run, because that can cancel the current one. Runs on `main`
+are never cancelled this way.
+
 **Docs-only path filtering.** A `changes` job detects when a PR touches only docs
 (`**.md`, `docs/**`, `LICENSE`); when so, the heavy jobs **skip** (saving the
 matrix) while `CI gate` still runs and passes — because branch protection requires
