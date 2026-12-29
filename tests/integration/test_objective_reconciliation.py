@@ -1,0 +1,248 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
+"""The cost the optimiser minimises must be the cost the report shows.
+
+The compiler prices the system for the solver and ``build_economics`` prices the
+solved system again for the report. When the two disagree, the design is optimal
+for a bill the user never sees. Each case below solves a small system and checks
+
+    objective [$/yr]  ==  NPC x CRF
+
+Costs that are constants to the solver (fixed-capacity capex, fixed O&M, monthly
+service charges) are left at zero, and sized components live exactly as long as
+the project, so that annuity-versus-salvage differences do not enter.
+
+``KNOWN_MISMATCHES`` lists features that are priced differently today. They are
+strict expected failures: fixing one makes its test fail until it is moved to
+``RECONCILED``. The list covers the features tried here and is not exhaustive.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+pytestmark = pytest.mark.integration
+
+skip_no_solver = pytest.mark.skipif(
+    importlib.util.find_spec("highspy") is None, reason="highspy not installed"
+)
+
+_N = 8760
+_LIFETIME = 20
+_HOUR = np.arange(_N) % 24
+_LOAD = np.where((_HOUR >= 17) & (_HOUR < 22), 8.0, 3.0)
+_PV = np.clip(np.sin((_HOUR - 6) / 12 * np.pi), 0.0, None)
+_HEAT = np.full(_N, 2.0)
+
+_FLAT: dict[str, Any] = {
+    "buy": {"type": "flat", "rate_per_kwh": 0.20},
+    "sell": {"type": "flat", "rate_per_kwh": 0.05},
+}
+_TIERED: dict[str, Any] = {
+    "buy": {
+        "type": "tiered",
+        "tiers": [
+            {"limit_kwh": 500.0, "rate_per_kwh": 0.10},
+            {"limit_kwh": 1000.0, "rate_per_kwh": 0.20},
+            {"limit_kwh": None, "rate_per_kwh": 0.40},
+        ],
+        "endogenous_tiering": True,
+    },
+    "sell": {"type": "flat", "rate_per_kwh": 0.05},
+}
+_GRID = {"capacity_kw": 100.0, "export_allowed": True, "export_capacity_kw": 50.0}
+_FIXED_PV = {"capacity_kw": 15.0, "capex_per_kw": 0.0}
+_FIXED_BATTERY = {"capacity_kwh": 30.0, "capex_per_kwh": 0.0}
+_SIZED_PV = {"capex_per_kw": 900.0, "lifetime_years": _LIFETIME}
+_SIZED_BATTERY = {"capex_per_kwh": 150.0, "lifetime_years": _LIFETIME}
+_SIZED_INVERTER = {"capex_per_kw": 100.0, "lifetime_years": _LIFETIME}
+_DIESEL = {"capacity_kw": 10.0, "capex_per_kw": 0.0, "fuel_price_per_l": 1.0}
+_GAS = {
+    "capex": 0.0,
+    "opex_per_year": 0.0,
+    "tariff": {"rate_type": "flat", "flat_rate": 0.04},
+}
+
+
+def _case(
+    components: dict[str, Any],
+    tariff: dict[str, Any] | None = None,
+    project: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {"components": components, "tariff": tariff or _FLAT, "project": project or {}}
+
+
+RECONCILED: dict[str, dict[str, Any]] = {
+    "grid_pv_battery": _case({"grid": _GRID, "pv": _FIXED_PV, "battery": _FIXED_BATTERY}),
+    "demand_charge": _case(
+        {"grid": _GRID, "pv": _FIXED_PV, "battery": _FIXED_BATTERY},
+        _FLAT | {"demand_charge": {"rate_per_kw_month": 12.0}},
+    ),
+    "gas_boiler": _case({"grid": _GRID, "gas_supply": _GAS}),
+    "diesel_without_no_load_fuel": _case(
+        {"diesel_generator": _DIESEL | {"intercept_l_per_kw_hr": 0.0}}
+    ),
+    "sized_pv_battery_inverter": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV,
+            "battery": _SIZED_BATTERY,
+            "inverter": _SIZED_INVERTER,
+        }
+    ),
+    "sized_with_incentive": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV,
+            "battery": _SIZED_BATTERY,
+            "inverter": _SIZED_INVERTER,
+        },
+        project={"re_incentive_rate": 0.3},
+    ),
+    "disabled_components": _case(
+        {
+            "grid": _GRID,
+            "pv": _FIXED_PV,
+            "battery": _SIZED_BATTERY | {"capacity_kwh": 40.0, "enabled": False},
+            "diesel_generator": _DIESEL | {"capex_per_kw": 500.0, "enabled": False},
+            "wind_turbine": {
+                "turbine_model": "generic_10kw",
+                "capex_per_unit": 450_000.0,
+                "opex_per_unit_yr": 10_000.0,
+                "enabled": False,
+            },
+        }
+    ),
+}
+
+KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
+    "sized_component_opex": (
+        "O&M per installed kW is reported but left out of the investment cost",
+        _case({"grid": _GRID, "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0}}),
+    ),
+    "diesel_no_load_fuel": (
+        "no-load fuel is reported but left out of the fuel cost",
+        _case({"diesel_generator": _DIESEL}),
+    ),
+    "net_metering": (
+        "monthly floors and forfeited credit are applied only after the solve",
+        _case({"grid": _GRID, "pv": _FIXED_PV | {"capacity_kw": 60.0}}, _FLAT | {"nem": {}}),
+    ),
+    "endogenous_tiers": (
+        "the bill uses tiers from the base load, not from the solved imports",
+        _case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED),
+    ),
+    "grid_price_escalation": (
+        "escalation is applied only in the report",
+        _case({"grid": _GRID}, project={"grid_escalation_rate": 0.03}),
+    ),
+    "wind_turbine": (
+        "the solver may build none or part of the fleet, the report bills every unit",
+        _case(
+            {
+                "grid": _GRID,
+                "pv": _FIXED_PV,
+                "wind_turbine": {
+                    "turbine_model": "generic_10kw",
+                    "capex_per_unit": 450_000.0,
+                    "lifetime_years": _LIFETIME,
+                },
+            }
+        ),
+    ),
+    "vehicle_to_grid": (
+        "discharge earns the export price in the solver only",
+        _case(
+            {
+                "grid": _GRID,
+                "ev": {
+                    "capacity_kwh": 60.0,
+                    "max_charge_kw": 7.0,
+                    "max_discharge_kw": 7.0,
+                    "v2g_enabled": True,
+                },
+            }
+        ),
+    ),
+}
+
+
+def _solve(case: dict[str, Any], tmp_path: Path) -> tuple[float, dict[str, Any]]:
+    """Return ``(objective [$/yr], economics)`` for *case*."""
+    from samba.compiler import CompilerInputs, compile_energy_system
+    from samba.run_result.kpis import compute_kpis
+    from samba.scenario.models import Scenario
+    from samba.solver import SolverConfig, extract_dispatch, solve
+    from samba.tariff import resolve_tariff
+    from samba.weather import stub_weather
+
+    load: dict[str, Any] = {"source": "hourly_csv", "csv_path": "unused.csv"}
+    if "gas_supply" in case["components"]:
+        heat_csv = tmp_path / "heat.csv"
+        np.savetxt(heat_csv, _HEAT, header="kw_th", comments="")
+        load["thermal"] = {"source": "csv", "heating_csv_path": str(heat_csv)}
+
+    scenario = Scenario.model_validate(
+        {
+            "project": {
+                "name": "reconcile",
+                "year": 2023,
+                "lifetime_years": _LIFETIME,
+                "discount_rate_nominal": 0.08,
+                "inflation_rate": 0.02,
+            }
+            | case["project"],
+            "location": {"latitude": 37.8, "longitude": -122.4, "timezone": "UTC"},
+            "weather": {"source": "csv", "csv_path": "unused.csv"},
+            "load": load,
+            "components": {"inverter": {"capacity_kw": 50.0, "capex_per_kw": 0.0}}
+            | case["components"],
+            "tariff": case["tariff"],
+        }
+    )
+    tariff = resolve_tariff(scenario.tariff, _LOAD, year=2023)
+    system = compile_energy_system(
+        CompilerInputs(
+            scenario=scenario,
+            load_kw=_LOAD,
+            tariff_arrays=tariff,
+            weather=stub_weather(),
+            pv_per_kwp=_PV,
+            wind_power_kw=np.full(_N, 5.0),
+        )
+    )
+    results = solve(system, scenario, SolverConfig(solver_name="appsi_highs"))
+    _, economics, _ = compute_kpis(scenario, extract_dispatch(system, results), tariff)
+    return float(results["objective"]), economics
+
+
+def _assert_reconciled(case: dict[str, Any], tmp_path: Path) -> None:
+    from samba.compiler.annualize import crf, real_discount_rate
+
+    objective, economics = _solve(case, tmp_path)
+    reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
+    assert reported == pytest.approx(objective, rel=1e-5, abs=0.01)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("name", RECONCILED)
+def test_reported_cost_equals_objective(name: str, tmp_path: Path) -> None:
+    _assert_reconciled(RECONCILED[name], tmp_path)
+
+
+@skip_no_solver
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=why))
+        for name, (why, _) in KNOWN_MISMATCHES.items()
+    ],
+)
+def test_known_mismatch(name: str, tmp_path: Path) -> None:
+    _assert_reconciled(KNOWN_MISMATCHES[name][1], tmp_path)

@@ -18,6 +18,12 @@ are listed for history without comparison links.
 - `validate_energy_balance` no longer reports a violation when surplus PV is
   dumped on the DC side of the inverter, which HiGHS 1.16 does where earlier
   versions dumped on the AC side.
+- Components with `enabled: false` are no longer billed. Their capital, O&M,
+  replacement and salvage were included in NPC, LCOE, `economics.json` and
+  `sizing.csv` although they were never part of the solved system. The same
+  applies to the grid under `constraints.force_grid_disconnect`.
+- The monthly grid service charge is billed only when the site has an active grid
+  connection.
 
 ## [6.0.0] - 2026-08-24
 
