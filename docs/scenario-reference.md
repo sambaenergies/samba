@@ -508,12 +508,15 @@ components:
     v2g_enabled: false         # true = the EV may supply the site or export
     max_discharge_kw: 0.0      # V2G power; above 0 with V2G, 0 without
     soc_initial: 0.50          # state of charge at the start of the year [0-1]
-    soc_arrival: 0.30          # assumed state of charge on each return [0-1]
-    soc_departure: 0.80        # target state of charge at each departure [0-1]
+    soc_departure: 0.80        # with soc_arrival, sets the energy used per trip [0-1]
+    soc_arrival: 0.30          # trip energy = (soc_departure - soc_arrival) x capacity_kwh
     arrival_hour: 18           # hour the EV returns (0-23)
     departure_hour: 8          # hour the EV leaves (0-23)
     workdays_per_week: 5       # weekdays the EV is away, counted from Monday (1-7)
 ```
+
+The EV can leave with less than `soc_departure`, and so return below `soc_arrival`: only the
+energy per trip is enforced ([#150](https://github.com/sambaenergies/samba/issues/150)).
 
 EV KPIs added to `kpis.json`:
 

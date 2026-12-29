@@ -32,8 +32,8 @@ Efficiencies are modeled on the storage (''inflow_conversion_factor'' and
 Travel depletion:
 * ''ev_travel'' is a Sink with ''fix'' forcing consumption of
   ''(soc_departure - soc_arrival) x capacity_kwh'' kWh at each departure
-  hour.  This implicitly enforces the departure SOC: if the storage does not
-  hold enough energy, the LP is infeasible (correct physical behaviour).
+  hour.  Only this energy is enforced, not the departure SOC itself (#150): the
+  EV may leave below ``soc_departure`` if the battery holds enough for the trip.
 * Omitted when ''soc_departure == soc_arrival'' or there are no departures.
 """
 

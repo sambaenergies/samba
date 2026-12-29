@@ -119,9 +119,10 @@ components:
     soc_max: 1.00                   # allow full charge at home
     soc_initial: 0.50               # initial SOC at hour 0
 
-    # Travel SOC: how full the car leaves / how depleted it returns
-    soc_departure: 0.80             # must leave with ≥ 80 % SOC
-    soc_arrival: 0.30               # returns with ~30 % (after commute)
+    # Energy per trip = (soc_departure - soc_arrival) x capacity_kwh. Only this energy
+    # is enforced: the car can leave below soc_departure if it holds enough for the trip.
+    soc_departure: 0.80
+    soc_arrival: 0.30
 
     # Efficiencies, each one-way
     charge_efficiency: 0.92

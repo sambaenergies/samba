@@ -357,8 +357,8 @@ class EV(BaseModel):
     soc_min: float = 0.1
     soc_max: float = 1.0
     soc_initial: float = 0.5
-    soc_departure: float = 0.8  # required SOC at each departure
-    soc_arrival: float = 0.3  # assumed SOC on each return (after travel)
+    soc_departure: float = 0.8  # minus soc_arrival: energy per trip; not a floor (#150)
+    soc_arrival: float = 0.3
     charge_efficiency: float = 0.92
     discharge_efficiency: float = 0.92  # one-way, battery to AC bus or driving
     self_discharge_rate: float = 0.0  # per hour; 0 = ideal
