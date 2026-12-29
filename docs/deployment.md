@@ -18,18 +18,39 @@ and artifacts survive container restarts.
 
 ## Configuration
 
-All settings are environment variables (see `samba_service/config.py`):
+All settings are environment variables (see `samba_service/config.py`). `samba serve`
+also has an option for most of them; an option given on the command line wins
+over the environment variable:
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `SAMBA_HOST` / `SAMBA_PORT` | `127.0.0.1` / `8000` | Bind address |
 | `SAMBA_RUN_DIR` | `results` | Where per-run artifacts are written |
 | `SAMBA_DATA_DIR` | cwd | Base dir for resolving scenario `csv_path`s |
+| `SAMBA_SOLVER` | `appsi_highs` | Solver name |
+| `SAMBA_TIME_LIMIT` | `600` | Solver time limit in seconds |
 | `SAMBA_API_KEY` | _(unset)_ | When set, all non-health routes require `X-API-Key` |
 | `SAMBA_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `SAMBA_MAX_CONCURRENT` | `4` | Max simultaneous background solves |
 | `SAMBA_JOB_TTL_HOURS` | `24` | Retention before completed/failed jobs are evicted |
 | `SAMBA_PERSIST_JOBS` | `false` | **Use the SQLite job store** (`SAMBA_RUN_DIR/jobs.db`) so jobs survive restart |
+
+## Concurrent solves
+
+Each solve runs in its own process, so jobs can overlap without affecting each
+other. Up to `SAMBA_MAX_CONCURRENT` run at once and the rest wait in the queue.
+Allow memory and CPU for that many solver processes, plus a few seconds of
+start-up time per job.
+
+If a solver process dies, for example because it ran out of memory, its job is
+marked `failed`. Stopping the server stops its solves and marks its unfinished
+jobs `failed`.
+
+Deleting an unfinished job stops its solve only when the request is handled by the
+server process that runs it. With several server processes on one job store, which
+includes `uvicorn --workers N`, another process may handle the request. The job
+then disappears from the list, but its solve keeps running and using one of the
+`SAMBA_MAX_CONCURRENT` places until it finishes or reaches its time limit.
 
 ## Job persistence
 
@@ -40,8 +61,16 @@ in-flight solves) are lost on restart, and polling a `run_id` afterwards returns
 then stored in a SQLite database at `SAMBA_RUN_DIR/jobs.db`; artifacts live under
 `SAMBA_RUN_DIR`. Mount both on a persistent volume.
 
-> In-flight (RUNNING) jobs are not resumed after a crash — only their records
-> persist; re-submit interrupted solves.
+> Unfinished jobs are not resumed after a restart. The next server to start marks
+> them `failed` with a message to submit them again. Several server processes may
+> share one store: jobs that belong to a server that is still running are left
+> alone. For this, each server that has run jobs keeps a small
+> `jobs.db.<id>.lock` file, and a `jobs.db.<id>.lock-journal` file beside it, next
+> to the database. It removes them when it stops, and the next server to start
+> removes those of a crashed server. Do not delete them while servers are running.
+>
+> During a rolling upgrade from a version without these lock files, a new server
+> marks jobs `failed` that an old server sharing the database is still running.
 
 ## Running without Docker
 
