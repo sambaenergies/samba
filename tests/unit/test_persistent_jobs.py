@@ -8,6 +8,8 @@ from __future__ import annotations
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -123,6 +125,30 @@ class TestExpiry:
         assert store.get("pending") is not None
 
 
+def _start_other_server(db_path: Path) -> subprocess.Popen[str]:
+    """Run a second process that owns the job ''theirs'' until it is killed."""
+    script = (
+        "import sys, time\n"
+        "from samba_service.persistent_jobs import PersistentJobStore\n"
+        "store = PersistentJobStore(sys.argv[1])\n"
+        "store.create('theirs')\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(600)\n"
+    )
+    other = subprocess.Popen(
+        [sys.executable, "-c", script, str(db_path)],
+        cwd=Path(__file__).parents[2],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert other.stdout is not None and other.stdout.readline() == "ready\n"
+    return other
+
+
+def _lock_files(directory: Path) -> list[str]:
+    return sorted(p.name for p in directory.iterdir() if ".lock" in p.name)
+
+
 class TestInterruptedJobs:
     def test_unfinished_jobs_of_a_stopped_server_fail(self, tmp_path: Path) -> None:
         old = _store(tmp_path)
@@ -146,22 +172,8 @@ class TestInterruptedJobs:
 
     def test_jobs_of_a_live_server_are_left_alone(self, tmp_path: Path) -> None:
         """A second process owns the job; it is interrupted only once killed."""
-        script = (
-            "import sys, time\n"
-            "from samba_service.persistent_jobs import PersistentJobStore\n"
-            "store = PersistentJobStore(sys.argv[1])\n"
-            "store.create('theirs')\n"
-            "print('ready', flush=True)\n"
-            "time.sleep(600)\n"
-        )
-        other = subprocess.Popen(
-            [sys.executable, "-c", script, str(tmp_path / "jobs.db")],
-            cwd=Path(__file__).parents[2],
-            stdout=subprocess.PIPE,
-            text=True,
-        )
+        other = _start_other_server(tmp_path / "jobs.db")
         try:
-            assert other.stdout is not None and other.stdout.readline() == "ready\n"
             store = _store(tmp_path)
             store.create("ours")
             assert store.fail_interrupted() == 0
@@ -208,3 +220,63 @@ class TestInterruptedJobs:
         with TestClient(app) as client:
             assert client.get("/health").json()["active_jobs"] == 0
             assert client.get("/api/v1/jobs/run-1").json()["status"] == "failed"
+
+
+class TestLockFiles:
+    def test_a_stopped_service_leaves_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = _store(tmp_path)
+        monkeypatch.setattr("samba_service.app.store", store)
+        with TestClient(app):
+            store.create("run-1")
+            assert _lock_files(tmp_path)
+        assert _lock_files(tmp_path) == []
+
+        store.create("run-2")  # the store can be used again, with a new lock
+        assert _lock_files(tmp_path)
+
+    def test_startup_removes_those_of_a_crashed_server(self, tmp_path: Path) -> None:
+        """Also when no job of that server is left in the database."""
+        store = _store(tmp_path)
+        other = _start_other_server(tmp_path / "jobs.db")
+        try:
+            assert store.remove("theirs")
+            before = _lock_files(tmp_path)
+            assert any(name.endswith("-journal") for name in before)
+            store.fail_interrupted()
+            assert _lock_files(tmp_path) == before  # still running
+        finally:
+            other.kill()
+            other.communicate()
+
+        store.fail_interrupted()
+        assert _lock_files(tmp_path) == []
+
+    def test_startup_removes_a_lone_journal(self, tmp_path: Path) -> None:
+        (tmp_path / "jobs.db.0123abcd.lock-journal").touch()
+        _store(tmp_path).fail_interrupted()
+        assert _lock_files(tmp_path) == []
+
+    def test_cleanup_waits_for_a_server_that_is_starting(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Clean-up in the moment between creating the file and locking it."""
+        starting, cleaning = _store(tmp_path), _store(tmp_path)
+        cleaner = threading.Thread(target=cleaning.fail_interrupted)
+        hold = starting._hold_owner_lock
+
+        def slow_hold() -> None:
+            starting._lock_path(starting._owner).touch()
+            cleaner.start()
+            time.sleep(0.5)
+            assert _lock_files(tmp_path), "removed while the server was starting"
+            hold()
+
+        monkeypatch.setattr(starting, "_hold_owner_lock", slow_hold)
+        starting.create("run-1")
+        cleaner.join()
+
+        assert _lock_files(tmp_path)
+        job = cleaning.get("run-1")
+        assert job is not None and job.status == JobStatus.PENDING

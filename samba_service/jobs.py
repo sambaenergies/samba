@@ -266,6 +266,12 @@ class JobStore:
         """
         return 0
 
+    def release(self) -> None:
+        """Give up what the store holds for this server, once all its jobs ended.
+
+        Called at service shut-down.  The store stays usable.
+        """
+
 
 # ---------------------------------------------------------------------------
 # Module-level singletons

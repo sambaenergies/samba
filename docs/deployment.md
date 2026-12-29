@@ -58,8 +58,10 @@ then stored in a SQLite database at `SAMBA_RUN_DIR/jobs.db`; artifacts live unde
 > Unfinished jobs are not resumed after a restart. The next server to start marks
 > them `failed` with a message to submit them again. Several server processes may
 > share one store: jobs that belong to a server that is still running are left
-> alone. Each server that has run jobs keeps an empty `jobs.db.<id>.lock` file next
-> to the database for this; do not delete these while servers are running.
+> alone. For this, each server that has run jobs keeps a small
+> `jobs.db.<id>.lock` file, and a `jobs.db.<id>.lock-journal` file beside it, next
+> to the database. It removes them when it stops, and the next server to start
+> removes those of a crashed server. Do not delete them while servers are running.
 
 ## Running without Docker
 

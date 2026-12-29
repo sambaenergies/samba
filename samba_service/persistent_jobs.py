@@ -105,6 +105,9 @@ class PersistentJobStore(JobStore):
         The file is an empty SQLite database held in an exclusive transaction.
         That is a file lock which works on every platform, wherever ''jobs.db''
         itself does, and the operating system drops it even after a crash.
+
+        Call only inside a write transaction on ''jobs.db''.  Clean-up runs in one
+        too, so it never sees a file that exists but is not locked yet.
         """
         if self._owner_lock is None:
             lock = sqlite3.connect(
@@ -126,8 +129,23 @@ class PersistentJobStore(JobStore):
                 probe.execute("BEGIN EXCLUSIVE")
         except sqlite3.OperationalError:
             # Locked, or unreadable, in which case leave its jobs alone.
-            return path.exists()
+            return True
         return False
+
+    def _lock_file_owners(self) -> set[str]:
+        """Return the owners that have a lock file, or a leftover journal of one."""
+        prefix = f"{self.db_path.name}."
+        return {
+            path.name.removeprefix(prefix).removesuffix("-journal").removesuffix(".lock")
+            for path in self.db_path.parent.iterdir()
+            if path.name.startswith(prefix) and path.name.endswith((".lock", ".lock-journal"))
+        }
+
+    def _remove_lock_files(self, owner: str) -> None:
+        path = self._lock_path(owner)
+        for leftover in (path.with_name(f"{path.name}-journal"), path):
+            with contextlib.suppress(OSError):
+                leftover.unlink(missing_ok=True)
 
     # ------------------------------------------------------------------
     # Row <-> Job serialisation
@@ -162,14 +180,15 @@ class PersistentJobStore(JobStore):
         }
 
     def _upsert(self, job: Job) -> None:
-        self._hold_owner_lock()
         cols = ", ".join(_COLUMNS)
         placeholders = ", ".join(f":{c}" for c in _COLUMNS)
-        self._conn.execute(
-            f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
-            {**self._job_to_params(job), "owner": self._owner},
-        )
-        self._conn.commit()
+        with self._conn:  # commits, or rolls back on an error
+            self._conn.execute("BEGIN IMMEDIATE")
+            self._hold_owner_lock()
+            self._conn.execute(
+                f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
+                {**self._job_to_params(job), "owner": self._owner},
+            )
 
     # ------------------------------------------------------------------
     # Public API (mirrors JobStore)
@@ -239,11 +258,16 @@ class PersistentJobStore(JobStore):
         return len(evict)
 
     def fail_interrupted(self) -> int:
-        """Mark unfinished jobs whose server is gone as failed."""
+        """Mark unfinished jobs whose server is gone as failed.
+
+        Also removes the lock files of such servers.
+        """
         unfinished = (JobStatus.PENDING.value, JobStatus.RUNNING.value)
         failed = 0
-        with self._lock:
-            owners = [row["owner"] for row in self._conn.execute("SELECT DISTINCT owner FROM jobs")]
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            owners = {row["owner"] for row in self._conn.execute("SELECT DISTINCT owner FROM jobs")}
+            owners |= self._lock_file_owners()
             for owner in owners:
                 # No owner: written by a version that did not record one.
                 if owner is not None and (owner == self._owner or self._is_alive(owner)):
@@ -261,10 +285,15 @@ class PersistentJobStore(JobStore):
                 )
                 failed += cur.rowcount
                 if owner is not None:
-                    with contextlib.suppress(OSError):
-                        self._lock_path(owner).unlink(missing_ok=True)
-            self._conn.commit()
+                    self._remove_lock_files(owner)
         return failed
+
+    def release(self) -> None:
+        with self._lock:
+            if self._owner_lock is not None:
+                self._owner_lock.close()
+                self._owner_lock = None
+                self._remove_lock_files(self._owner)
 
     def close(self) -> None:
         """Close the store as the end of the process would (for tests / shutdown)."""

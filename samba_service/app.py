@@ -99,6 +99,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     yield
     _jobs.shutdown_executor(wait=False)
+    store.release()
     log.info("SAMBA service stopped.")
 
 
