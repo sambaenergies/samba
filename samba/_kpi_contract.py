@@ -20,12 +20,15 @@ Version history
     ''battery_eol_year'' (Phase 27 battery degradation).  Backwards-compatible —
     existing fields unchanged.
 ''"3.0"''
-    Same fields, new meanings, so values are not comparable with 2.x.
+    New meanings, so values are not comparable with 2.x.
     ''total_load_served'' is all electricity served (base load, heat pump and net EV
     charging, minus unmet load), and ''lcoe'' and ''lem'' divide by it.  ''lpsp'',
     ''thermal_lpsp_heating'' and ''thermal_lpsp_cooling'' are unmet over demand.
     ''total_emissions_kg'' and ''lem'' include gas boiler CO2.  ''ev_v2g_revenue''
     counts exported EV discharge only.
+    ''renewable_fraction'' is the share of the electricity used on site that is not
+    from grid or diesel.  It was the renewable share of supply, with sold and dumped
+    energy included.  ''renewable_fraction_with_sales'' is new.
 """
 
 from __future__ import annotations

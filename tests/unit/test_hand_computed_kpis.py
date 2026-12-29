@@ -212,8 +212,10 @@ _EXPECTED = {
     # Level yearly payment over 24 h x 4 kWh x 365 days of load.
     "lcoe": _NPC / _PWF / (365 * 96),
     "lpsp": 0.0,
-    # Per day on the AC side: PV 80 x 0.8 = 64, diesel 16, grid 32.
-    "renewable_fraction": 64 / (64 + 16 + 32),
+    # Per day on the AC side: load 96 and sales 16, supplied by diesel 16, grid 32
+    # and otherwise the sun.
+    "renewable_fraction": 1 - (16 + 32) / 96,
+    "renewable_fraction_with_sales": 1 - (16 + 32) / (96 + 16),
     "dg_fuel_consumption_liters": _FUEL_LITRES,
     "dg_emissions_kg": _FUEL_LITRES * 2.5,
     "grid_emissions_kg": 365 * 32 * 0.4,

@@ -319,6 +319,16 @@ def solve(
     log.info("Solver finished in %.1f s -- status=%r  tc=%r", build_time, status, tc)
 
     if "infeasible" in tc or "infeasible" in status:
+        min_renewable = scenario.constraints.min_renewable_fraction
+        if min_renewable > 0.0:
+            raise InfeasibleError(
+                f"No design meets constraints.min_renewable_fraction = {min_renewable:g} "
+                f"together with the other limits: PV and wind would have to supply "
+                f"{min_renewable:.0%} of the electricity used on site, and sold energy does "
+                "not count. Add or enlarge storage, or lower the target. If it stays "
+                "infeasible without this limit, check that there is sufficient generation "
+                "capacity to meet demand (or relax max_lpsp > 0)."
+            )
         raise InfeasibleError(
             "Problem is infeasible. Check that there is sufficient generation "
             "capacity to meet demand (or relax max_lpsp > 0)."

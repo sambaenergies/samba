@@ -78,6 +78,17 @@ def _ev_v2g_revenue(dispatch: pd.DataFrame, csell: np.ndarray) -> float:
     return float((dispatch["grid_sell"].to_numpy() * share * csell).sum())
 
 
+def _renewable_share(non_renewable_kwh: float, delivered_kwh: float) -> float:
+    """Return the share of the energy delivered that grid and diesel did not supply.
+
+    Never below 0: a site that buys energy to sell it, or loses it in storage, can
+    buy more than it delivers.
+    """
+    if delivered_kwh <= 0.0:
+        return 0.0
+    return max(0.0, 1.0 - non_renewable_kwh / delivered_kwh)
+
+
 def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> dict[str, float]:
     """Return core electrical and EV energy statistics from dispatch."""
     total_demand = _electricity_demand_kwh(dispatch)
@@ -370,15 +381,12 @@ def compute_kpis(
     thermal_lpsp_heating = float(thermal_load_stats["thermal_lpsp_heating"])
     thermal_lpsp_cooling = float(thermal_load_stats["thermal_lpsp_cooling"])
 
-    # RE = (Ppv + Pwt) x eta_inv / total_AC.
-    # pv_gen and wt_gen are DC-side flows; dg_gen and grid_bought are AC-side.
-    # Multiplying by eta_inv places all terms on a consistent AC-energy basis.
-    # comps.inverter is always present (required field in Components).
-    eta_inv: float = comps.inverter.efficiency
-    renewable_generation_ac = (total_pv_generation + total_wt_generation) * eta_inv
-    total_generation = renewable_generation_ac + total_dg_generation + total_grid_bought
-    renewable_fraction = (
-        renewable_generation_ac / total_generation if total_generation > 0.0 else 0.0
+    # Must stay the same definition as constraints._inject_min_renewable_fraction.
+    electricity_served = _electricity_demand_kwh(dispatch) - total_unmet_load
+    non_renewable = total_grid_bought + total_dg_generation
+    renewable_fraction = _renewable_share(non_renewable, electricity_served)
+    renewable_fraction_with_sales = _renewable_share(
+        non_renewable, electricity_served + total_grid_sold
     )
 
     # ------------------------------------------------------------------
@@ -480,6 +488,7 @@ def compute_kpis(
         "total_unmet_load": round(total_unmet_load, 4),
         "lpsp": round(lpsp, 6),
         "renewable_fraction": round(renewable_fraction, 6),
+        "renewable_fraction_with_sales": round(renewable_fraction_with_sales, 6),
         "total_pv_generation": round(total_pv_generation, 4),
         "total_wt_generation": round(total_wt_generation, 4),
         "total_dg_generation": round(total_dg_generation, 4),

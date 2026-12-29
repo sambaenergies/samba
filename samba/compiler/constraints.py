@@ -142,78 +142,67 @@ def _inject_min_renewable_fraction(
     scenario: Scenario,
     energy_system: solph.EnergySystem,
 ) -> None:
-    """Add a Pyomo constraint enforcing minimum renewable energy fraction.
+    """Require a minimum share of the electricity served to come from PV and wind.
 
     Constraint
     ----------
     .. math::
 
-       \\eta_{inv} \\cdot \\sum_{t} (P_{PV,t}^{DC} + P_{WT,t}^{DC})
-       \\geq f_{RE} \\cdot \\sum_{t} P_{load,t}
+       \\sum_t (P_{grid,t} + P_{DG,t}) \\leq (1 - f_{RE}) \\cdot \\sum_t P_{served,t}
 
-    Both PV and wind are DC-coupled sources, so renewable generation is
-    ''P_RE = Ppv + Pwt''.  Multiplying DC generation by :math:'\\eta_{inv}'
-    converts to AC-equivalent kWh, ensuring the constraint is on the same unit
-    basis as the AC load: ''RE = (Ppv + Pwt) x eta / load_AC''.
+    where :math:`f_{RE}` = ``scenario.constraints.min_renewable_fraction`` and
+    :math:`P_{served}` is the base load, heat pump and EV charging, less EV
+    discharge and unmet load.  This is the definition of the ``renewable_fraction``
+    KPI, see :func:`samba.run_result.kpis.compute_kpis`.
 
-    where :math:'f_{RE}' = ''scenario.constraints.min_renewable_fraction''.
+    Limiting what is bought and burned, instead of asking for PV and wind output,
+    means that dumped and sold energy cannot meet the target, and that the origin
+    of stored energy need not be tracked.  Everything is measured on the AC bus.
 
-    Implementation note (Phase 5)
-    ------------------------------
-    oemof-solph stores dispatch flows in ''model.flow'', keyed by
-    ''(source_node, target_bus, t)''.  Nodes are retrieved from
-    ''energy_system.groups'' by label.  This implementation relies on
-    the label conventions set in each builder:
-
-    - PV source label: ''"pv"''
-    - DC bus label: ''"dc_bus"''
-    - Wind turbine source label: ''"wind_turbine"'' (DC-coupled, output on dc_bus)
-    - AC bus label: ''"ac_bus"''
-    - Load sink label: ''"load"''
+    Leaving load unserved would be another way to buy less, so unmet load is also held
+    to ``max_lpsp`` here.  A target that is out of reach is then infeasible instead of
+    met by a design that drops the load.
     """
     import pyomo.environ as pyo
 
     frac = scenario.constraints.min_renewable_fraction
     groups = energy_system.groups  # dict label -> Node
-
-    dc_bus = groups.get("dc_bus")
     ac_bus = groups.get("ac_bus")
-    pv_node = groups.get("pv")
-    wt_node = groups.get("wind_turbine")
-    load_node = groups.get("load")
 
-    if load_node is None or ac_bus is None:
+    if ac_bus is None or groups.get("load") is None:
         log.warning("Cannot inject min_renewable_fraction: load or ac_bus not found in groups")
         return
 
-    # Inverter efficiency for DC->AC unit conversion (RE = (Ppv+Pwt)xeta/load).
-    # comps.inverter is always present (required field in Components).
-    eta_inv: float = scenario.components.inverter.efficiency
+    def _nodes(*labels: str) -> list[Any]:
+        return [groups[label] for label in labels if groups.get(label) is not None]
+
+    uses = _nodes("load", "hp_heater", "hp_cooler", "hp_standby", "ev_charger")
+    returned = _nodes("ev_v2g")
+    unmet_load = _nodes("unmet_load")
+    non_renewable = _nodes("grid_import", "diesel_generator")
+
+    def _supplied(m: Any, nodes: list[Any]) -> Any:
+        return pyo.quicksum(m.flow[n, ac_bus, t] for n in nodes for t in m.TIMESTEPS)
+
+    def _demand(m: Any) -> Any:
+        used = pyo.quicksum(m.flow[ac_bus, n, t] for n in uses for t in m.TIMESTEPS)
+        return used - _supplied(m, returned)
 
     def _renewable_fraction_rule(m: Any) -> Any:
-        # Sum all timestep indices
-        T = list(m.TIMESTEPS)
+        served = _demand(m) - _supplied(m, unmet_load)
+        return _supplied(m, non_renewable) <= (1.0 - frac) * served
 
-        # Wind is DC-coupled (dc_bus) after Bug C fix.  Scale both PV and wind
-        # DC flows by eta_inv to express them in AC-equivalent kWh so the
-        # constraint is on the same basis as the AC load.
-        renewable_sum = eta_inv * (
-            pyo.quicksum(
-                m.flow[pv_node, dc_bus, t] for t in T if pv_node is not None and dc_bus is not None
-            )
-            + pyo.quicksum(
-                m.flow[wt_node, dc_bus, t] for t in T if wt_node is not None and dc_bus is not None
-            )
-        )
-
-        load_sum = pyo.quicksum(m.flow[ac_bus, load_node, t] for t in T)
-
-        return renewable_sum >= frac * load_sum
+    def _unmet_load_rule(m: Any) -> Any:
+        return _supplied(m, unmet_load) <= scenario.constraints.max_lpsp * _demand(m)
 
     model.add_component(
         "samba_min_renewable_fraction",
         pyo.Constraint(rule=_renewable_fraction_rule),
     )
+    if unmet_load:
+        model.add_component(
+            "samba_min_renewable_fraction_unmet", pyo.Constraint(rule=_unmet_load_rule)
+        )
     log.info("Injected min_renewable_fraction constraint (>= %.1f%%)", frac * 100)
 
 

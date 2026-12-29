@@ -172,6 +172,10 @@
           "title": "Renewable Fraction",
           "type": "number"
         },
+        "renewable_fraction_with_sales": {
+          "title": "Renewable Fraction With Sales",
+          "type": "number"
+        },
         "thermal_lpsp_cooling": {
           "title": "Thermal Lpsp Cooling",
           "type": "number"
@@ -273,6 +277,7 @@
         "total_unmet_load",
         "lpsp",
         "renewable_fraction",
+        "renewable_fraction_with_sales",
         "total_pv_generation",
         "total_wt_generation",
         "total_dg_generation",

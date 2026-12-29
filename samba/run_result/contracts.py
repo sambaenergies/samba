@@ -58,6 +58,7 @@ class KpiSummary(BaseModel):
     total_unmet_load: float
     lpsp: float
     renewable_fraction: float
+    renewable_fraction_with_sales: float
     total_pv_generation: float
     total_wt_generation: float
     total_dg_generation: float

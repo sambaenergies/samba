@@ -4,17 +4,17 @@
   "source": "samba_lp",
   "samba_version": "post-bugfix-ABC",
   "run_date": "2026-03-03",
-  "notes": "Pure-SAMBA LP baseline. The LP installs the minimum PV to satisfy the min_renewable_fraction=0.50 constraint and no battery (too expensive vs the cheap tiered grid rate). The KPI renewable_fraction is below 0.50 because its denominator is total generation incl. grid imports, while the constraint enforces pv_ac/load >= 0.50.",
+  "notes": "Pure-SAMBA LP baseline. min_renewable_fraction=0.50 binds: at most half of the electricity used may come from the grid (2628 of 5256 kWh). Grid power is cheap, so the LP builds the least-cost PV and battery that meet it and no more.",
   "kpis": {
-    "npc": 15001.1924,
-    "lcoe": 0.154042,
-    "pv_kw": 1.6456,
-    "battery_kwh": 0.0,
-    "inverter_kw": 1.2401,
-    "annual_pv_kwh": 2737.5,
-    "renewable_fraction": 0.41794,
+    "npc": 25434.8177,
+    "lcoe": 0.261181,
+    "pv_kw": 3.2143,
+    "battery_kwh": 2.6779,
+    "inverter_kw": 1.8883,
+    "annual_pv_kwh": 5347.0622,
+    "renewable_fraction": 0.5,
     "annual_diesel_l": 0.0,
-    "total_emissions_kg": 1463.9918
+    "total_emissions_kg": 1051.2
   },
   "tolerances": {
     "npc": {
@@ -33,9 +33,9 @@
       "note": "+-15%"
     },
     "battery_kwh": {
-      "type": "absolute",
-      "value": 5.0,
-      "note": "+-5 kWh absolute - ref=0"
+      "type": "relative",
+      "value": 0.15,
+      "note": "\u00b115% \u2014 LP continuous sizing"
     },
     "inverter_kw": {
       "type": "relative",
