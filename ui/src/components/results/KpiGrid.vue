@@ -30,7 +30,16 @@ const cards = computed(() => {
   return [
     { label: "LCOE", unit: "/kWh", value: num(k?.lcoe) },
     { label: "NPC", unit: "", value: num(k?.npc) },
-    { label: "RE Fraction", unit: "%", value: pct(k?.renewable_fraction) },
+    {
+      label: "Renewable share of use",
+      unit: "%",
+      value: pct(k?.renewable_fraction),
+    },
+    {
+      label: "Renewable share incl. sales",
+      unit: "%",
+      value: pct(k?.renewable_fraction_with_sales),
+    },
     { label: "LPSP", unit: "%", value: pct(k?.lpsp) },
     { label: "CO₂", unit: "kg/yr", value: num(k?.total_emissions_kg) },
     { label: "PV", unit: "kW", value: sizeOf("pv") },
