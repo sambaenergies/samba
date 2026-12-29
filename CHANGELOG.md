@@ -45,6 +45,13 @@ are listed for history without comparison links.
   working directory.
 - `--time-limit`, `SAMBA_TIME_LIMIT` and the `time_limit_s` and `mip_gap` options now
   take effect. They were ignored, and every solve used 1,200 s and a 2% gap by default.
+- NPC, LCOE, `economics.json` and `sizing.csv` now include the capital, O&M,
+  replacement and salvage of heat pumps, thermal storage and EV chargers. They were
+  accepted but never counted, so heat pumps looked cheaper than they are. Results
+  change for scenarios with any of these components, including through default costs.
+- The cashflow table and `operating_cost` now include gas, and the table follows grid
+  price escalation, so the discounted table adds up to NPC.
+- The Pareto CSV has size columns for heat pumps, thermal storage and EV chargers.
 
 ## [6.0.1] - 2026-12-29
 
