@@ -56,10 +56,11 @@ SAMBA_PERSIST_JOBS=1 uv run samba serve
 
 CI runs via GitHub Actions (`.github/workflows/`):
 
-- **`ci.yml`** — on push / pull request: a backend matrix (Ubuntu + Windows ×
-  Python 3.11–3.13) running ruff lint + format check, mypy, and the pytest suite
+- **`ci.yml`** — on push / pull request: a backend matrix (Ubuntu on
+  Python 3.11–3.14, Windows on 3.11–3.12) running ruff lint + format check, mypy, and the pytest suite
   (which includes the schema-export drift test); plus a **UI** job (generated-type
-  drift gate, eslint, vue-tsc, vitest).
+  drift gate, eslint, vue-tsc, vitest). Path-gated jobs check the Tauri crate,
+  build these docs, and build the Docker image and query `/health`.
 - **`goldens.yml`** — nightly (and on `samba/**` / `tests/goldens/**` changes):
   the golden-scenario benchmark suite.
 

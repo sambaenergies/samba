@@ -29,6 +29,8 @@ are listed for history without comparison links.
   applies to the grid under `constraints.force_grid_disconnect`.
 - The monthly grid service charge is billed only when the site has an active grid
   connection.
+- The Docker image builds again: the `Dockerfile` did not copy `LICENSE`, which the
+  package metadata requires. CI now builds the image and checks `/health`.
 
 ## [6.0.0] - 2026-08-24
 
