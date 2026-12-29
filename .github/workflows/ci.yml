@@ -10,6 +10,12 @@ on:
   pull_request:
     branches: [main]
 
+# A new commit on a pull request cancels the run for the previous one.
+# Pushes to main get a group of their own, so every merge is tested to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     # Detect docs-only changes so the heavy jobs can skip without leaving a
