@@ -523,6 +523,115 @@ class TestComputeKpis:
 
 
 # ===========================================================================
+# Switched-off components
+# ===========================================================================
+
+
+class TestDisabledComponents:
+    """A component with ``enabled: false`` must be reported exactly as if absent."""
+
+    @staticmethod
+    def _blocks() -> dict[str, Any]:
+        from samba.scenario.models import (
+            EV,
+            PV,
+            Battery,
+            DieselGenerator,
+            GasSupply,
+            Grid,
+            HeatPump,
+            WindTurbine,
+        )
+
+        return {
+            "pv": PV(capacity_kw=10.0, capex_per_kw=1200.0, opex_per_kw_yr=15.0),
+            "battery": Battery(
+                capacity_kwh=20.0, power_kw=10.0, capex_per_kwh=400.0, opex_per_kwh_yr=5.0
+            ),
+            "wind_turbine": WindTurbine(
+                turbine_model="any", count=2, capex_per_unit=450_000.0, opex_per_unit_yr=10_000.0
+            ),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=8.0, capex_per_kw=500.0, opex_per_kw_yr=50.0, fuel_price_per_l=0.9
+            ),
+            "grid": Grid(capacity_kw=100.0, capex=5_000.0, opex_yr=300.0),
+            "ev": EV(capacity_kwh=60.0, max_charge_kw=7.0, capex=2_000.0),
+            "heat_pump": HeatPump(capex=8_000.0, model_name="any"),
+            "gas_supply": GasSupply(),
+        }
+
+    @staticmethod
+    def _run(components: dict[str, Any], **constraints: Any) -> tuple[Any, Any, pd.DataFrame]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, Constraints, DieselGenerator, Inverter
+
+        # The diesel set keeps the scenario valid when the block under test is absent.
+        base: dict[str, Any] = {
+            "inverter": Inverter(capex_per_kw=200.0),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=5.0, capex_per_kw=500.0, fuel_price_per_l=0.9
+            ),
+        }
+        scenario = _make_scenario().model_copy(
+            update={
+                "components": Components(**(base | components)),
+                "constraints": Constraints(**constraints),
+            }
+        )
+        tariff = _tariff_arrays()
+        tariff.service_charge = np.full(12, 25.0)
+        return compute_kpis(scenario, _dispatch_result({}, eload=np.full(8760, 1.0)), tariff)
+
+    @pytest.mark.parametrize(
+        "name", ["pv", "battery", "wind_turbine", "grid", "ev", "heat_pump", "gas_supply"]
+    )
+    def test_disabled_equals_absent(self, name: str) -> None:
+        off = self._blocks()[name].model_copy(update={"enabled": False})
+
+        kpis_off, econ_off, sizing_off = self._run({name: off})
+        kpis_none, econ_none, sizing_none = self._run({})
+
+        assert kpis_off == kpis_none
+        assert econ_off == econ_none
+        pd.testing.assert_frame_equal(sizing_off, sizing_none)
+
+    def test_disabled_diesel_equals_absent(self) -> None:
+        grid = self._blocks()["grid"]
+        off = self._blocks()["diesel_generator"].model_copy(update={"enabled": False})
+
+        result_off = self._run({"grid": grid, "diesel_generator": off})
+        result_none = self._run({"grid": grid, "diesel_generator": None})
+
+        assert result_off[:2] == result_none[:2]
+        pd.testing.assert_frame_equal(result_off[2], result_none[2])
+
+    def test_force_grid_disconnect_bills_no_grid_cost(self) -> None:
+        _, econ, sizing = self._run({"grid": self._blocks()["grid"]}, force_grid_disconnect=True)
+        _, econ_none, sizing_none = self._run({})
+
+        assert econ == econ_none
+        pd.testing.assert_frame_equal(sizing, sizing_none)
+
+    def test_no_service_charge_without_a_grid_connection(self) -> None:
+        _, econ, _ = self._run({})
+
+        assert econ["grid"]["annual_service_charge"] == 0.0
+        assert econ["grid"]["total_net_npv"] == 0.0
+
+    def test_enabled_components_are_still_billed(self) -> None:
+        blocks = self._blocks()
+        _, econ, sizing = self._run({k: blocks[k] for k in ("pv", "wind_turbine", "grid")})
+
+        assert econ["investment"]["pv"] == pytest.approx(12_000.0)
+        assert econ["investment"]["wind_turbine"] == pytest.approx(900_000.0)
+        assert econ["investment"]["total"] == pytest.approx(
+            12_000.0 + 900_000.0 + 5_000.0 + 2_500.0
+        )
+        assert econ["grid"]["annual_service_charge"] == pytest.approx(300.0)
+        assert {"pv", "wind_turbine", "grid"} <= set(sizing["component"])
+
+
+# ===========================================================================
 # samba.run_result.reader — RunResult round-trip
 # ===========================================================================
 
