@@ -67,25 +67,29 @@ weather:
 # ---------------------------------------------------------------------------
 load:
   # source options:
-  #   "hourly_csv"             — 8760-row CSV, one kW value per hour
-  #   "daily_csv"              — 24-row CSV (hourly kW); repeated for all 365 days
-  #   "monthly_total"          — 12 monthly kWh totals expanded via daily distribution
-  #   "monthly_hourly_average" — 12×24 matrix CSV expanded to 8760 h
-  #   "annual_hourly_average"  — 8760-row average profile scaled to annual total
-  #   "annual_daily_average"   — 24-row daily average repeated to 8760 h
-  #   "generic_monthly"        — monthly peak kW drives the generic_load algorithm
-  #   "generic_annual"         — annual kWh + monthly_peak list drives generic_load
-  #   "generic_annual_total"   — single annual kWh total; generic_load flat profile
-  #   "generic"                — fully parameterised generic_load call
+  #   "hourly_csv"             — csv_path: 8760 rows, one kW value per hour
+  #   "daily_csv"              — csv_path: 24 rows (hourly kW), repeated for all 365 days
+  #   "annual_hourly_average"  — csv_path: same as "hourly_csv"
+  #   "annual_daily_average"   — csv_path: same as "daily_csv"
+  #   "monthly_hourly_average" — csv_path: 12 rows (kW per month) or 288 (12 months × 24 hours)
+  #   "monthly_total"          — monthly_peak: constant power within each month
+  #   "generic_monthly"        — monthly_peak: generic shape scaled to each month's kWh
+  #   "generic_annual_total"   — annual_kwh: generic shape scaled to the annual kWh
+  #   "generic_annual"         — generic shape averaging 1 kW (8760 kWh/yr); set scale_factor
+  #   "generic"                — same as "generic_annual"
+  #   "template"               — template_name and annual_kwh: built-in building shape
+  # Each source needs the fields named above, and rejects the ones that belong to other sources.
   source: "hourly_csv"
-  csv_path: "content/load_residential_8760.csv"              # required for all *_csv and *_hourly_average sources
+  csv_path: "content/load_residential_8760.csv"              # one column, no header row
 
   # Multiply every value by this factor after loading (1.0 = no scaling)
   scale_factor: 1.0
 
-  # Optional — required only for certain generic_* sources
-  # daily_profile: null        # list of exactly 24 float values (kWh per hour)
-  # monthly_peak: null         # list of exactly 12 float values (kW)
+  # Only for the sources that use them (see above)
+  # monthly_peak: null         # list of exactly 12 monthly totals (kWh)
+  # annual_kwh: null           # float; target annual energy (kWh)
+  # template_name: null        # "residential" | "commercial" | "industrial"
+  # peak_month: "January"      # generic_* and generic: "July" = summer peak, "January" = winter peak
 
 # ---------------------------------------------------------------------------
 # Components

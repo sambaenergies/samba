@@ -1240,6 +1240,11 @@
         "template_name": {
           "anyOf": [
             {
+              "enum": [
+                "residential",
+                "commercial",
+                "industrial"
+              ],
               "type": "string"
             },
             {

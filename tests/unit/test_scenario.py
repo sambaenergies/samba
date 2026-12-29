@@ -277,6 +277,74 @@ class TestValidationErrors:
         with pytest.raises(ValidationError, match="sell"):
             Scenario.model_validate(d)
 
+    @pytest.mark.parametrize(
+        ("source", "missing"),
+        [
+            ("hourly_csv", "csv_path"),
+            ("daily_csv", "csv_path"),
+            ("monthly_hourly_average", "csv_path"),
+            ("annual_hourly_average", "csv_path"),
+            ("annual_daily_average", "csv_path"),
+            ("monthly_total", "monthly_peak"),
+            ("generic_monthly", "monthly_peak"),
+            ("generic_annual_total", "annual_kwh"),
+            ("template", "template_name"),
+        ],
+    )
+    def test_load_source_requires_its_field(self, source: str, missing: str) -> None:
+        with pytest.raises(ValueError, match=f"{missing} is required when load.source='{source}'"):
+            Load.model_validate({"source": source})
+
+    def test_template_load_requires_annual_kwh(self) -> None:
+        with pytest.raises(ValueError, match="annual_kwh is required when load.source='template'"):
+            Load(source="template", template_name="residential")
+
+    @pytest.mark.parametrize(
+        ("load", "message"),
+        [
+            (
+                {"source": "generic_annual", "annual_kwh": 5000.0},
+                "annual_kwh is not used when load.source='generic_annual'. "
+                "Remove it, or use source 'generic_annual_total' or 'template'",
+            ),
+            (
+                {"source": "generic", "monthly_peak": [1.0] * 12},
+                "monthly_peak is not used when load.source='generic'. "
+                "Remove it, or use source 'monthly_total' or 'generic_monthly'",
+            ),
+            (
+                {"source": "generic", "daily_profile": [1.0] * 24},
+                "daily_profile is not used when load.source='generic'. "
+                "Remove it, or put the 24 values in a CSV file and use source 'daily_csv'",
+            ),
+            (
+                {"source": "hourly_csv", "csv_path": "l.csv", "peak_month": "July"},
+                "peak_month is not used when load.source='hourly_csv'. Remove it, or use source "
+                "'generic_monthly' or 'generic_annual' or 'generic_annual_total' or 'generic'",
+            ),
+            (
+                {"source": "hourly_csv", "csv_path": "l.csv", "template_name": "residential"},
+                "template_name is not used when load.source='hourly_csv'. "
+                "Remove it, or use source 'template'",
+            ),
+        ],
+    )
+    def test_load_field_the_source_ignores_is_rejected(
+        self, load: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(ValueError) as exc:
+            Load.model_validate(load)
+        assert message in str(exc.value)
+
+    def test_every_unused_load_field_is_reported(self) -> None:
+        with pytest.raises(ValueError, match="csv_path is not used.*; annual_kwh is not used"):
+            Load(source="generic", csv_path="l.csv", annual_kwh=1.0)
+
+    def test_load_fields_written_out_with_their_defaults_are_accepted(self) -> None:
+        """The UI and dump_scenario write every field, used or not."""
+        load = Load(source="hourly_csv", csv_path="l.csv")
+        assert Load.model_validate(load.model_dump()) == load
+
     def test_unknown_turbine_model_lists_the_known_ones(self) -> None:
         from pydantic import ValidationError
 

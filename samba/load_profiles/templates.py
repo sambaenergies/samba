@@ -12,13 +12,17 @@ seasonal factors. They are representative, not metered ground truth.
 
 from __future__ import annotations
 
+from typing import get_args
+
 import numpy as np
+
+from samba.scenario.models._scenario import LoadTemplate
 
 __all__ = ["TEMPLATE_NAMES", "build_template_profile", "build_load_from_template"]
 
 HOURS_PER_YEAR = 8760
 
-TEMPLATE_NAMES = ("residential", "commercial", "industrial")
+TEMPLATE_NAMES: tuple[str, ...] = get_args(LoadTemplate)
 
 
 def _calendar() -> tuple[np.ndarray, np.ndarray, np.ndarray]:

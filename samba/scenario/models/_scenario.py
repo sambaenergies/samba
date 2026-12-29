@@ -30,15 +30,23 @@ __all__ = [
 ]
 
 # ---------------------------------------------------------------------------
-# Load source constants (used in Load.source validator)
+# Which fields each Load.source uses (checked in the Load validator)
 # ---------------------------------------------------------------------------
 
-_LOAD_CSV_SOURCES = {
-    "hourly_csv",
-    "daily_csv",
-    "monthly_hourly_average",
-    "annual_hourly_average",
-    "annual_daily_average",
+LoadTemplate = Literal["residential", "commercial", "industrial"]
+
+_LOAD_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "hourly_csv": ("csv_path",),
+    "daily_csv": ("csv_path",),
+    "monthly_total": ("monthly_peak",),
+    "monthly_hourly_average": ("csv_path",),
+    "annual_hourly_average": ("csv_path",),
+    "annual_daily_average": ("csv_path",),
+    "generic_monthly": ("monthly_peak",),
+    "generic_annual": (),
+    "generic_annual_total": ("annual_kwh",),
+    "generic": (),
+    "template": ("template_name", "annual_kwh"),
 }
 
 
@@ -229,27 +237,23 @@ class Load(BaseModel):
     source: Literal[
         "hourly_csv",  # 8 760-row CSV, one kW value per hour
         "daily_csv",  # 24-row CSV; repeated for all 365 days
-        "monthly_total",  # 12 monthly kWh totals; expanded via daily distribution
-        "monthly_hourly_average",  # 12x24 matrix CSV; expanded to 8 760 h
-        "annual_hourly_average",  # 8 760-row annual average profile; scaled to annual total
-        "annual_daily_average",  # 24-row daily average; repeated to 8 760 h
-        "generic_monthly",  # monthly peak (kW) drives generic_load algorithm
-        "generic_annual",  # annual kWh + monthly_peak list drives generic_load
-        "generic_annual_total",  # single annual kWh total; generic_load flat profile
-        "generic",  # fully parameterised generic_load call
+        "monthly_total",  # 12 monthly kWh totals; constant power within each month
+        "monthly_hourly_average",  # CSV with 12 monthly kW values, or 288 (12 months x 24 hours)
+        "annual_hourly_average",  # 8 760-row CSV, one kW value per hour
+        "annual_daily_average",  # 24-row daily average CSV; repeated to 8 760 h
+        "generic_monthly",  # generic shape scaled to 12 monthly kWh totals
+        "generic_annual",  # generic shape averaging 1 kW (8 760 kWh/yr); use scale_factor
+        "generic_annual_total",  # generic shape scaled to annual_kwh
+        "generic",  # same as generic_annual
         "template",  # built-in residential/commercial/industrial shape scaled to annual_kwh
     ]
-    csv_path: str | None = None
-    template_name: str | None = None  # required when source='template'
-    daily_profile: list[float] | None = None  # 24 hourly kWh values
-    monthly_peak: list[float] | None = None  # 12 monthly peak kW values
+    csv_path: str | None = None  # required by the CSV sources
+    template_name: LoadTemplate | None = None  # required when source='template'
+    daily_profile: list[float] | None = None  # not used by any source
+    monthly_peak: list[float] | None = None  # 12 monthly totals [kWh], despite the name
     scale_factor: float = 1.0
-    annual_kwh: float | None = (
-        None  # target annual energy [kWh]; used when source='generic_annual_total'
-    )
-    peak_month: str = (
-        "January"  # peak demand month for generic load profiles (e.g. 'July' for summer climates)
-    )
+    annual_kwh: float | None = None  # target annual energy [kWh]
+    peak_month: str = "January"  # generic sources: "July" = summer peak, "January" = winter peak
     # Thermal load configuration (Phase 19+)
     thermal: ThermalLoad | None = None
 
@@ -269,11 +273,41 @@ class Load(BaseModel):
 
     @model_validator(mode="after")
     def _check_source_fields(self) -> Load:
-        if self.source in _LOAD_CSV_SOURCES and self.csv_path is None:
-            raise ValueError(f"csv_path is required when load.source='{self.source}'")
-        if self.source == "generic_annual_total" and self.annual_kwh is None:
-            raise ValueError("annual_kwh is required when load.source='generic_annual_total'")
+        required = _LOAD_REQUIRED_FIELDS[self.source]
+        for name in required:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} is required when load.source='{self.source}'")
+
+        # A value equal to the default cannot be told from an omitted one: the UI
+        # and dump_scenario write every field out.
+        unused = [
+            name
+            for name in ("csv_path", "template_name", "daily_profile", "monthly_peak", "annual_kwh")
+            if name not in required and getattr(self, name) is not None
+        ]
+        if not self.source.startswith("generic") and self.peak_month != "January":
+            unused.append("peak_month")
+        if unused:
+            raise ValueError(
+                "; ".join(
+                    f"{name} is not used when load.source='{self.source}'. "
+                    f"Remove it, or {self._alternative(name)}"
+                    for name in unused
+                )
+            )
         return self
+
+    @staticmethod
+    def _alternative(name: str) -> str:
+        """Say how to make the load use the field *name*."""
+        if name == "daily_profile":
+            return "put the 24 values in a CSV file and use source 'daily_csv'"
+        users = [
+            source
+            for source, required in _LOAD_REQUIRED_FIELDS.items()
+            if name in required or (name == "peak_month" and source.startswith("generic"))
+        ]
+        return "use source " + " or ".join(repr(source) for source in users)
 
 
 # ---------------------------------------------------------------------------

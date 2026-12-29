@@ -111,6 +111,24 @@ additions below.
 
 Electrical load specification.
 
+Each `source` needs certain fields and rejects the ones it does not use:
+
+| `source` | Needs | Load |
+|---|---|---|
+| `hourly_csv`, `annual_hourly_average` | `csv_path` | 8760 rows, one kW value per hour |
+| `daily_csv`, `annual_daily_average` | `csv_path` | 24 rows, one kW value per hour, repeated every day |
+| `monthly_hourly_average` | `csv_path` | 12 rows, one average kW value per month, or 288 rows: 24 hourly kW values for January, then February, and so on |
+| `monthly_total` | `monthly_peak` | 12 monthly totals, spread evenly over each month |
+| `generic_monthly` | `monthly_peak` | Generic shape, scaled to 12 monthly totals |
+| `generic_annual_total` | `annual_kwh` | Generic shape, scaled to an annual total |
+| `generic_annual`, `generic` | — | Generic shape averaging 1 kW (8760 kWh a year) |
+| `template` | `template_name`, `annual_kwh` | [Built-in building shape](#loadsource-template) |
+
+- `scale_factor` (default 1.0) multiplies the load from any source.
+- `peak_month` applies to the generic sources: `"January"` (the default) peaks in
+  winter and `"July"` in summer.
+- `monthly_peak` holds 12 monthly totals in **kWh**, despite its name.
+
 ### `source: "hourly_csv"`
 
 ```yaml
@@ -120,30 +138,21 @@ load:
   scale_factor: 1.0            # optional multiplier applied after loading
 ```
 
-### `source: "daily_profile"`
+Load files have one column and no header row. SAMBA rejects a file with more columns,
+such as an hour number or a timestamp next to the load.
+
+### `source: "monthly_total"`
 
 ```yaml
 load:
-  source: "daily_profile"
-  daily_profile: [0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.6, 1.0, 1.0, 0.9,
-                  0.8, 0.8, 0.7, 0.7, 0.7, 0.8, 1.0, 1.0, 0.9, 0.8,
-                  0.7, 0.6, 0.5, 0.4]   # 24 values, relative shape
-  scale_factor: 2.5   # kW at peak; scales the normalised profile
-```
-
-### `source: "monthly_peak"`
-
-```yaml
-load:
-  source: "monthly_peak"
-  monthly_peak: [2.0, 2.1, 2.3, 2.5, 2.8, 3.2,
-                 3.4, 3.2, 2.8, 2.5, 2.2, 2.0]   # 12 monthly peak values [kW]
+  source: "monthly_total"
+  monthly_peak: [620, 560, 540, 480, 450, 470,
+                 520, 530, 470, 480, 540, 610]   # 12 monthly totals [kWh]
 ```
 
 ### `source: "generic_annual_total"`
 
-Generates a generic load shape (summer peak) and scales it to a specified annual
-total.
+Generates a generic load shape and scales it to a specified annual total.
 
 ```yaml
 load:
@@ -154,7 +163,8 @@ load:
 
 ### `source: "generic_annual"`
 
-Normalised generic shape; `scale_factor` controls absolute output.
+Generic shape averaging 1 kW, or 8760 kWh a year; `scale_factor` controls the total.
+To set the total in kWh, use `generic_annual_total`.
 
 ```yaml
 load:
@@ -537,23 +547,23 @@ load:
     source: "degree_day"            # "csv" | "degree_day"
 
     # --- degree_day source ---
-    ua_kw_per_degC: 0.5             # building UA value [kW/°C]; required for degree_day
+    building_ua_kw_per_k: 0.5       # building UA value [kW/°C]; required for degree_day
     heating_setpoint_c: 20.0        # indoor heating setpoint [°C]
     cooling_setpoint_c: 26.0        # indoor cooling setpoint [°C]
 
     # --- csv source ---
-    heating_csv: "heating.csv"      # path to 1-column CSV (header + 8760 rows) [kW_th]
-    cooling_csv: "cooling.csv"      # optional; omit for heating-only scenarios
+    heating_csv_path: "heating.csv" # path to 1-column CSV (header + 8760 rows) [kW_th]
+    cooling_csv_path: "cooling.csv" # optional; omit for heating-only scenarios
 ```
 
 | Field | Default | Notes |
 |---|---|---|
-| `source` | — | Required. `"csv"` or `"degree_day"`. |
-| `ua_kw_per_degC` | — | Required for `degree_day`. Building fabric conductance. |
+| `source` | `"csv"` | `"csv"` or `"degree_day"`. |
+| `building_ua_kw_per_k` | — | Required for `degree_day`. Building fabric conductance. |
 | `heating_setpoint_c` | `20.0` | Indoor heating setpoint [°C]. |
-| `cooling_setpoint_c` | `26.0` | Indoor cooling setpoint [°C]. |
-| `heating_csv` | — | Required for `csv` source. Relative to scenario YAML location. |
-| `cooling_csv` | `null` | Optional. Omit for heating-only. |
+| `cooling_setpoint_c` | `24.0` | Indoor cooling setpoint [°C]. |
+| `heating_csv_path` | `null` | The `csv` source needs this, `cooling_csv_path` or both. Relative to scenario YAML location. |
+| `cooling_csv_path` | `null` | Omit for heating-only. |
 
 ---
 

@@ -29,17 +29,31 @@ HOURS_IN_YEAR = 8760
 # ---------------------------------------------------------------------------
 
 
+def single_column(
+    df: pd.DataFrame, path: str | pathlib.Path, field: str, header: str
+) -> np.ndarray:
+    """Return the only column of the load file *df*.
+
+    *field* names its scenario setting and *header* says whether the file has a header row.
+
+    Raises ''ValueError'' if there are more, rather than guess which one is the load.
+    """
+    df = df.dropna(axis="columns", how="all")  # a trailing comma adds an empty column
+    if df.shape[1] != 1:
+        raise ValueError(
+            f"{field}: '{path}' has {df.shape[1]} columns but must have one: the load, "
+            f"one value per row {header}. Remove the others, such as hour numbers or timestamps."
+        )
+    values: np.ndarray = df.iloc[:, 0].to_numpy(dtype=np.float64)
+    return values
+
+
 def _read_csv_1d(path: pathlib.Path, expected_rows: int | None) -> np.ndarray:
     """Read a single-column CSV.  Raises ''ValueError'' if row count mismatches."""
-    df = pd.read_csv(path, header=None)
-    if df.shape[1] != 1:
-        # Allow first column only if there are extra columns
-        arr = df.iloc[:, 0].to_numpy(dtype=np.float64)
-    else:
-        arr = df.iloc[:, 0].to_numpy(dtype=np.float64)
+    arr = single_column(pd.read_csv(path, header=None), path, "load.csv_path", "with no header row")
     if expected_rows is not None and len(arr) != expected_rows:
         raise ValueError(f"CSV '{path}' must have exactly {expected_rows} rows; found {len(arr)}.")
-    return np.asarray(arr, dtype=np.float64)
+    return arr
 
 
 def _resolve_csv_path(csv_path: str, base_dir: pathlib.Path | None) -> pathlib.Path:

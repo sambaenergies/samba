@@ -128,6 +128,58 @@ class TestExpandRowCountValidation:
 
 
 # ---------------------------------------------------------------------------
+# Load CSVs must have a single column
+# ---------------------------------------------------------------------------
+
+
+class TestSingleColumn:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "\n".join(f"{h},0.6" for h in range(8760)),
+            "timestamp,kw\n" + "\n".join(f"2025-01-01 {h % 24}:00,0.6" for h in range(8760)),
+        ],
+        ids=["hour index", "timestamp with header"],
+    )
+    def test_two_column_load_is_rejected(self, tmp_path: pathlib.Path, text: str) -> None:
+        """The first column, an hour index, used to be read as the load."""
+        from samba.load_profiles import expand_load
+        from samba.scenario.models import Load
+
+        (tmp_path / "load.csv").write_text(text)
+        load = Load(source="hourly_csv", csv_path="load.csv")
+        with pytest.raises(ValueError, match=r"load.csv_path: .*load.csv' has 2 columns") as exc:
+            expand_load(load, base_dir=tmp_path)
+        assert "Remove the others, such as hour numbers or timestamps" in str(exc.value)
+
+    def test_twelve_by_24_matrix_is_rejected(self, tmp_path: pathlib.Path) -> None:
+        """Its first column used to be read as 12 monthly averages."""
+        from samba.load_profiles import expand_load
+        from samba.scenario.models import Load
+
+        (tmp_path / "m.csv").write_text("\n".join([",".join(["1.0"] * 24)] * 12))
+        with pytest.raises(ValueError, match="has 24 columns"):
+            expand_load(Load(source="monthly_hourly_average", csv_path="m.csv"), base_dir=tmp_path)
+
+    def test_trailing_comma_is_not_a_second_column(self, tmp_path: pathlib.Path) -> None:
+        from samba.load_profiles import expand_load
+        from samba.scenario.models import Load
+
+        (tmp_path / "d.csv").write_text("0.6,\n" * 24)
+        arr = expand_load(Load(source="daily_csv", csv_path="d.csv"), base_dir=tmp_path)
+        assert np.all(arr == 0.6)
+
+    @pytest.mark.parametrize("field", ["heating_csv_path", "cooling_csv_path"])
+    def test_two_column_thermal_load_is_rejected(self, tmp_path: pathlib.Path, field: str) -> None:
+        from samba.load_profiles.thermal import load_thermal_loads
+        from samba.scenario.models import ThermalLoad
+
+        (tmp_path / "t.csv").write_text("hour,kw_th\n" + "\n".join(f"{h},5" for h in range(8760)))
+        with pytest.raises(ValueError, match=f"load.thermal.{field}: .*has 2 columns"):
+            load_thermal_loads(ThermalLoad(source="csv", **{field: "t.csv"}), base_dir=tmp_path)
+
+
+# ---------------------------------------------------------------------------
 # expand_load — monthly_total source
 # ---------------------------------------------------------------------------
 

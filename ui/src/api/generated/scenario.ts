@@ -170,7 +170,7 @@ export type Source =
   | "generic_annual_total"
   | "generic"
   | "template";
-export type TemplateName = string | null;
+export type TemplateName = ("residential" | "commercial" | "industrial") | null;
 export type BuildingUaCoolKwPerK = number | null;
 export type BuildingUaKwPerK = number | null;
 export type CoolingCsvPath = string | null;
