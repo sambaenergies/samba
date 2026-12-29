@@ -337,7 +337,8 @@ export interface DieselGenerator {
  *
  * The EV battery is modeled as a :class:'solph.components.GenericStorage' on
  * the AC bus with time-varying charge/discharge bounds derived from a
- * presence schedule.  V2G discharge earns sell-tariff revenue when enabled.
+ * presence schedule.  V2G discharge, when enabled, supplies the site or is
+ * exported; only exported energy earns the sell rate.
  */
 export interface EV {
   arrival_hour?: ArrivalHour;

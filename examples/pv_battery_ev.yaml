@@ -123,9 +123,9 @@ components:
     soc_departure: 0.80             # must leave with ≥ 80 % SOC
     soc_arrival: 0.30               # returns with ~30 % (after commute)
 
-    # Charging efficiency round-trip
+    # Efficiencies, each one-way
     charge_efficiency: 0.92
-    discharge_efficiency: 0.92      # used only when V2G is enabled
+    discharge_efficiency: 0.92      # applies to driving and V2G
     self_discharge_rate: 0.000      # EV traction battery: negligible
 
     # V2G — set to true to allow bidirectional discharge to the grid
