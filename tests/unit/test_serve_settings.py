@@ -114,4 +114,5 @@ def test_app_started_directly_rejects_it_without_a_traceback() -> None:
         text=True,
     )
     assert result.returncode == 1
-    assert result.stderr.strip() == "SAMBA_MAX_CONCURRENT must be at least 1, got 0."
+    assert "SAMBA_MAX_CONCURRENT must be at least 1, got 0." in result.stderr
+    assert "Traceback" not in result.stderr
