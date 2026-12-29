@@ -275,8 +275,6 @@ def test_lcoe_divides_by_load_served() -> None:
 #
 # A gas boiler burns 2 kWh an hour at 0.04. Grid energy prices rise 2% a year, on
 # top of inflation, from the first year on. The monthly service charge does not.
-# The docs call the escalation rate nominal, which would be lower: #147 is to decide,
-# and may change the NPC and grid cost below.
 _WIND = _HOUR < 10
 _BATTERY = (_HOUR >= 10) & (_HOUR < 14)
 _GRID_HOURS = _HOUR >= 14
