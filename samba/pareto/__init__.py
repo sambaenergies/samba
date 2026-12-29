@@ -5,8 +5,9 @@
 
 The :func:'~samba.pareto.sweep.run_pareto_sweep' function runs the SAMBA
 optimisation N times with varying ''emissions_weight'' (carbon price, $/kg
-CO2) values, collects the resulting ''(NPC, LEM)'' pairs, and returns the
-non-dominated subset as a list of :class:'~samba.pareto.sweep.ParetoPoint'.
+CO2) values and returns every point as a
+:class:`~samba.pareto.sweep.ParetoPoint`.  Points that another point beats on NPC
+and total emissions are marked ``dominated``.
 
 **Important:** This is a *weighted-sum approximation* of the Pareto front, not
 a true multi-objective solve.  Non-convex regions of the true Pareto frontier
