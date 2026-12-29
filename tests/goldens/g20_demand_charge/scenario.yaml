@@ -34,6 +34,7 @@ components:
     capex_per_kw: 300.0
   grid:
     capacity_kw: 100.0
+    emission_factor_kg_per_kwh: 0.4
     export_allowed: true
     export_capacity_kw: 50.0
 tariff:

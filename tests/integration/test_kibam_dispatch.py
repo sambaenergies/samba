@@ -128,7 +128,9 @@ class TestKiBaMBasic:
             }
         )
         dr = _compile_and_solve(scenario)
-        assert dr is not None
+        assert len(dr.dispatch) == _N
+        assert float(dr.dispatch["unmet_load"].sum()) == pytest.approx(0.0, abs=1e-3)
+        assert float(dr.dispatch["batt_discharge"].sum()) > 0.0
 
     @skip_no_solver
     def test_kibam_battery_columns_present(self) -> None:

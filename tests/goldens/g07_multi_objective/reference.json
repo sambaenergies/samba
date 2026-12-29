@@ -21,13 +21,13 @@
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -51,18 +51,18 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "\u00b10.05 absolute"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "relative",
       "value": 0.2,
-      "note": "\u00b120% \u2014 small diesel consumption, sensitive to LP optimum"
+      "note": "\u00b120% \u2014 equally cheap dispatches differ by up to 16% in generator running hours, and so in no-load fuel"
     },
     "total_emissions_kg": {
       "type": "relative",
       "value": 0.2,
-      "note": "\u00b120% \u2014 proportional to diesel"
+      "note": "\u00b120% \u2014 equally cheap dispatches differ by up to 16% in generator running hours, and so in no-load fuel"
     },
     "dg_operating_hours": {
       "type": "absolute",

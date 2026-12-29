@@ -93,6 +93,7 @@ components:
 
   grid:
     capacity_kw: 20.0
+    emission_factor_kg_per_kwh: 0.4
 
 tariff:
   buy:

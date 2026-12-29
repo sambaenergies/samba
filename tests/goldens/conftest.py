@@ -16,11 +16,12 @@ subdirectory per scenario::
     │   └── reference.json
     ...
 
-All benchmark tests are tagged ``@pytest.mark.benchmark`` so they can be
-selected or deselected without affecting the fast unit-test suite::
+The full set is tagged ``@pytest.mark.benchmark`` so it can be selected or
+deselected without affecting the default run, which solves only the few scenarios
+in ``test_fast_golden_kpis``::
 
     pytest tests/goldens/ -v                       # run all golden tests
-    pytest tests/ -m "not benchmark"               # skip golden tests
+    pytest tests/ -m "not benchmark"               # default run
     pytest tests/goldens/ -m benchmark -v          # only golden tests
 """
 
@@ -148,7 +149,7 @@ def assert_within_tolerance(
             else:
                 deviation = abs(samba_value - ref_value) / abs(ref_value)
                 passed = deviation <= tol_value
-                deviation_str = f"{deviation:.1%} deviation (tol={tol_value:.0%})"
+                deviation_str = f"{deviation:.2%} deviation (tol={tol_value:.1%})"
         elif tol_type == "absolute":
             deviation = abs(samba_value - ref_value)
             passed = deviation <= tol_value
