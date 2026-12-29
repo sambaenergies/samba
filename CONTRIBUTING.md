@@ -172,7 +172,10 @@ Merge the version bump, wait for `CI` to pass on `main`, then tag that commit
 Dispatching the workflow by hand from a branch runs the same smoke test and
 publishes to TestPyPI, without the CI and tag checks.
 
-To run the smoke test locally:
+`install-check.yml` repeats the smoke test every Monday with the newest
+dependencies `pyproject.toml` allows, for a build of `main` and for the release
+on PyPI. If only the PyPI jobs fail, users are affected until the next release.
+To run it locally:
 
 ```bash
 uv run --no-project --isolated --with "samba-core[cli]" \
