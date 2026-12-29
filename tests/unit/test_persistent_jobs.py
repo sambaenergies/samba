@@ -5,9 +5,16 @@
 
 from __future__ import annotations
 
+import sqlite3
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from samba_service.app import app
 from samba_service.jobs import JobStatus
 from samba_service.persistent_jobs import PersistentJobStore
 
@@ -114,3 +121,90 @@ class TestExpiry:
         store.create("pending")  # no completed_at
         assert store.expire_old(ttl_hours=0.0) == 0
         assert store.get("pending") is not None
+
+
+class TestInterruptedJobs:
+    def test_unfinished_jobs_of_a_stopped_server_fail(self, tmp_path: Path) -> None:
+        old = _store(tmp_path)
+        old.create("queued")
+        old.create("running")
+        old.update("running", status=JobStatus.RUNNING, started_at=datetime.now(UTC))
+        old.create("done")
+        old.update("done", status=JobStatus.COMPLETED, completed_at=datetime.now(UTC))
+        old.close()
+
+        new = _store(tmp_path)
+        assert new.fail_interrupted() == 2
+        for run_id in ("queued", "running"):
+            job = new.get(run_id)
+            assert job is not None and job.status == JobStatus.FAILED
+            assert job.completed_at is not None
+            assert "submit it again" in (job.error or "")
+        done = new.get("done")
+        assert done is not None and done.status == JobStatus.COMPLETED and done.error is None
+        assert not list(tmp_path.glob("*.lock"))
+
+    def test_jobs_of_a_live_server_are_left_alone(self, tmp_path: Path) -> None:
+        """A second process owns the job; it is interrupted only once killed."""
+        script = (
+            "import sys, time\n"
+            "from samba_service.persistent_jobs import PersistentJobStore\n"
+            "store = PersistentJobStore(sys.argv[1])\n"
+            "store.create('theirs')\n"
+            "print('ready', flush=True)\n"
+            "time.sleep(600)\n"
+        )
+        other = subprocess.Popen(
+            [sys.executable, "-c", script, str(tmp_path / "jobs.db")],
+            cwd=Path(__file__).parents[2],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            assert other.stdout is not None and other.stdout.readline() == "ready\n"
+            store = _store(tmp_path)
+            store.create("ours")
+            assert store.fail_interrupted() == 0
+            theirs = store.get("theirs")
+            assert theirs is not None and theirs.status == JobStatus.PENDING
+        finally:
+            other.kill()
+            other.communicate()
+
+        assert store.fail_interrupted() == 1
+        theirs, ours = store.get("theirs"), store.get("ours")
+        assert theirs is not None and theirs.status == JobStatus.FAILED
+        assert ours is not None and ours.status == JobStatus.PENDING
+
+    def test_database_from_an_older_version(self, tmp_path: Path) -> None:
+        conn = sqlite3.connect(tmp_path / "jobs.db")
+        conn.execute(
+            "CREATE TABLE jobs (run_id TEXT PRIMARY KEY, status TEXT NOT NULL, "
+            "submitted_at TEXT NOT NULL, started_at TEXT, completed_at TEXT, "
+            "run_dir TEXT, error TEXT, kpis TEXT, sizing TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO jobs (run_id, status, submitted_at) VALUES ('old', 'running', ?)",
+            (datetime.now(UTC).isoformat(),),
+        )
+        conn.commit()
+        conn.close()
+
+        store = _store(tmp_path)
+        assert store.fail_interrupted() == 1
+        job = store.get("old")
+        assert job is not None and job.status == JobStatus.FAILED
+
+    def test_service_startup_cleans_up(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        old = _store(tmp_path)
+        old.create("run-1")
+        old.close()
+
+        store = _store(tmp_path)
+        monkeypatch.setattr("samba_service.app.store", store)
+        monkeypatch.setattr("samba_service.jobs.store", store)
+        with TestClient(app) as client:
+            assert client.get("/health").json()["active_jobs"] == 0
+            assert client.get("/api/v1/jobs/run-1").json()["status"] == "failed"

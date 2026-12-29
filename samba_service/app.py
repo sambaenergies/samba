@@ -88,7 +88,9 @@ _ALLOWED_ARTIFACTS: frozenset[str] = frozenset(
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """FastAPI lifespan handler: initialise executor on startup, shut it down."""
+    """FastAPI lifespan handler: clean up after a crash, then run the executor."""
+    if interrupted := store.fail_interrupted():
+        log.warning("Marked %d interrupted job(s) as failed.", interrupted)
     _jobs.init_executor(config.max_concurrent)
     log.info(
         "SAMBA service started (solver=%s, max_concurrent=%d).",

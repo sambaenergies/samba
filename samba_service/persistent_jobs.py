@@ -8,19 +8,25 @@ public interface (``create``/``get``/``update``/``remove``/``list_all``/
 ``expire_old``).  Job records survive a service restart, so a client polling a
 ``run_id`` after a redeploy / pod eviction still gets its status and artifacts.
 
+Several server processes may share one database.  Each job records which of them
+owns it, and an owner holds a lock file for as long as its process lives, so a
+starting server can tell interrupted jobs from ones another server is running.
+
 The default in-memory store is used unless ``SAMBA_PERSIST_JOBS`` is enabled
 (see :mod:`samba_service.config`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from samba_service.jobs import Job, JobStatus, JobStore
+from samba_service.jobs import INTERRUPTED, Job, JobStatus, JobStore
 
 __all__ = ["PersistentJobStore"]
 
@@ -34,6 +40,7 @@ _COLUMNS = (
     "error",
     "kpis",
     "sizing",
+    "owner",
 )
 
 
@@ -56,6 +63,8 @@ class PersistentJobStore(JobStore):
         # threads share this connection; all access is serialised by self._lock.
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._owner = uuid.uuid4().hex
+        self._owner_lock: sqlite3.Connection | None = None
         self._create_schema()
 
     def _create_schema(self) -> None:
@@ -71,11 +80,54 @@ class PersistentJobStore(JobStore):
                     run_dir      TEXT,
                     error        TEXT,
                     kpis         TEXT,
-                    sizing       TEXT
+                    sizing       TEXT,
+                    owner        TEXT
                 )
                 """
             )
+            columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+            if "owner" not in columns:  # database from an older version
+                # Another server starting now may add the column first.
+                with contextlib.suppress(sqlite3.OperationalError):
+                    self._conn.execute("ALTER TABLE jobs ADD COLUMN owner TEXT")
             self._conn.commit()
+
+    # ------------------------------------------------------------------
+    # Ownership
+    # ------------------------------------------------------------------
+
+    def _lock_path(self, owner: str) -> Path:
+        return self.db_path.with_name(f"{self.db_path.name}.{owner}.lock")
+
+    def _hold_owner_lock(self) -> None:
+        """Lock this server's lock file until the process ends.
+
+        The file is an empty SQLite database held in an exclusive transaction.
+        That is a file lock which works on every platform, wherever ''jobs.db''
+        itself does, and the operating system drops it even after a crash.
+        """
+        if self._owner_lock is None:
+            lock = sqlite3.connect(
+                str(self._lock_path(self._owner)), check_same_thread=False, isolation_level=None
+            )
+            lock.execute("BEGIN EXCLUSIVE")
+            self._owner_lock = lock
+
+    def _is_alive(self, owner: str) -> bool:
+        """Return whether the server process *owner* still holds its lock."""
+        path = self._lock_path(owner)
+        if not path.exists():
+            return False
+        try:
+            probe = sqlite3.connect(
+                f"{path.resolve().as_uri()}?mode=rw", uri=True, timeout=0, isolation_level=None
+            )
+            with contextlib.closing(probe):
+                probe.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError:
+            # Locked, or unreadable, in which case leave its jobs alone.
+            return path.exists()
+        return False
 
     # ------------------------------------------------------------------
     # Row <-> Job serialisation
@@ -110,11 +162,12 @@ class PersistentJobStore(JobStore):
         }
 
     def _upsert(self, job: Job) -> None:
+        self._hold_owner_lock()
         cols = ", ".join(_COLUMNS)
         placeholders = ", ".join(f":{c}" for c in _COLUMNS)
         self._conn.execute(
             f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
-            self._job_to_params(job),
+            {**self._job_to_params(job), "owner": self._owner},
         )
         self._conn.commit()
 
@@ -185,7 +238,38 @@ class PersistentJobStore(JobStore):
                 self._conn.commit()
         return len(evict)
 
+    def fail_interrupted(self) -> int:
+        """Mark unfinished jobs whose server is gone as failed."""
+        unfinished = (JobStatus.PENDING.value, JobStatus.RUNNING.value)
+        failed = 0
+        with self._lock:
+            owners = [row["owner"] for row in self._conn.execute("SELECT DISTINCT owner FROM jobs")]
+            for owner in owners:
+                # No owner: written by a version that did not record one.
+                if owner is not None and (owner == self._owner or self._is_alive(owner)):
+                    continue
+                cur = self._conn.execute(
+                    "UPDATE jobs SET status = ?, completed_at = ?, error = ? "
+                    "WHERE owner IS ? AND status IN (?, ?)",
+                    (
+                        JobStatus.FAILED.value,
+                        _dt_to_str(datetime.now(UTC)),
+                        INTERRUPTED,
+                        owner,
+                        *unfinished,
+                    ),
+                )
+                failed += cur.rowcount
+                if owner is not None:
+                    with contextlib.suppress(OSError):
+                        self._lock_path(owner).unlink(missing_ok=True)
+            self._conn.commit()
+        return failed
+
     def close(self) -> None:
-        """Close the underlying SQLite connection (for tests / shutdown)."""
+        """Close the store as the end of the process would (for tests / shutdown)."""
         with self._lock:
             self._conn.close()
+            if self._owner_lock is not None:
+                self._owner_lock.close()
+                self._owner_lock = None

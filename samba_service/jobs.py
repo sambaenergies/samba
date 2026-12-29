@@ -42,8 +42,9 @@ The store is **in-process and non-persistent**: all job records (and any
 in-flight solves) are lost when the service process restarts.  A client that
 submitted a job and polls its ''run_id'' after a restart (k8s pod eviction,
 OOM, redeploy) will receive a 404.  This is acceptable for development and
-single-machine use; a deployment with auto-restart needs a persistent job
-store (see audit item M2 / a future ''PersistentJobStore'').
+single-machine use; a deployment with auto-restart needs the persistent store
+(''SAMBA_PERSIST_JOBS''), which keeps the records and marks interrupted jobs
+failed at the next start.
 """
 
 from __future__ import annotations
@@ -71,6 +72,10 @@ __all__ = [
     "submit_job",
     "cancel_job",
 ]
+
+
+#: Error recorded on a job that its server did not get to finish.
+INTERRUPTED = "The server stopped before this job finished. Please submit it again."
 
 
 class JobStatus(StrEnum):
@@ -248,6 +253,19 @@ class JobStore:
             log.debug("Expired %d stale job(s) from the store.", len(evict_ids))
         return len(evict_ids)
 
+    def fail_interrupted(self) -> int:
+        """Mark jobs left unfinished by a stopped server as failed.
+
+        Called once at service start-up.  An in-memory store starts empty, so
+        there is nothing to do here; the persistent store overrides this.
+
+        Returns
+        -------
+        int
+            Number of jobs marked failed.
+        """
+        return 0
+
 
 # ---------------------------------------------------------------------------
 # Module-level singletons
@@ -274,8 +292,6 @@ _executor_lock = threading.Lock()
 
 #: Stop signals of the queued and running jobs, by run_id.
 _cancel_events: dict[str, threading.Event] = {}
-
-_INTERRUPTED = "The server stopped before this job finished. Please submit it again."
 
 
 def init_executor(max_workers: int = 4) -> None:
@@ -319,7 +335,7 @@ def shutdown_executor(wait: bool = False) -> None:
         _executor = None
         # Only jobs that were still queued are left.
         for run_id in list(_cancel_events):
-            _fail(run_id, _INTERRUPTED)
+            _fail(run_id, INTERRUPTED)
             _cancel_events.pop(run_id, None)
     log.info("Job executor shut down.")
 
@@ -448,7 +464,7 @@ def _run_job(
 
     # Mark the job failed before logging, so that nothing can get in between.
     except JobCancelledError:
-        _fail(run_id, _INTERRUPTED)
+        _fail(run_id, INTERRUPTED)
         log.info("Job %s stopped before it finished.", run_id)
     except SolveError as exc:
         _fail(run_id, str(exc))

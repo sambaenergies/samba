@@ -51,8 +51,11 @@ in-flight solves) are lost on restart, and polling a `run_id` afterwards returns
 then stored in a SQLite database at `SAMBA_RUN_DIR/jobs.db`; artifacts live under
 `SAMBA_RUN_DIR`. Mount both on a persistent volume.
 
-> In-flight (RUNNING) jobs are not resumed after a crash — only their records
-> persist; re-submit interrupted solves.
+> Unfinished jobs are not resumed after a restart. The next server to start marks
+> them `failed` with a message to submit them again. Several server processes may
+> share one store: jobs that belong to a server that is still running are left
+> alone. Each server that has run jobs keeps an empty `jobs.db.<id>.lock` file next
+> to the database for this; do not delete these while servers are running.
 
 ## Running without Docker
 
