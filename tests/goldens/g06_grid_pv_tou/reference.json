@@ -7,12 +7,12 @@
     "min_renewable_fraction=0.50 binds: at most half of the electricity used may come from the grid (4750 of 9500 kWh), so the LP adds a small battery. It sizes for grid prices that rise 2%/yr above inflation, weighed by their average level over the 25 years, 1.27 times today's; KPIs are re-baselined against SAMBA's own re-sourced weather/POA/load models."
   ],
   "kpis": {
-    "npc": 73654.8994,
+    "npc": 73654.8125,
     "lcoe": 0.418453,
-    "pv_kw": 6.4518,
-    "battery_kwh": 3.282,
-    "inverter_kw": 4.1902,
-    "annual_pv_kwh": 10732.8469,
+    "pv_kw": 6.4697,
+    "battery_kwh": 3.2721,
+    "inverter_kw": 4.2052,
+    "annual_pv_kwh": 10762.6197,
     "renewable_fraction": 0.5,
     "annual_diesel_l": 0.0,
     "total_emissions_kg": 1900.0

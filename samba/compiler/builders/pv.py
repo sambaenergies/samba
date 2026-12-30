@@ -15,7 +15,7 @@ import logging
 import numpy as np
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs_with_incentive
+from samba.compiler.annualize import annual_unit_cost
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -61,8 +61,8 @@ class PVBuilder:
 
         if pv.capacity_kw is None:
             # ------- Investment mode -------
-            annual_cost = ep_costs_with_incentive(
-                pv.capex_per_kw, pv.opex_per_kw_yr, pv.lifetime_years, proj
+            annual_cost = annual_unit_cost(
+                pv.capex_per_kw, pv.opex_per_kw_yr, pv.lifetime_years, proj, incentive=True
             )
             flow = solph.Flow(
                 fix=profile,

@@ -45,7 +45,7 @@ import numpy as np
 import oemof.solph as solph
 import pandas as pd
 
-from samba.compiler.annualize import crf, ep_costs, real_discount_rate  # noqa: F401 -- re-exported
+from samba.compiler.annualize import crf, real_discount_rate  # noqa: F401 -- re-exported
 from samba.compiler.builders.diesel import DieselBuilder
 from samba.compiler.builders.ev import EVBuilder
 from samba.compiler.builders.grid import GridBuilder

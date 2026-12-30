@@ -22,7 +22,7 @@ import logging
 
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs_with_incentive
+from samba.compiler.annualize import annual_unit_cost
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -62,8 +62,8 @@ class BatteryBuilder:
 
         if bat.capacity_kwh is None:
             # ------- Investment mode -------
-            annual_cost = ep_costs_with_incentive(
-                bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj
+            annual_cost = annual_unit_cost(
+                bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj, incentive=True
             )
             batt: solph.network.Node = solph.components.GenericStorage(
                 label="battery",

@@ -39,7 +39,6 @@ import logging
 import oemof.solph as solph
 from oemof.solph import NonConvex
 
-from samba.compiler.annualize import ep_costs as _ep_costs
 from samba.economics.emissions import calc_diesel_co2_var_cost
 from samba.scenario.models import Scenario
 
@@ -97,8 +96,6 @@ class DieselBuilder:
             raise ValueError(
                 "DieselBuilder.build called but scenario.components.diesel_generator is None"
             )
-
-        proj = scenario.project
 
         # ------------------------------------------------------------------
         # Fuel cost per kWh of electrical output:
@@ -176,11 +173,5 @@ class DieselBuilder:
             outputs={ac_bus: output_flow},
             conversion_factors={fuel_bus: 1.0, ac_bus: 1.0},
         )
-
-        # Annual capex for economics post-processing (logged, not in LP)
-        annual_capex = _ep_costs(
-            dg.capex_per_kw * dg.capacity_kw, proj.discount_rate_nominal, dg.lifetime_years
-        )
-        log.debug("Diesel: annualized capex=%.2f $/yr (post-process only)", annual_capex)
 
         return [fuel_bus, fuel_source, diesel_gen]

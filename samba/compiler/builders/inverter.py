@@ -22,8 +22,7 @@ import logging
 
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs as _ep_costs
-from samba.compiler.annualize import real_discount_rate as _real_rate
+from samba.compiler.annualize import annual_unit_cost
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -64,9 +63,8 @@ class InverterBuilder:
 
         if inv.capacity_kw is None:
             # ------- Investment mode -------
-            r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = (
-                _ep_costs(inv.capex_per_kw, r_real, inv.lifetime_years) + inv.opex_per_kw_yr
+            annual_cost = annual_unit_cost(
+                inv.capex_per_kw, inv.opex_per_kw_yr, inv.lifetime_years, proj
             )
             inverter: solph.network.Node = solph.components.Converter(
                 label="inverter",

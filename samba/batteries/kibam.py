@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs_with_incentive
+from samba.compiler.annualize import annual_unit_cost
 
 if TYPE_CHECKING:
     from samba.scenario.models import KiBaMParams, Scenario
@@ -231,8 +231,8 @@ def build_kibam_storage(scenario: Scenario, dc_bus: solph.Bus) -> solph.componen
 
     if bat.capacity_kwh is None:
         # ------- Investment mode -------
-        annual_cost = ep_costs_with_incentive(
-            bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj
+        annual_cost = annual_unit_cost(
+            bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj, incentive=True
         )
         storage: solph.components.GenericStorage = solph.components.GenericStorage(
             label="battery",
