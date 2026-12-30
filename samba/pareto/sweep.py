@@ -163,13 +163,15 @@ def run_pareto_sweep(
     """
     import samba
     from samba.input_resolver import resolve_thermal_weather
+    from samba.scenario import ScenarioValidationError
     from samba.scenario.models import Objective
-    from samba.solver.runner import SolverConfig
+    from samba.solver.runner import SolverConfig, check_budget
 
     solver_config: SolverConfig | None = cast("SolverConfig | None", config)
 
     run_base = Path(run_base_dir) if run_base_dir is not None else None
-    # Read once, before the solves: an error in a solve only skips that point.
+    # Checked and read once, before the solves: an error in a solve only skips that point.
+    check_budget(cast("Scenario", scenario))
     weather = resolve_thermal_weather(cast("Scenario", scenario), scenario_dir, weather)
 
     points: list[ParetoPoint] = []
@@ -205,6 +207,8 @@ def run_pareto_sweep(
                 scenario_dir=scenario_dir,
                 weather=weather,
             )
+        except ScenarioValidationError:
+            raise  # it would fail every point
         except Exception:
             log.exception("Pareto sweep: point %d (alpha=%.4g) failed -- skipping", i + 1, alpha)
             continue
@@ -269,15 +273,17 @@ def run_pareto_sweep_epsilon(
     """
     import samba
     from samba.input_resolver import resolve_thermal_weather
+    from samba.scenario import ScenarioValidationError
     from samba.scenario.models import Objective
-    from samba.solver.runner import SolverConfig
+    from samba.solver.runner import SolverConfig, check_budget
 
     if n_points < 2:
         raise ValueError("epsilon sweep needs n_points >= 2 (two endpoints)")
 
     solver_config: SolverConfig | None = cast("SolverConfig | None", config)
     run_base = Path(run_base_dir) if run_base_dir is not None else None
-    # Read once, before the solves: an error in a solve only skips that point.
+    # Checked and read once, before the solves: an error in a solve only skips that point.
+    check_budget(cast("Scenario", scenario))
     weather = resolve_thermal_weather(cast("Scenario", scenario), scenario_dir, weather)
     sc: Any = scenario
 
@@ -294,6 +300,8 @@ def run_pareto_sweep_epsilon(
                 scenario_dir=scenario_dir,
                 weather=weather,
             )
+        except ScenarioValidationError:
+            raise  # it would fail every point
         except Exception:
             log.exception("Epsilon sweep: solve %r failed -- skipping", label)
             return None

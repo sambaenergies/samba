@@ -654,6 +654,9 @@ def _build_sizing(
         _row(f"heat_pump_{side}", rated_kw, "kW_th", 1, hp_capex)
         hp_capex = 0.0  # one unit serves both sides: list its cost once
 
+    boiler_kw_th = _attr(comps, "gas_supply", "max_output_kw_th", 0.0)  # 0 if it has no limit
+    _row("gas_boiler", boiler_kw_th, "kW_th", 1, economics["investment"]["gas_boiler"])
+
     for side in ("heating", "cooling"):
         ts_kwh_th = caps.get(f"thermal_storage_{side}_kwh_th", 0.0)
         ts_capex = ts_kwh_th * _attr(comps, "thermal_storage", "capex_per_kwh_th", 0.0)

@@ -228,18 +228,18 @@ A hot-water buffer tank that stores thermal energy against dispatch.
 ```yaml
 components:
   thermal_storage:
-    capacity_kwh_th: null        # float > 0 or null for investment sizing
-    capex_per_kwh_th: 20.0       # $/kWh_th installed capacity
+    sizing: "investment"         # "investment" (optimised) | "fixed"
+    # capacity_kwh_th: 50.0      # kWh_th, required when sizing: "fixed"
+    capex_per_kwh_th: 15.0       # $/kWh_th installed capacity
     opex_per_kwh_th_yr: 0.0      # $/kWh_th/yr O&M
-    charge_efficiency: 0.98      # charging efficiency, one way
-    discharge_efficiency: 0.98   # discharging efficiency, one way
     loss_rate_per_hour: 0.002    # fractional standby loss per hour (0.2% default)
     lifetime_years: 20
 ```
 
 ### Investment Sizing
 
-When `capacity_kwh_th: null`, the LP optimises tank size to minimise NPC,
+With `sizing: "investment"`, the default, `capacity_kwh_th` is ignored. The LP
+optimises tank size to minimise NPC,
 trading off capex and O&M against reduced HP operating cost (e.g. by shifting HP
 operation to off-peak TOU periods).
 

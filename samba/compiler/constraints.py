@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ConstraintViolationError", "inject_hard_constraints"]
+__all__ = ["ConstraintViolationError", "fixed_purchases", "inject_hard_constraints"]
 
 
 # ---------------------------------------------------------------------------
@@ -406,38 +406,53 @@ def _limit_diesel_to_usable_output(model: solph.Model, energy_system: solph.Ener
     model.add_component("samba_diesel_usable_output", pyo.Constraint(model.TIMESTEPS, rule=_rule))
 
 
+def fixed_purchases(scenario: Scenario) -> dict[str, float]:
+    """Return what each component that is not sized costs to buy, as the report charges it."""
+    from samba.economics.cashflow import active_components
+
+    comps = active_components(scenario)
+    costs = {
+        name: comp.capex
+        for name in ("grid", "gas_supply", "heat_pump", "ev")
+        if (comp := getattr(comps, name)) is not None
+    }
+    if comps.pv is not None and comps.pv.capacity_kw is not None:
+        costs["pv"] = comps.pv.capacity_kw * comps.pv.capex_per_kw
+    if comps.battery is not None and comps.battery.capacity_kwh is not None:
+        costs["battery"] = comps.battery.capacity_kwh * comps.battery.capex_per_kwh
+    if comps.inverter.capacity_kw is not None:
+        costs["inverter"] = comps.inverter.capacity_kw * comps.inverter.capex_per_kw
+    if comps.wind_turbine is not None:
+        costs["wind_turbine"] = comps.wind_turbine.count * comps.wind_turbine.capex_per_unit
+    if comps.diesel_generator is not None:
+        diesel = comps.diesel_generator
+        costs["diesel_generator"] = diesel.capacity_kw * diesel.capex_per_kw
+    tank = comps.thermal_storage
+    if tank is not None and tank.sizing == "fixed":
+        kwh = tank.capacity_kwh_th or 0.0
+        if tank.include_cooling_storage:
+            kwh += tank.cooling_capacity_kwh_th or 0.0
+        costs["thermal_storage"] = kwh * tank.capex_per_kwh_th
+    return {name: cost for name, cost in costs.items() if cost > 0.0}
+
+
 def _inject_budget_constraint(
     model: solph.Model,
     scenario: Scenario,
     energy_system: solph.EnergySystem,
 ) -> None:
-    """Add a Pyomo constraint enforcing the capital budget limit.
+    """Hold the purchase of every component to ''scenario.project.budget''.
 
     Constraint
     ----------
     .. math::
 
-       \\sum_{i} \\hat{C}_i \\cdot x_i \\leq B
+       C_{fixed} + \\sum_{i} \\hat{C}_i \\cdot x_i \\leq B
 
-    where :math:'\\hat{C}_i' is the unit capital cost ($/kW or $/kWh) of
-    component *i*, :math:'x_i' is the oemof Investment variable (kW or kWh),
-    and :math:'B' is ''scenario.project.budget''.
-
-    The budget is expressed in **total capital cost** (same currency as the
-    ''capex_per_kw'' / ''capex_per_kwh'' fields in the scenario).
-
-    Implementation note
-    -------------------
-    Investment variables for flows are in ''model.InvestmentFlowBlock.invest''
-    keyed by ''(source_node, target_node, period_idx)''.
-
-    Investment variables for storage are in
-    ''model.GenericInvestmentStorageBlock.invest''
-    keyed by ''(storage_node, period_idx)''.
-
-    We build a *capex map* directly from ''scenario.components'' and
-    ''energy_system.groups'' so we can look up the correct $/unit value for
-    each Pyomo variable.
+    where :math:'\\hat{C}_i' is the price per kW or kWh of sized component *i*,
+    :math:'x_i' is its oemof Investment variable, :math:'C_{fixed}' is the cost of
+    everything that is not sized, and :math:'B' is the budget.  Prices are before the
+    incentive.
     """
     import pyomo.environ as pyo
 
@@ -445,63 +460,34 @@ def _inject_budget_constraint(
     if budget is None:
         return
 
-    # ------------------------------------------------------------------
-    # Build capex maps from scenario component definitions
-    #   capex_flow_map:    (src_node, tgt_node) -> capex_$/kW
-    #   capex_storage_map:  storage_node        -> capex_$/kWh
-    # ------------------------------------------------------------------
-    groups = energy_system.groups
     comps = scenario.components
+    tank = comps.thermal_storage
+    groups = energy_system.groups
 
-    capex_flow_map: dict[tuple[Any, Any], float] = {}
-    capex_storage_map: dict[Any, float] = {}
+    # (price, variable) of every sized component in the model
+    sized: list[tuple[float, Any]] = []
+    for label, bus, price in (
+        ("pv", "dc_bus", comps.pv.capex_per_kw if comps.pv else 0.0),
+        ("inverter", "ac_bus", comps.inverter.capex_per_kw),
+    ):
+        node = groups.get(label)
+        if node is not None and node.outputs[groups[bus]].investment is not None:
+            sized.append((price, model.InvestmentFlowBlock.invest[node, groups[bus], 0]))
+    for label, price in (
+        ("battery", comps.battery.capex_per_kwh if comps.battery else 0.0),
+        ("thermal_storage_heating", tank.capex_per_kwh_th if tank else 0.0),
+        ("thermal_storage_cooling", tank.capex_per_kwh_th if tank else 0.0),
+    ):
+        node = groups.get(label)
+        if node is not None and node.investment is not None:
+            sized.append((price, model.GenericInvestmentStorageBlock.invest[node, 0]))
 
-    if comps.pv is not None and comps.pv.enabled and comps.pv.capacity_kw is None:
-        pv_node = groups.get("pv")
-        dc_bus = groups.get("dc_bus")
-        if pv_node is not None and dc_bus is not None:
-            capex_flow_map[(pv_node, dc_bus)] = comps.pv.capex_per_kw
+    if not sized:
+        return  # nothing to decide; the runner has checked the fixed purchases
 
-    if comps.battery is not None and comps.battery.enabled and comps.battery.capacity_kwh is None:
-        batt_node = groups.get("battery")
-        if batt_node is not None:
-            capex_storage_map[batt_node] = comps.battery.capex_per_kwh
-
-    if comps.inverter is not None and comps.inverter.capacity_kw is None:
-        inv_node = groups.get("inverter")
-        ac_bus = groups.get("ac_bus")
-        if inv_node is not None and ac_bus is not None:
-            capex_flow_map[(inv_node, ac_bus)] = comps.inverter.capex_per_kw
-
-    def _budget_rule(m: Any) -> Any:
-        terms: list[Any] = []
-
-        # --- Flow investment variables ---
-        invest_block = getattr(m, "InvestmentFlowBlock", None)
-        if invest_block is not None:
-            for (i, o, _p), var in invest_block.invest.items():
-                cost = capex_flow_map.get((i, o), 0.0)
-                if cost > 0.0:
-                    terms.append(cost * var)
-
-        # --- Storage investment variables ---
-        storage_block = getattr(m, "GenericInvestmentStorageBlock", None)
-        if storage_block is not None:
-            for (n, _p), var in storage_block.invest.items():
-                cost = capex_storage_map.get(n, 0.0)
-                if cost > 0.0:
-                    terms.append(cost * var)
-
-        if not terms:
-            log.warning(
-                "Budget constraint: no investment variables with known capex found; skipping"
-            )
-            return pyo.Constraint.Skip
-
-        return pyo.quicksum(terms) <= budget
-
+    fixed = sum(fixed_purchases(scenario).values())
     model.add_component(
         "samba_budget",
-        pyo.Constraint(rule=_budget_rule),
+        pyo.Constraint(expr=pyo.quicksum(price * var for price, var in sized) <= budget - fixed),
     )
     log.info("Injected budget constraint (<= %.2f)", budget)

@@ -25,6 +25,7 @@ from samba.scenario.models import (
     ServiceCharge,
     TierLevel,
     TouPeriod,
+    WindTurbine,
 )
 
 # ---------------------------------------------------------------------------
@@ -417,6 +418,13 @@ class TestValidationErrors:
         """The UI and dump_scenario write every field, used or not."""
         load = Load(source="hourly_csv", csv_path="l.csv")
         assert Load.model_validate(load.model_dump()) == load
+
+    @pytest.mark.parametrize("count", [0, -1])
+    def test_turbine_count_below_one_is_rejected(self, count: int) -> None:
+        wind = {"turbine_model": "generic_1kw", "capex_per_unit": 1.0, "count": count}
+        with pytest.raises(ValueError, match=f"at least 1, got {count}. .* set enabled: false"):
+            WindTurbine.model_validate(wind)
+        assert WindTurbine.model_validate(wind | {"enabled": False}).count == count
 
     def test_unknown_turbine_model_lists_the_known_ones(self) -> None:
         from pydantic import ValidationError

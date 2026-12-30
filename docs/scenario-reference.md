@@ -69,7 +69,7 @@ project:
 | `inflation_rate` | 0.02 | — |
 | `re_incentive_rate` | 0.0 | Applied to the first purchase of PV and battery, not to replacements. |
 | `grid_escalation_rate` | 0.0 | Yearly rise in buying prices, selling prices and demand charges **above inflation**. 0 = prices keep pace with inflation. The service charge does not escalate. See [below](#grid-price-escalation). |
-| `budget` | null | Null = unconstrained. |
+| `budget` | null | Limit on what all components cost to buy, sized and fixed, before `re_incentive_rate`. Replacements and O&M do not count. The run stops with an error if the fixed components alone cost more. Null = no limit. |
 | `currency` | `"USD"` | Display only. |
 | `capex_year` | 0 | — |
 
@@ -255,7 +255,7 @@ components:
 components:
   wind_turbine:
     enabled: true
-    count: 1                   # number of identical units (integer)
+    count: 1                   # number of identical units, at least 1; for none, set enabled: false
     turbine_model: "generic_1kw"  # required; see the table below
     hub_height_m: 17.0         # wind speed is scaled from 10 m to this height
     capex_per_unit: 1200.0     # $ per turbine
@@ -280,13 +280,13 @@ components:
   diesel_generator:
     enabled: true
     capacity_kw: 5.5           # fixed capacity [kW]; investment not supported in v1
-    fuel_curve_slope: 0.4388   # L/hr per kW output
-    fuel_curve_intercept: 0.1097  # L/hr per kW rated (no-load consumption fraction)
-    fuel_cost_per_l: 1.281     # $/L
+    slope_l_per_kwh: 0.4388    # L per kWh of output
+    intercept_l_per_kw_hr: 0.1097  # L/hr per kW rated, whenever the generator runs
+    fuel_price_per_l: 1.281    # $/L
     capex_per_kw: 818.0
-    opex_per_kw_yr: 0.0        # $/kW/yr (variable O&M use fuel curve)
+    opex_per_kw_yr: 0.0        # $/kW/yr
     lifetime_years: 15
-    emissions_kg_co2_per_l: 2.29
+    co2_per_liter_kg: 2.29
 ```
 
 ### `grid`
@@ -295,10 +295,11 @@ components:
 components:
   grid:
     enabled: true
-    max_buy_kw: 50.0           # max import power [kW]; null = unconstrained
-    max_sell_kw: 50.0          # max export power [kW]; null = unconstrained
-    opex_per_kw_yr: 0.0        # annual grid connection fixed cost [$/kW]
-    allow_export: true         # must be true to allow grid_sell > 0
+    capacity_kw: 50.0          # max import power [kW]; required
+    export_allowed: true       # must be true to allow grid_sell > 0
+    export_capacity_kw: 50.0   # max export power [kW]
+    capex: 0.0                 # connection cost [$]
+    opex_yr: 0.0               # fixed connection fee [$/yr]
 ```
 
 ---
@@ -674,19 +675,20 @@ Hot-water buffer tank for thermal energy time-shifting.
 ```yaml
 components:
   thermal_storage:
-    capacity_kwh_th: null           # null = LP investment variable; float = fixed [kWh_th]
-    capex_per_kwh_th: 20.0          # $/kWh_th installed
+    sizing: "investment"            # "investment" (optimised) | "fixed"
+    # capacity_kwh_th: 50.0         # [kWh_th], required when sizing: "fixed"
+    capacity_max_kwh_th: 200.0      # largest tank the optimiser may choose [kWh_th]
+    capex_per_kwh_th: 15.0          # $/kWh_th installed
     opex_per_kwh_th_yr: 0.0         # $/kWh_th/yr
-    charge_efficiency: 0.98
-    discharge_efficiency: 0.98
     loss_rate_per_hour: 0.002       # fractional standby heat loss per hour
     lifetime_years: 20
 ```
 
 | Field | Default | Notes |
 |---|---|---|
-| `capacity_kwh_th` | `null` | `null` triggers investment optimisation. |
-| `capex_per_kwh_th` | `20.0` | Capital cost per installed kWh_th. |
+| `sizing` | `"investment"` | `investment` optimises the size; `fixed` uses `capacity_kwh_th`. |
+| `capacity_kwh_th` | `null` | Size with `sizing: fixed`, and required there. Ignored with `investment`. |
+| `capex_per_kwh_th` | `15.0` | Capital cost per installed kWh_th. |
 | `opex_per_kwh_th_yr` | `0.0` | O&M per year for each installed kWh_th, heating and cooling tanks alike. |
 | `loss_rate_per_hour` | `0.002` | 0.2% → well-insulated tank. |
 | `lifetime_years` | `20` | Used for replacement scheduling and salvage. |

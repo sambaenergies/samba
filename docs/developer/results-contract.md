@@ -175,7 +175,9 @@ that are absent, disabled, or sized to zero at no cost are left out.
 A heat pump has one row per side it serves (`heat_pump_heating`, `heat_pump_cooling`,
 rated kW_th), with the cost of the whole unit on the first. Thermal storage has one row
 per tank (`thermal_storage_heating`, `thermal_storage_cooling`, kWh_th). `ev_charger` is
-the charger's rated power and cost.
+the charger's rated power and cost. `gas_boiler` is the boiler's `max_output_kw_th`, 0 if
+it has no limit, and the cost of the gas supply. The capital costs add up to the total
+investment before the incentive.
 
 ---
 

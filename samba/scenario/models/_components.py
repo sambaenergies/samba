@@ -211,10 +211,15 @@ class WindTurbine(BaseModel):
     lifetime_years: int = 20
 
     @model_validator(mode="after")
-    def _check_turbine_model(self) -> WindTurbine:
+    def _check_turbines(self) -> WindTurbine:
         # Only when enabled: scenarios exported by the 6.0 UI carry an unknown
         # model in a turbine that is switched off, and a run never looks it up.
         if self.enabled:
+            if self.count < 1:
+                raise ValueError(
+                    f"count must be at least 1, got {self.count}. "
+                    "For no turbines, set enabled: false"
+                )
             # Imported here because the compiler imports the scenario models.
             from samba.compiler.builders.wind import get_turbine_rated_kw
 
