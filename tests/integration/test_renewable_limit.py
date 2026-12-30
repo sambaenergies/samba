@@ -125,6 +125,18 @@ def test_diesel_cannot_meet_the_target(tmp_path: Path) -> None:
         _run({"diesel_generator": diesel, "pv": _PV_CHEAP}, tmp_path, target=0.6)
 
 
+def test_diesel_is_held_to_its_share(tmp_path: Path) -> None:
+    # After the inverter (96%) the PV gives 1.6 of the 2 kW used, half of the time: a
+    # share of 0.4. The generator, on or off because it has no-load fuel, gives the rest.
+    diesel = {"capacity_kw": 5.0, "capex_per_kw": 0.0, "fuel_price_per_l": 1.0}
+    components = {"diesel_generator": diesel, "pv": _PV_CHEAP | {"capacity_kw": 3.2 / 0.96}}
+    kpis = _run(components, tmp_path, target=0.399).kpis
+    assert kpis["renewable_fraction"] == pytest.approx(0.4, abs=1e-3)
+    assert kpis["total_dg_generation"] == pytest.approx(0.6 * 2.0 * 8760, rel=2e-3)
+    with pytest.raises(InfeasibleError):
+        _run(components, tmp_path, target=0.401)
+
+
 def test_unmet_load_is_held_to_max_lpsp(tmp_path: Path) -> None:
     # Per kWh of load: PV 0.5, dropped 0.05, bought 0.45. Of the 0.95 served that is
     # a share of 1 - 0.45 / 0.95 = 0.526, the most that a max_lpsp of 0.05 can give.

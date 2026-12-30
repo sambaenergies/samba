@@ -209,14 +209,15 @@ class TestGasKPIs:
         assert kpis["gas_boiler_capex"] == pytest.approx(3000.0)
         assert kpis["gas_boiler_npc"] > 0.0
 
-    def test_emissions_cap_covers_gas(self) -> None:
+    @pytest.mark.parametrize("grid_factor", [0.4, 0.0])
+    def test_emissions_cap_covers_gas(self, grid_factor: float) -> None:
         """The capped quantity is the reported one, so a binding cap is met exactly."""
         from samba.run_result.kpis import compute_kpis
 
         def total_kg(**overrides: Any) -> float:
             sc = _make_hp_vs_gas_scenario(
                 components={
-                    "grid": {"emission_factor_kg_per_kwh": 0.4},
+                    "grid": {"emission_factor_kg_per_kwh": grid_factor},
                     "gas_supply": {"tariff": {"flat_rate": 0.01}},
                 },
                 **overrides,
@@ -226,7 +227,7 @@ class TestGasKPIs:
 
         # Uncapped, cheap gas makes all the heat: 3 kW of import and 2 / 0.9 kW of gas.
         uncapped = total_kg()
-        assert uncapped == pytest.approx(8760 * (3 * 0.4 + 2 / 0.9 * 0.205), rel=1e-4)
+        assert uncapped == pytest.approx(8760 * (3 * grid_factor + 2 / 0.9 * 0.205), rel=1e-4)
 
         cap = 0.9 * uncapped
         assert total_kg(constraints={"max_total_emissions_kg": cap}) == pytest.approx(cap, rel=1e-4)

@@ -257,10 +257,8 @@ def run_pareto_sweep_epsilon(
     then swept linearly between them; each interior point is a cost-minimising solve
     with ``constraints.max_total_emissions_kg = epsilon``.
 
-    Note: the LP cap uses the LP-expressible emissions (grid + gas + diesel fuel *slope*);
-    the reported ``total_emissions_kg`` additionally includes the diesel no-load
-    *intercept*, so for diesel systems the reported value may slightly exceed the
-    cap. For systems without diesel the cap is exact.
+    The cap covers grid imports, gas and all diesel fuel, no-load fuel included, so the
+    reported ``total_emissions_kg`` stays within it.
 
     Returns the collected points sorted by NPC ascending (``dominated`` flagged).
     """

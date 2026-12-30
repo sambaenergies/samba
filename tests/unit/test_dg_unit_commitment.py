@@ -157,16 +157,16 @@ class TestDieselGeneratorUCSchema:
 
 
 # ---------------------------------------------------------------------------
-# TestDieselBuilderLP — all UC fields at defaults → pure LP (no NonConvex)
+# TestDieselBuilderLP — no no-load fuel, UC fields at defaults → pure LP (no NonConvex)
 # ---------------------------------------------------------------------------
 
 
 class TestDieselBuilderLP:
-    """DieselBuilder.build() with default UC fields produces a plain LP flow."""
+    """DieselBuilder.build() without no-load fuel or UC fields produces a plain LP flow."""
 
     def test_lp_mode_no_nonconvex(self) -> None:
         dc_bus, ac_bus = _buses()
-        dg = _make_dg()  # all defaults: min_up/down=0, startup=0, min_load=0
+        dg = _make_dg(intercept_l_per_kw_hr=0.0)
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         out_flow = _get_output_flow(nodes, ac_bus)
@@ -174,14 +174,14 @@ class TestDieselBuilderLP:
 
     def test_lp_mode_returns_three_nodes(self) -> None:
         dc_bus, ac_bus = _buses()
-        dg = _make_dg()
+        dg = _make_dg(intercept_l_per_kw_hr=0.0)
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         assert len(nodes) == 3
 
     def test_lp_mode_node_labels(self) -> None:
         dc_bus, ac_bus = _buses()
-        dg = _make_dg()
+        dg = _make_dg(intercept_l_per_kw_hr=0.0)
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         labels = {n.label for n in nodes}
@@ -191,7 +191,7 @@ class TestDieselBuilderLP:
 
     def test_lp_mode_output_capacity(self) -> None:
         dc_bus, ac_bus = _buses()
-        dg = _make_dg(capacity_kw=75.0)
+        dg = _make_dg(capacity_kw=75.0, intercept_l_per_kw_hr=0.0)
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         out_flow = _get_output_flow(nodes, ac_bus)
@@ -200,7 +200,7 @@ class TestDieselBuilderLP:
     def test_min_load_fraction_zero_stays_lp(self) -> None:
         """min_load_fraction=0 is falsy → no NonConvex."""
         dc_bus, ac_bus = _buses()
-        dg = _make_dg(min_load_fraction=0.0)
+        dg = _make_dg(min_load_fraction=0.0, intercept_l_per_kw_hr=0.0)
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         out_flow = _get_output_flow(nodes, ac_bus)
@@ -214,6 +214,16 @@ class TestDieselBuilderLP:
 
 class TestDieselBuilderMILP:
     """DieselBuilder.build() attaches NonConvex when UC fields are non-zero."""
+
+    @pytest.mark.parametrize(("alpha", "cost_per_h"), [(0.0, 5.46), (0.5, 10.983)])
+    def test_no_load_fuel_costs_every_running_hour(self, alpha: float, cost_per_h: float) -> None:
+        """50 kW x 0.084 L/kW/h = 4.2 L/h at $1.30/L, plus 2.63 kg/L at $0.50/kg."""
+        dc_bus, ac_bus = _buses()
+        scenario = _make_scenario_with_dg(_make_dg())
+        nodes = DieselBuilder().build(scenario, dc_bus, ac_bus, alpha=alpha)
+        non_convex = _get_output_flow(nodes, ac_bus).nonconvex
+        assert non_convex is not None
+        assert non_convex.activity_costs[0] == pytest.approx(cost_per_h)
 
     def test_min_up_hours_triggers_milp(self) -> None:
         dc_bus, ac_bus = _buses()
@@ -296,7 +306,13 @@ class TestDieselBuilderMILP:
     def test_milp_zero_uptime_downtime_still_lp(self) -> None:
         """Explicitly setting all UC fields to 0 stays LP even in MILP branch."""
         dc_bus, ac_bus = _buses()
-        dg = _make_dg(min_up_hours=0, min_down_hours=0, startup_cost=0.0, min_load_fraction=0.0)
+        dg = _make_dg(
+            intercept_l_per_kw_hr=0.0,
+            min_up_hours=0,
+            min_down_hours=0,
+            startup_cost=0.0,
+            min_load_fraction=0.0,
+        )
         scenario = _make_scenario_with_dg(dg)
         nodes = DieselBuilder().build(scenario, dc_bus, ac_bus)
         out_flow = _get_output_flow(nodes, ac_bus)

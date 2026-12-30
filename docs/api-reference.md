@@ -142,9 +142,9 @@ Solver configuration. Pass to `samba.run(config=...)`.
 | `output_verbose` | `False` | Stream solver log to terminal. |
 
 A model is a MILP when it has integer or binary variables, which today means a
-diesel generator with `min_load_fraction`, `startup_cost`, `min_up_hours` or
-`min_down_hours` above zero. Every other scenario is an LP. The time limit that
-applies is:
+diesel generator with `intercept_l_per_kw_hr` (no-load fuel, above zero by
+default), `min_load_fraction`, `startup_cost`, `min_up_hours` or `min_down_hours`
+above zero. Every other scenario is an LP. The time limit that applies is:
 
 | You set | LP | MILP |
 |---|---|---|
@@ -152,6 +152,12 @@ applies is:
 | `time_limit_s` (or `--time-limit`) | `time_limit_s` | `time_limit_s` |
 | `milp_time_limit_s` | 1200 s | `milp_time_limit_s` |
 | both | `time_limit_s` | `milp_time_limit_s` |
+
+### Solve time
+
+An LP takes seconds. A scenario with a diesel generator typically takes 1 to 7
+minutes at the default 2% gap on one core, whatever the size of the site. A Pareto
+sweep solves one such model per point.
 
 ---
 

@@ -135,6 +135,10 @@ def inject_hard_constraints(
     if constraints.max_total_emissions_kg is not None:
         _inject_max_emissions(model, scenario, energy_system)
 
+    diesel = scenario.components.diesel_generator
+    if diesel is not None and diesel.enabled and diesel.intercept_l_per_kw_hr > 0.0:
+        _limit_diesel_to_usable_output(model, energy_system)
+
 
 # ---------------------------------------------------------------------------
 # Individual constraint builders
@@ -294,16 +298,17 @@ def _inject_max_emissions(
 
        f_{grid} \\cdot \\sum_t P_{grid,t}
        + (\\sigma_{DG} \\cdot \\gamma_{DG}) \\cdot \\sum_t P_{DG,t}
+       + (\\beta_{DG} \\cdot P_{rated} \\cdot \\gamma_{DG}) \\cdot \\sum_t u_t
        + \\gamma_{gas} \\cdot \\sum_t Q_{gas,t}
        \\leq \\varepsilon
 
     where :math:`f_{grid}` = ``grid.emission_factor_kg_per_kwh``,
     :math:`\\sigma_{DG}` = ``diesel.slope_l_per_kwh``,
-    :math:`\\gamma_{DG}` = ``diesel.co2_per_liter_kg``,
-    :math:`\\gamma_{gas}` = ``gas_supply.co2_per_kwh_th`` and :math:`Q_{gas,t}` is
-    the gas burned (boiler input).  This mirrors the
-    LP-expressible part of ``total_emissions_kg`` (the no-load fuel *intercept*
-    is post-processed only, exactly as for fuel cost).  Driving :math:`\\varepsilon`
+    :math:`\\beta_{DG}` = ``diesel.intercept_l_per_kw_hr`` (no-load fuel),
+    :math:`\\gamma_{DG}` = ``diesel.co2_per_liter_kg``, :math:`u_t` is 1 when the
+    generator runs, :math:`\\gamma_{gas}` = ``gas_supply.co2_per_kwh_th`` and
+    :math:`Q_{gas,t}` is the gas burned (boiler input).  This is
+    ``total_emissions_kg``.  Driving :math:`\\varepsilon`
     across a range traces the **true** Pareto frontier, including non-convex
     regions the weighted-sum method misses.
     """
@@ -324,9 +329,11 @@ def _inject_max_emissions(
         grid_factor = float(comps.grid.emission_factor_kg_per_kwh)
 
     dg_factor = 0.0
+    no_load_kg_per_h = 0.0
     if diesel is not None and comps.diesel_generator is not None:
         dg = comps.diesel_generator
         dg_factor = float(dg.slope_l_per_kwh) * float(dg.co2_per_liter_kg)
+        no_load_kg_per_h = dg.intercept_l_per_kw_hr * dg.capacity_kw * dg.co2_per_liter_kg
 
     gas_source = groups.get("gas_supply")
     gas_bus = groups.get("gas_bus")
@@ -334,7 +341,7 @@ def _inject_max_emissions(
     if gas_source is not None and comps.gas_supply is not None:
         gas_factor = float(comps.gas_supply.co2_per_kwh_th)
 
-    if ac_bus is None or (grid_factor == 0.0 and dg_factor == 0.0 and gas_factor == 0.0):
+    if ac_bus is None or (grid_factor == dg_factor == no_load_kg_per_h == gas_factor == 0.0):
         log.warning("Cannot inject max_total_emissions_kg: no emitting source found; skipping")
         return
 
@@ -345,12 +352,58 @@ def _inject_max_emissions(
             terms.append(grid_factor * pyo.quicksum(m.flow[grid_import, ac_bus, t] for t in T))
         if diesel is not None and dg_factor > 0.0:
             terms.append(dg_factor * pyo.quicksum(m.flow[diesel, ac_bus, t] for t in T))
+        if no_load_kg_per_h > 0.0:
+            running = m.NonConvexFlowBlock.status
+            terms.append(no_load_kg_per_h * pyo.quicksum(running[diesel, ac_bus, t] for t in T))
         if gas_factor > 0.0:
             terms.append(gas_factor * pyo.quicksum(m.flow[gas_source, gas_bus, t] for t in T))
         return pyo.quicksum(terms) <= epsilon
 
     model.add_component("samba_max_emissions", pyo.Constraint(rule=_emissions_rule))
     log.info("Injected max_total_emissions_kg constraint (<= %.2f kg)", epsilon)
+
+
+def _limit_diesel_to_usable_output(model: solph.Model, energy_system: solph.EnergySystem) -> None:
+    """Keep diesel output at or below what the AC bus can use in that hour.
+
+    Output above that would only be dumped, so no best design is lost.  The limit
+    is there for speed: a 30 kW generator that can use 1 kW would otherwise count
+    as 1/30 running in the solver's relaxation and pay 1/30 of its no-load fuel,
+    which makes the optimality gap slow to close.
+
+    A generator with a minimum load may still run at that load.  When the use of
+    a flow has no known limit, the constraint is skipped.
+    """
+    import pyomo.environ as pyo
+
+    diesel = energy_system.groups["diesel_generator"]
+    ac_bus = energy_system.groups["ac_bus"]
+    output = diesel.outputs[ac_bus]
+
+    usable = [0.0] * len(model.TIMESTEPS)
+    for node, flow in ac_bus.outputs.items():
+        if node.label == "ac_dump":
+            continue
+        ratio = None
+        if flow.nominal_capacity is None:
+            # A heat pump is rated by its heat output: electricity = heat / COP.
+            outputs = list(getattr(node, "conversion_factors", {}).keys() & node.outputs.keys())
+            if len(outputs) != 1 or node.outputs[outputs[0]].nominal_capacity is None:
+                log.debug("No known limit on %s; diesel output not tightened", node.label)
+                return
+            ratio = node.conversion_factors[outputs[0]]
+            flow = node.outputs[outputs[0]]
+        profile = flow.maximum if flow.fix is None else flow.fix
+        for t in model.TIMESTEPS:
+            limit = flow.nominal_capacity[t] * profile[t]
+            usable[t] += limit / ratio[t] if ratio is not None else limit
+
+    def _rule(m: Any, t: int) -> Any:
+        rating = output.nominal_capacity[t]
+        limit = min(rating, max(output.minimum[t] * rating, usable[t]))
+        return m.flow[diesel, ac_bus, t] <= limit * m.NonConvexFlowBlock.status[diesel, ac_bus, t]
+
+    model.add_component("samba_diesel_usable_output", pyo.Constraint(model.TIMESTEPS, rule=_rule))
 
 
 def _inject_budget_constraint(

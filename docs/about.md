@@ -12,8 +12,8 @@ SAMBA is a reproducible microgrid and building energy system optimization platfo
 
 SAMBA is built on a few deliberate choices:
 
-- **Optimality** — An LP/MILP formulation enables deterministic optimization and yields solutions that are optimal with respect to the formulated model, subject to solver tolerances (no run-to-run variation from metaheuristics).
-- **Performance** — A single solve (seconds) replaces thousands of dispatch simulations (minutes–hours).
+- **Optimality** — An LP/MILP formulation enables deterministic optimization and yields solutions that are optimal with respect to the formulated model, within solver tolerances: a scenario with a diesel generator stops within 2% of the best cost by default.
+- **Performance** — A single solve (seconds, or minutes with a diesel generator) replaces thousands of dispatch simulations (minutes–hours).
 - **Maintainability** — A modular, layered architecture with full test coverage.
 - **Extensibility** — Adding a component means writing one builder function.
 - **Reproducibility** — Every input and output is pinpointed: YAML in, versioned artifact directory out.
