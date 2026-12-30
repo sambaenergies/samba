@@ -23,6 +23,13 @@ are listed for history without comparison links.
 - `samba serve` reads `SAMBA_HOST`, `SAMBA_PORT`, `SAMBA_RUN_DIR`, `SAMBA_SOLVER`,
   `SAMBA_TIME_LIMIT` and `SAMBA_MAX_CONCURRENT`. Command-line options still win. A
   concurrency limit below 1 is rejected with a clear message.
+- Importing YAML in the UI no longer changes the scenario. Fields the file leaves
+  out get the schema defaults, not the demo scenario's values. Values such as `on`,
+  `no` and `010` are read as the backend reads them.
+- The UI's results page shows an error, with a retry, when a run is lost or a
+  request fails, and never shows one run's data under another.
+- The UI offers the bundled wind turbines as a list; its old default did not exist.
+  A thermal storage capacity entered in the UI is now used.
 
 ## [6.0.1] - 2026-12-29
 

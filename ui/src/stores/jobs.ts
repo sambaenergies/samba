@@ -3,10 +3,7 @@ import { defineStore } from "pinia";
 import type { JobRecord } from "@/api/types";
 import { deleteJob, listJobs, submitJob } from "@/api/jobs";
 import { useScenarioStore } from "@/stores/scenario";
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+import { messageOf } from "@/utils/errors";
 
 // Like the connection store, these actions never reject: a failed request
 // becomes `error`, which the views render, and `list` keeps the last rows the

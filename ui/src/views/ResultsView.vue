@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, onUnmounted, ref } from "vue";
+import { defineAsyncComponent, onUnmounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 
 import ArtifactList from "@/components/results/ArtifactList.vue";
@@ -29,11 +29,16 @@ function setVisibleSeries(series: string[]) {
   visibleSeries.value = series;
 }
 
-onMounted(async () => {
-  if (props.runId) {
-    await results.loadResult(props.runId);
-  }
-});
+// The router keeps this page mounted when only the run id in the URL changes.
+watch(
+  () => props.runId,
+  (runId) => {
+    if (runId) {
+      void results.loadResult(runId);
+    }
+  },
+  { immediate: true },
+);
 
 onUnmounted(() => {
   results.stopPolling();
@@ -55,13 +60,18 @@ onUnmounted(() => {
 
     <section class="card">
       <div class="mb-2 flex items-center gap-2 text-sm">
-        <span class="rounded bg-slate-100 px-2 py-1">{{ results.job?.status ?? "loading" }}</span>
+        <span class="rounded bg-slate-100 px-2 py-1">{{ results.job?.status ?? (results.error ? "unavailable" : "loading") }}</span>
         <span v-if="results.job?.solve_time_s != null" class="text-slate-500">
           solved in {{ results.job.solve_time_s.toFixed(1) }}s
         </span>
       </div>
 
-      <div v-if="results.job?.status === 'running' || results.job?.status === 'pending'" class="space-y-2">
+      <p v-if="results.error" class="text-sm text-red-600" role="alert">{{ results.error }}</p>
+      <button v-if="runId && results.error && !results.pollingActive" class="btn mt-2" type="button" @click="results.loadResult(runId)">
+        Retry
+      </button>
+
+      <div v-if="!results.error && (results.job?.status === 'running' || results.job?.status === 'pending')" class="space-y-2">
         <p class="text-sm text-slate-600">Solver running…</p>
         <!-- The LP solve has no incremental progress signal; show an indeterminate bar. -->
         <div class="h-2 w-full overflow-hidden rounded bg-slate-200">
