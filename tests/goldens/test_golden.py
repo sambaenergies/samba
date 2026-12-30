@@ -18,6 +18,10 @@ Test organisation
   - ``test_reference_json_valid``  — reference.json has required keys.
   - ``test_assert_tolerance_unit`` — unit tests for the tolerance helper.
 
+* **Fast golden tests** (``@pytest.mark.integration``, part of the default run):
+  - ``test_fast_golden_kpis`` — the scenarios in ``_FAST_GOLDENS``, so that a
+    changed result fails before merging and not in the nightly run.
+
 * **Benchmark tests** (``@pytest.mark.benchmark``, slow — require solver):
   - ``test_golden_kpis``  — full end-to-end solve + KPI comparison.
 
@@ -26,7 +30,7 @@ Run commands
 ::
 
     pytest tests/goldens/ -v                     # all golden tests (schema + benchmark)
-    pytest tests/goldens/ -m "not benchmark"     # schema tests only (fast)
+    pytest tests/goldens/ -m "not benchmark"     # schema tests and fast goldens
     pytest tests/goldens/ -m benchmark -v        # benchmark tests only
 """
 
@@ -42,6 +46,7 @@ from samba.input_resolver import resolve_arrays
 from samba.scenario import ScenarioValidationError
 
 from .conftest import (
+    GOLDENS_DIR,
     assert_within_tolerance,
     golden_scenario_dirs,
     load_golden_scenario,
@@ -63,6 +68,17 @@ _REQUIRED_KPI_KEYS = (
     "renewable_fraction",
     "annual_diesel_l",
 )
+
+#: Largest relative tolerance allowed on the two headline costs.
+_MAX_COST_TOLERANCE = 0.01
+
+#: Solved in the default run. Grid only; sized PV, battery and inverter with O&M,
+#: replacement and salvage; and fixed PV with import and export.
+_FAST_GOLDENS = ("g05_grid_only_baseline", "g11_kibam_battery", "g22_bifacial_pv")
+
+
+#: Buys grid energy, but its total emissions are wrong until gas CO2 is counted (#136).
+_EMISSIONS_NOT_CHECKED = {"g16_gas_vs_hp"}
 
 
 def _extract_samba_kpis(result: samba.run_result.reader.RunResult) -> dict[str, float]:  # type: ignore[name-defined]
@@ -201,6 +217,11 @@ def test_reference_json_valid(scenario_dir: Path) -> None:
             f"{scenario_dir.name}/reference.json: tolerance for {kpi_name!r} missing 'value'"
         )
 
+    # A loose or absolute tolerance on a headline cost hides real changes
+    for key in ("npc", "lcoe"):
+        assert ref["tolerances"][key]["type"] == "relative"
+        assert ref["tolerances"][key]["value"] <= _MAX_COST_TOLERANCE
+
     # Two-tier KPI contract (audit L5): "kpis" holds scalars only (each is
     # tolerance-checked); list-valued KPIs (e.g. monthly_grid_kwh) live under
     # the optional "series_kpis" tier so they don't break tolerance validation.
@@ -213,6 +234,15 @@ def test_reference_json_valid(scenario_dir: Path) -> None:
         assert isinstance(series_value, list), (
             f"{scenario_dir.name}/reference.json: series_kpis {series_name!r} must be a list"
         )
+
+
+@pytest.mark.parametrize("scenario_dir", golden_scenario_dirs(), ids=lambda p: p.name)
+def test_goldens_that_buy_from_the_grid_check_emissions(scenario_dir: Path) -> None:
+    grid = load_golden_scenario(scenario_dir).components.grid
+    if grid is None or not grid.enabled or scenario_dir.name in _EMISSIONS_NOT_CHECKED:
+        return
+    assert grid.emission_factor_kg_per_kwh > 0.0
+    assert load_reference(scenario_dir)["kpis"].get("total_emissions_kg", 0.0) > 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -312,8 +342,15 @@ class TestAssertWithinTolerance:
 
 
 # ---------------------------------------------------------------------------
-# Benchmark tests — full end-to-end solve (slow, requires solver)
+# End-to-end solves (require solver)
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("name", _FAST_GOLDENS)
+def test_fast_golden_kpis(name: str) -> None:
+    """The fast goldens, solved in the default run and so before every merge."""
+    _check_golden(GOLDENS_DIR / name)
 
 
 @pytest.mark.benchmark
@@ -339,6 +376,11 @@ def test_golden_kpis(scenario_dir: Path) -> None:
     4. Asserts that all KPIs are within the agreed tolerances via
        :func:`~conftest.assert_within_tolerance`.
     """
+    _check_golden(scenario_dir)
+
+
+def _check_golden(scenario_dir: Path) -> None:
+    """Solve one golden scenario and compare its KPIs with the reference."""
     scenario = load_golden_scenario(scenario_dir)
     reference = load_reference(scenario_dir)
 

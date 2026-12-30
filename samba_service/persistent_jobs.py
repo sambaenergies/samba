@@ -8,19 +8,29 @@ public interface (``create``/``get``/``update``/``remove``/``list_all``/
 ``expire_old``).  Job records survive a service restart, so a client polling a
 ``run_id`` after a redeploy / pod eviction still gets its status and artifacts.
 
+Several server processes may share one database.  Each job records which of them
+owns it, and an owner holds a lock file for as long as its process lives, so a
+starting server can tell interrupted jobs from ones another server is running.
+
 The default in-memory store is used unless ``SAMBA_PERSIST_JOBS`` is enabled
 (see :mod:`samba_service.config`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import logging
+import re
 import sqlite3
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from samba_service.jobs import Job, JobStatus, JobStore
+from samba_service.jobs import INTERRUPTED, Job, JobStatus, JobStore
+
+log = logging.getLogger(__name__)
 
 __all__ = ["PersistentJobStore"]
 
@@ -34,6 +44,7 @@ _COLUMNS = (
     "error",
     "kpis",
     "sizing",
+    "owner",
 )
 
 
@@ -56,6 +67,8 @@ class PersistentJobStore(JobStore):
         # threads share this connection; all access is serialised by self._lock.
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._owner = uuid.uuid4().hex
+        self._owner_lock: sqlite3.Connection | None = None
         self._create_schema()
 
     def _create_schema(self) -> None:
@@ -71,11 +84,72 @@ class PersistentJobStore(JobStore):
                     run_dir      TEXT,
                     error        TEXT,
                     kpis         TEXT,
-                    sizing       TEXT
+                    sizing       TEXT,
+                    owner        TEXT
                 )
                 """
             )
             self._conn.commit()
+
+    def _begin_write(self) -> None:
+        """Open a write transaction, first upgrading an older database."""
+        self._conn.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+        if "owner" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN owner TEXT")
+
+    # ------------------------------------------------------------------
+    # Ownership
+    # ------------------------------------------------------------------
+
+    def _lock_path(self, owner: str) -> Path:
+        return self.db_path.with_name(f"{self.db_path.name}.{owner}.lock")
+
+    def _hold_owner_lock(self) -> None:
+        """Lock this server's lock file until the process ends.
+
+        The file is an empty SQLite database held in an exclusive transaction.
+        That is a file lock which works on every platform, wherever ''jobs.db''
+        itself does, and the operating system drops it even after a crash.
+
+        Call only inside a write transaction on ''jobs.db''.  Clean-up runs in one
+        too, so it never sees a file that exists but is not locked yet.
+        """
+        if self._owner_lock is None:
+            lock = sqlite3.connect(
+                str(self._lock_path(self._owner)), check_same_thread=False, isolation_level=None
+            )
+            lock.execute("BEGIN EXCLUSIVE")
+            self._owner_lock = lock
+
+    def _is_alive(self, owner: str) -> bool:
+        """Return whether the server process *owner* still holds its lock."""
+        path = self._lock_path(owner)
+        # Connecting would create a missing file.  A "file:" URI could forbid that,
+        # but SQLite rejects URIs for Windows network paths.
+        if not path.exists():
+            return False
+        try:
+            probe = sqlite3.connect(str(path), timeout=0, isolation_level=None)
+            with contextlib.closing(probe):
+                probe.execute("BEGIN EXCLUSIVE")
+        except sqlite3.DatabaseError:
+            # Locked, or not a lock file that can be read: leave it and its jobs alone.
+            return True
+        return False
+
+    def _lock_file_owners(self) -> set[str]:
+        """Return the owners that have a lock file, or a leftover journal of one."""
+        # The exact id format, so that no file of another database or tool matches.
+        pattern = re.compile(re.escape(self.db_path.name) + r"\.([0-9a-f]{32})\.lock(-journal)?")
+        names = (path.name for path in self.db_path.parent.iterdir())
+        return {match[1] for name in names if (match := pattern.fullmatch(name))}
+
+    def _remove_lock_files(self, owner: str) -> None:
+        path = self._lock_path(owner)
+        for leftover in (path.with_name(f"{path.name}-journal"), path):
+            with contextlib.suppress(OSError):
+                leftover.unlink(missing_ok=True)
 
     # ------------------------------------------------------------------
     # Row <-> Job serialisation
@@ -112,11 +186,13 @@ class PersistentJobStore(JobStore):
     def _upsert(self, job: Job) -> None:
         cols = ", ".join(_COLUMNS)
         placeholders = ", ".join(f":{c}" for c in _COLUMNS)
-        self._conn.execute(
-            f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
-            self._job_to_params(job),
-        )
-        self._conn.commit()
+        with self._conn:  # commits, or rolls back on an error
+            self._begin_write()
+            self._hold_owner_lock()
+            self._conn.execute(
+                f"INSERT OR REPLACE INTO jobs ({cols}) VALUES ({placeholders})",
+                {**self._job_to_params(job), "owner": self._owner},
+            )
 
     # ------------------------------------------------------------------
     # Public API (mirrors JobStore)
@@ -185,7 +261,64 @@ class PersistentJobStore(JobStore):
                 self._conn.commit()
         return len(evict)
 
+    def fail_interrupted(self) -> int:
+        """Mark unfinished jobs whose server is gone as failed.
+
+        Also removes the lock files of such servers.  Writes nothing when there
+        is nothing to clean up.  Clean-up that is not possible, because the
+        database is read-only or stays locked, is left to the next start.
+        """
+        try:
+            return self._fail_interrupted()
+        except (sqlite3.OperationalError, OSError) as exc:
+            log.warning("Could not clean up after stopped servers: %s", exc)
+            return 0
+
+    def _fail_interrupted(self) -> int:
+        unfinished = (JobStatus.PENDING.value, JobStatus.RUNNING.value)
+        failed = 0
+        with self._lock, self._conn:
+            found = self._conn.execute(
+                "SELECT 1 FROM jobs WHERE status IN (?, ?) LIMIT 1", unfinished
+            ).fetchone()
+            if found is None and not self._lock_file_owners():
+                return 0
+            self._begin_write()
+            rows = self._conn.execute(
+                "SELECT DISTINCT owner FROM jobs WHERE status IN (?, ?)", unfinished
+            )
+            owners = {row["owner"] for row in rows} | self._lock_file_owners()
+            for owner in owners:
+                # No owner: written by a version that did not record one.
+                if owner is not None and (owner == self._owner or self._is_alive(owner)):
+                    continue
+                cur = self._conn.execute(
+                    "UPDATE jobs SET status = ?, completed_at = ?, error = ? "
+                    "WHERE owner IS ? AND status IN (?, ?)",
+                    (
+                        JobStatus.FAILED.value,
+                        _dt_to_str(datetime.now(UTC)),
+                        INTERRUPTED,
+                        owner,
+                        *unfinished,
+                    ),
+                )
+                failed += cur.rowcount
+                if owner is not None:
+                    self._remove_lock_files(owner)
+        return failed
+
+    def release(self) -> None:
+        with self._lock:
+            if self._owner_lock is not None:
+                self._owner_lock.close()
+                self._owner_lock = None
+                self._remove_lock_files(self._owner)
+
     def close(self) -> None:
-        """Close the underlying SQLite connection (for tests / shutdown)."""
+        """Close the store as the end of the process would (for tests / shutdown)."""
         with self._lock:
             self._conn.close()
+            if self._owner_lock is not None:
+                self._owner_lock.close()
+                self._owner_lock = None

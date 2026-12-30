@@ -18,18 +18,19 @@
     "annual_ev_charge_kwh": 9215.5009,
     "annual_ev_discharge_kwh": 0.0,
     "ev_v2g_revenue": 0.0,
-    "total_grid_cost_net": 15981.01
+    "total_grid_cost_net": 15981.01,
+    "total_emissions_kg": 5686.2004
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "absolute",
@@ -53,8 +54,8 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "\u00b10.05 absolute"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "absolute",
@@ -85,6 +86,11 @@
       "type": "relative",
       "value": 0.1,
       "note": "\u00b110%"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }

@@ -58,6 +58,7 @@ components:
 
   grid:
     capacity_kw: 25.0             # large enough for load + EV charging simultaneously
+    emission_factor_kg_per_kwh: 0.4
 
   ev:
     enabled: true

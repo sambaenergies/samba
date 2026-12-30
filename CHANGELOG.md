@@ -12,6 +12,35 @@ are listed for history without comparison links.
 
 ### Fixed
 
+- The declared minimum versions are now ones that work: pydantic 2.0.2, pyarrow 16,
+  typer 0.15.4, fastapi 0.117, numpy 2.0, pandas 2.2.2 and pyomo 6.8.
+- Overlapping solve jobs in the service now complete. They could fail or stay
+  "running" forever. Each job runs in its own process, which adds a few seconds.
+- Deleting an unfinished job, or stopping the service, now stops its solve. If
+  several servers share a job store, delete the job through the one running it.
+- With the SQLite job store, jobs interrupted by a restart are marked failed with a
+  message to resubmit. They stayed active forever.
+- `samba serve` reads `SAMBA_HOST`, `SAMBA_PORT`, `SAMBA_RUN_DIR`, `SAMBA_SOLVER`,
+  `SAMBA_TIME_LIMIT` and `SAMBA_MAX_CONCURRENT`. Command-line options still win. A
+  concurrency limit below 1 is rejected with a clear message.
+- Importing YAML in the UI no longer changes the scenario. Fields the file leaves
+  out get the schema defaults, not the demo scenario's values. Values such as `on`,
+  `no` and `010` are read as the backend reads them.
+- The UI's results page shows an error, with a retry, when a run is lost or a
+  request fails, and never shows one run's data under another.
+- The UI offers the bundled wind turbines as a list; its old default did not exist.
+  A thermal storage capacity entered in the UI is now used.
+- The service no longer reads files outside `SAMBA_DATA_DIR` or writes results outside
+  `SAMBA_RUN_DIR` when a request asks for it. `SAMBA_ALLOW_ANY_PATH` turns the first
+  check off; the desktop app sets it so users can open files from any folder.
+- A relative `ev.presence_csv_path` starts from the scenario file's directory, or from
+  `SAMBA_DATA_DIR` in the service, like every other data file. It started from the
+  working directory.
+
+## [6.0.1] - 2026-12-29
+
+### Fixed
+
 - Fresh installs could not solve any scenario with the default HiGHS solver:
   `oemof-solph` 0.6.6 made `Model.solver_results` read-only, and the previous
   `<0.7` bound let it in. SAMBA now solves through `oemof-solph`'s own HiGHS
@@ -532,6 +561,7 @@ all v1/v2 scenarios remain valid.
 - Electrical loads only; thermal and EV deferred to v2/v3.
 - DG binary on/off constraints require MILP (v2); v1 uses LP relaxation.
 
-[Unreleased]: https://github.com/sambaenergies/samba/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/sambaenergies/samba/compare/v6.0.1...HEAD
+[6.0.1]: https://github.com/sambaenergies/samba/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/sambaenergies/samba/compare/v5.3.1...v6.0.0
 [5.3.1]: https://github.com/sambaenergies/samba/releases/tag/v5.3.1

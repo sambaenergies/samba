@@ -36,31 +36,25 @@ git add uv.lock
 ## Running Tests
 
 Tests carry markers (`pyproject.toml`): `slow`, `integration` and `milp` mark
-the tests that run the solver, and `benchmark` marks the golden scenarios. The
-default `pytest` run deselects only `benchmark`, so it includes every solver
-test.
+the tests that run the solver, and `benchmark` marks the full set of golden
+scenarios. The default `pytest` run deselects only `benchmark`, so it includes
+every solver test and a few fast goldens.
 
-| Run | Selects | Tests | Local | CI |
-|---|---|---|---|---|
-| `just test-fast` | `not benchmark and not slow and not integration and not milp` | 845 | 13 s | — |
-| `just test` (= `uv run pytest`) | `not benchmark` | 985 | 15–18 min | 16–36 min per matrix job |
-| `just goldens` | `benchmark` (in `tests/goldens/`) | 35 | 6 min | 10–12 min |
+| Run | Selects | Typical time |
+|---|---|---|
+| `just test-fast` | `not benchmark and not slow and not integration and not milp` | under a minute |
+| `just test` (= `uv run pytest`) | `not benchmark` | 15 to 40 minutes |
+| `just goldens` | `benchmark` (in `tests/goldens/`) | 5 to 15 minutes |
 
 Use `just test-fast` while iterating, and `just test` before opening a PR,
 which is what the CI `Test` jobs run.
 
-"Local" is wall-clock time for a single serial run on one developer machine
-(16-thread laptop CPU, Python 3.14), at fc5b8b5: `just test` took 14 min 54 s
-on its own, and timing the subsets one by one with
-`uv run pytest -o addopts= -m "<expression>"` gave 13 s fast + 17 min 47 s
-slow, the two together being exactly the default selection. "CI" is the job
-durations of the `CI` run on `main` at fc5b8b5 and of the nightly `Goldens`
-runs. Expect your figures to differ, but not by an order of magnitude.
-
 ## Running Golden Scenario Regressions
 
-Golden benchmarks are excluded from the default `pytest` run (about 6 min
-locally, 10–12 min in CI; see above). Run them manually:
+The default `pytest` run, and so every pull request, solves a few fast goldens
+(`_FAST_GOLDENS` in `tests/goldens/test_golden.py`). The full set runs nightly
+and after changes to `samba/` reach `main`. Run it yourself after changing a
+model:
 
 ```bash
 uv run pytest tests/goldens/ -m benchmark --tb=short -q    # or: just goldens
@@ -158,6 +152,37 @@ that test instead, so a missed spot fails CI rather than shipping stale.
 > equal length written in the same second can leave a stale `.pyc`; if a version
 > change seems not to take effect, clear `__pycache__`.
 
+### Releasing
+
+Merge the version bump, wait for `CI` to pass on `main`, then tag that commit
+`vX.Y.Z` and push the tag. `release.yml` publishes to PyPI only when:
+
+- the tagged commit has a successful `CI` run from a push to `main`. If you
+  tagged too early, wait for CI and re-run the failed jobs;
+- the tag matches the version of the built wheel;
+- the wheel, installed without `uv.lock` on the oldest and newest supported
+  Python, solves a small scenario (`scripts/smoke_test_install.py`).
+
+If the tag is wrong or the smoke test finds a real fault, nothing was published.
+Re-running cannot help, because the run stays on the same commit. Delete the tag,
+fix the fault on `main`, wait for CI and tag again.
+
+Dispatching the workflow by hand from `main` runs the same smoke test and
+publishes to TestPyPI, without the CI and tag checks. Do not dispatch it from a
+`v*` tag, because that also publishes to PyPI.
+
+`install-check.yml` repeats the smoke test every Monday, and also starts the
+service, with the newest dependencies `pyproject.toml` allows, for a build of
+`main` and for the release on PyPI. If only the PyPI jobs fail, users are
+affected until the next release. One more job uses the oldest allowed versions;
+if it fails, raise the minimum in `pyproject.toml` to a version that works.
+To check the release on PyPI locally:
+
+```bash
+uv run --no-project --isolated --with "samba-core[cli,service]" \
+  python scripts/smoke_test_install.py --service
+```
+
 ## Branch protection & CI gates
 
 `main` requires a **single** status check (GitHub repo setting, not in-repo)
@@ -187,6 +212,11 @@ verify different things. The compatibility and breaking-change jobs are
 **PR-only** (they need a base ref); if a GitHub merge queue is ever adopted, add
 `|| github.event_name == 'merge_group'` to their `if:` so they still run in the
 queue.
+
+**Outdated runs.** A new commit on a PR cancels the CI run for the previous commit. A
+cancelled run never counts for the new one: `CI gate` must pass on the PR's latest commit.
+Do not re-run an old commit's run, because that can cancel the current one. Runs on `main`
+are never cancelled this way.
 
 **Docs-only path filtering.** A `changes` job detects when a PR touches only docs
 (`**.md`, `docs/**`, `LICENSE`); when so, the heavy jobs **skip** (saving the

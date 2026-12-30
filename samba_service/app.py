@@ -59,8 +59,12 @@ from samba_service.models import (
     ValidateRequest,
     ValidateResponse,
 )
+from samba_service.paths import path_errors
 
 log = logging.getLogger(__name__)
+
+if config.max_concurrent < 1:
+    raise SystemExit(f"SAMBA_MAX_CONCURRENT must be at least 1, got {config.max_concurrent}.")
 
 # ---------------------------------------------------------------------------
 # Allowed artifact filenames (path-traversal whitelist)
@@ -88,7 +92,9 @@ _ALLOWED_ARTIFACTS: frozenset[str] = frozenset(
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """FastAPI lifespan handler: initialise executor on startup, shut it down."""
+    """FastAPI lifespan handler: clean up after a crash, then run the executor."""
+    if interrupted := store.fail_interrupted():
+        log.warning("Marked %d interrupted job(s) as failed.", interrupted)
     _jobs.init_executor(config.max_concurrent)
     log.info(
         "SAMBA service started (solver=%s, max_concurrent=%d).",
@@ -97,6 +103,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     yield
     _jobs.shutdown_executor(wait=False)
+    store.release()
     log.info("SAMBA service stopped.")
 
 
@@ -318,6 +325,10 @@ def health() -> HealthResponse:
 # ---------------------------------------------------------------------------
 
 
+def _data_dir_limit() -> Path | None:
+    return None if config.allow_any_path else config.data_dir
+
+
 @router.post(
     "/validate",
     response_model=ValidateResponse,
@@ -335,11 +346,12 @@ def validate(request: ValidateRequest) -> ValidateResponse:
     from samba.scenario.models import Scenario
 
     try:
-        Scenario.model_validate(request.scenario)
-        return ValidateResponse(valid=True)
+        scenario = Scenario.model_validate(request.scenario)
     except ValidationError as exc:
         err = ScenarioValidationError(exc)
         return ValidateResponse(valid=False, errors=err.format_errors().splitlines())
+    errors = path_errors(scenario, _data_dir_limit())
+    return ValidateResponse(valid=not errors, errors=errors)
 
 
 # ---------------------------------------------------------------------------
@@ -368,10 +380,12 @@ def submit(request: JobSubmitRequest) -> JobSubmitResponse:
     # Validate scenario before queuing -- fail fast with a 422 whose errors[]
     # is byte-identical to what POST /api/v1/validate returns for the same input.
     try:
-        Scenario.model_validate(request.scenario)
+        scenario = Scenario.model_validate(request.scenario)
     except ValidationError as exc:
         err = ScenarioValidationError(exc)
         raise ScenarioInvalidError(err.format_errors().splitlines()) from exc
+    if errors := path_errors(scenario, _data_dir_limit(), request.run_dir_name):
+        raise ScenarioInvalidError(errors)
 
     run_id = generate_run_id()
     submit_job(run_id, request.scenario, request.run_dir_name)
@@ -524,6 +538,9 @@ def delete_job(
     job = store.get(run_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job '{run_id}' not found.")
+
+    # An unfinished job would otherwise keep a solver running with no record of it.
+    _jobs.cancel_job(run_id)
 
     if delete_artifacts and job.run_dir is not None and job.run_dir.exists():
         import shutil

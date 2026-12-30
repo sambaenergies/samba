@@ -52,6 +52,7 @@ components:
   grid:
     enabled: true
     capacity_kw: 50.0              # maximum import capacity
+    emission_factor_kg_per_kwh: 0.4
     export_allowed: false          # no export in grid-only baseline
     export_capacity_kw: 0.0
     capex: 0.0

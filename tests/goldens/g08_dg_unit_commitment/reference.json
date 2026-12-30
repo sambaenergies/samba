@@ -21,13 +21,13 @@
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -51,8 +51,8 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.1,
-      "note": "\u00b10.10 absolute"
+      "value": 0.01,
+      "note": "\u00b10.01 absolute"
     },
     "annual_diesel_l": {
       "type": "relative",
@@ -61,8 +61,8 @@
     },
     "total_emissions_kg": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "dg_operating_hours": {
       "type": "relative",

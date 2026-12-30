@@ -13,18 +13,19 @@
     "inverter_kw": 1.7922,
     "annual_pv_kwh": 3956.4366,
     "renewable_fraction": 0.522035,
-    "annual_diesel_l": 0.0
+    "annual_diesel_l": 0.0,
+    "total_emissions_kg": 1391.0169
   },
   "tolerances": {
     "npc": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110% \u2014 LP regression gate; solver/float variation across machines"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "lcoe": {
       "type": "relative",
-      "value": 0.1,
-      "note": "\u00b110%"
+      "value": 0.01,
+      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
     },
     "pv_kw": {
       "type": "relative",
@@ -48,13 +49,18 @@
     },
     "renewable_fraction": {
       "type": "absolute",
-      "value": 0.05,
-      "note": "\u00b10.05 absolute. KPI uses pv_dc*eta/total_generation; constraint uses pv_dc*eta/load. KPI~0.52 when constraint binds at 0.50."
+      "value": 0.01,
+      "note": "\u00b10.01 absolute. KPI uses pv_dc*eta/total_generation; constraint uses pv_dc*eta/load. KPI~0.52 when constraint binds at 0.50."
     },
     "annual_diesel_l": {
       "type": "absolute",
       "value": 50.0,
       "note": "\u00b150 L absolute \u2014 no DG in this scenario"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 grid import at 0.4 kg/kWh"
     }
   }
 }
