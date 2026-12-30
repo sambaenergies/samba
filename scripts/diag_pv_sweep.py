@@ -37,7 +37,7 @@ logging.disable(logging.CRITICAL)  # silence oemof/pyomo logs
 import numpy as np  # noqa: E402
 
 from samba.compiler import CompilerInputs, compile_energy_system  # noqa: E402
-from samba.compiler.annualize import ep_costs, real_discount_rate  # noqa: E402
+from samba.compiler.annualize import annual_unit_cost, real_discount_rate  # noqa: E402
 from samba.input_resolver import resolve_arrays  # noqa: E402
 from samba.scenario import load_scenario  # noqa: E402
 from samba.solver.extract import extract_dispatch  # noqa: E402
@@ -59,10 +59,19 @@ assert comps.battery is not None, "g01 scenario must have a Battery component"
 assert pv_per_kwp is not None, "resolve_arrays must return PV irradiance array"
 
 r_real = real_discount_rate(proj.discount_rate_nominal, proj.inflation_rate)
-pv_ep = ep_costs(
-    comps.pv.capex_per_kw * (1 - proj.re_incentive_rate), r_real, comps.pv.lifetime_years
+pv_ep = annual_unit_cost(
+    comps.pv.capex_per_kw,
+    comps.pv.opex_per_kw_yr,
+    comps.pv.lifetime_years,
+    proj,
+    incentive=True,
 )
-inv_ep = ep_costs(comps.inverter.capex_per_kw, r_real, comps.inverter.lifetime_years)
+inv_ep = annual_unit_cost(
+    comps.inverter.capex_per_kw,
+    comps.inverter.opex_per_kw_yr,
+    comps.inverter.lifetime_years,
+    proj,
+)
 
 print(f"PV ep_costs  = {pv_ep:.4f} $/kW/yr (real rate {r_real * 100:.4f}%)")
 print(f"Inv ep_costs = {inv_ep:.4f} $/kW/yr")
