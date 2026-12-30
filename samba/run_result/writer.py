@@ -138,17 +138,21 @@ def build_metadata(
     # oemof-solph version
     oemof_version = _package_version("oemof.solph")
 
-    # Solver status / termination from raw Pyomo results
+    # solve() returns either an optimal design or the best one found in time
     status = "optimal"
     solver_status = "ok"
     solver_termination = "optimal"
+    optimality_gap: float | None = None
+    warning: str | None = None
     if solver_results is not None:
-        try:
-            solver_status = str(solver_results.Solver.Status)
-            solver_termination = str(solver_results.Solver.Termination_condition)
-            status = "optimal" if "optimal" in solver_termination.lower() else "non-optimal"
-        except Exception:  # noqa: BLE001
-            pass
+        solver_termination = str(solver_results.solver.termination_condition)
+        optimality_gap = solver_results.solver.gap
+        if "time" in solver_termination.lower():
+            from samba.solver.runner import time_limit_warning
+
+            status = "time_limit"
+            solver_status = "aborted"
+            warning = time_limit_warning(solver_results.solver.gap)
 
     return {
         "run_id": run_id,
@@ -168,6 +172,8 @@ def build_metadata(
         "status": status,
         "solver_status": solver_status,
         "solver_termination": solver_termination,
+        "optimality_gap": optimality_gap,
+        "warning": warning,
     }
 
 

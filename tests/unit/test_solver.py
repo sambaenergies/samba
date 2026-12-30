@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -219,6 +219,110 @@ class TestEffectiveLimits:
         )
         runner.solve(es, MagicMock(), runner.SolverConfig(**options))
         assert used == [pytest.approx(expected)]
+
+
+class TestOutOfTime:
+    """A timed-out solve gives a design only when it is known to be a usable one."""
+
+    @staticmethod
+    def _solve(
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        milp: bool = True,
+        best: float | None = 100.0,
+        solver: str = "appsi_highs",
+        gap: float | None = 0.032,
+        termination: str = "maxTimeLimit",
+    ) -> Any:
+        from types import SimpleNamespace
+
+        from samba.solver import runner
+
+        model = MagicMock()
+        model.component_data_objects.return_value = [
+            SimpleNamespace(is_continuous=lambda: not milp)
+        ]
+        model.solve.return_value = SimpleNamespace(
+            solver=SimpleNamespace(
+                termination_condition=termination,
+                status="0",
+                best_feasible_objective=best,
+                gap=gap,
+            )
+        )
+        monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
+        monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
+        return runner.solve(MagicMock(), MagicMock(), runner.SolverConfig(solver_name=solver))
+
+    @pytest.mark.parametrize(("termination", "gap"), [("maxTimeLimit", 0.2), ("optimal", None)])
+    def test_best_design_is_returned(
+        self, termination: str, gap: float | None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        results = self._solve(monkeypatch, termination=termination, gap=gap)
+        assert results.solver.best_feasible_objective == 100.0
+
+    @pytest.mark.parametrize(
+        ("gap", "reason"),
+        [
+            pytest.param(0.21, r"up to 21.0% \(at most 20%", id="large"),
+            pytest.param(float("inf"), "cannot tell yet", id="infinite"),
+            pytest.param(None, "cannot tell yet", id="unknown"),
+        ],
+    )
+    def test_unusable_gap_is_an_error(
+        self, gap: float | None, reason: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from samba.solver.runner import SolverTimeLimitError
+
+        with pytest.raises(SolverTimeLimitError, match=f"{reason}.*Increase the time limit"):
+            self._solve(monkeypatch, gap=gap)
+
+    @staticmethod
+    def _check(termination: str = "maxTimeLimit", **unmet: float) -> None:
+        from types import SimpleNamespace
+
+        from samba.solver.runner import check_unmet_demand
+
+        results = SimpleNamespace(solver=SimpleNamespace(termination_condition=termination))
+        limits = SimpleNamespace(max_lpsp=0.05, thermal_lpsp_max=0.02)
+        kpis = {"lpsp": 0.0, "thermal_lpsp_heating": 0.0, "thermal_lpsp_cooling": 0.0} | unmet
+        check_unmet_demand(results, cast("Any", SimpleNamespace(constraints=limits)), kpis)
+
+    def test_allowed_unmet_demand_is_accepted(self) -> None:
+        self._check(lpsp=0.05, thermal_lpsp_heating=0.02, thermal_lpsp_cooling=0.02)
+
+    @pytest.mark.parametrize(
+        ("kpi", "value", "reason"),
+        [
+            ("lpsp", 0.051, "lpsp is 5.10%"),
+            ("thermal_lpsp_heating", 0.021, "heating is 2.10%"),
+            ("thermal_lpsp_cooling", 0.021, "cooling is 2.10%"),
+        ],
+    )
+    def test_too_much_unmet_demand_is_an_error(self, kpi: str, value: float, reason: str) -> None:
+        from samba.solver.runner import SolverTimeLimitError
+
+        with pytest.raises(SolverTimeLimitError, match=f"{reason}.*Increase the time limit"):
+            self._check(**{kpi: value})
+
+    def test_finished_solve_is_not_checked_for_unmet_demand(self) -> None:
+        self._check("optimal", lpsp=0.5)
+
+    @pytest.mark.parametrize(
+        ("milp", "best", "solver"),
+        [
+            pytest.param(True, None, "appsi_highs", id="no_design_found"),
+            pytest.param(False, 100.0, "appsi_highs", id="unfinished_lp"),
+            pytest.param(True, 100.0, "cbc", id="other_solver"),
+        ],
+    )
+    def test_otherwise_an_error_is_raised(
+        self, milp: bool, best: float | None, solver: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from samba.solver.runner import SolverTimeLimitError
+
+        with pytest.raises(SolverTimeLimitError):
+            self._solve(monkeypatch, milp=milp, best=best, solver=solver)
 
 
 # ---------------------------------------------------------------------------
@@ -603,9 +707,33 @@ class TestWriteMetadata:
             "status",
             "solver_status",
             "solver_termination",
+            "optimality_gap",
+            "warning",
         ]
         for field in required_fields:
             assert field in meta, f"Missing field: {field}"
+
+    @pytest.mark.parametrize(
+        ("termination", "status", "solver_status", "warns"),
+        [("optimal", "optimal", "ok", False), ("maxTimeLimit", "time_limit", "aborted", True)],
+    )
+    def test_solver_outcome(
+        self, termination: str, status: str, solver_status: str, warns: bool, tmp_path: Path
+    ) -> None:
+        from types import SimpleNamespace
+
+        from samba.run_result.writer import write_metadata
+
+        results = SimpleNamespace(
+            solver=SimpleNamespace(termination_condition=termination, gap=0.032)
+        )
+        write_metadata(tmp_path, self._mock_scenario(), self._mock_solver_config(), 1.0, results)
+        meta = json.loads((tmp_path / "metadata.json").read_text())
+        assert meta["status"] == status
+        assert meta["solver_status"] == solver_status
+        assert meta["solver_termination"] == termination
+        assert meta["optimality_gap"] == 0.032
+        assert ("3.2%" in (meta["warning"] or "")) is warns
 
     def test_solver_subdict(self, tmp_path: Path) -> None:
         from samba.run_result.writer import write_metadata

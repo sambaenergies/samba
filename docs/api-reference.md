@@ -65,7 +65,7 @@ Run the full SAMBA pipeline and return a `RunResult`.
 | `samba.weather.fetch.WeatherFetchError` | `weather.source` is `nsrdb` and the download fails, for example without an API key |
 | `SolverNotFoundError` | Configured solver is not installed |
 | `InfeasibleError` | Problem is infeasible or unbounded |
-| `SolverTimeLimitError` | Solver hit the time limit before proving an optimal solution. A feasible solution found by then is discarded. |
+| `SolverTimeLimitError` | Solver hit the time limit with no design to return (see [Time limit](#time-limit)) |
 
 ---
 
@@ -152,6 +152,26 @@ above zero. Every other scenario is an LP. The time limit that applies is:
 | `time_limit_s` (or `--time-limit`) | `time_limit_s` | `time_limit_s` |
 | `milp_time_limit_s` | 1200 s | `milp_time_limit_s` |
 | both | `time_limit_s` | `milp_time_limit_s` |
+
+### Time limit
+
+The limit is passed to the solver, which stops at the next point where it can. On a
+busy machine or in a long last step that can take several times the limit: in one test
+a limit of 40 s took 174 s.
+
+When a MILP runs out of time, HiGHS returns the best design found so far.
+`RunResult.metadata` (`metadata.json`) then has `status: "time_limit"`, a `warning`
+text and the remaining `optimality_gap`: 0.03 means
+that the optimised cost could still fall by up to 3%. That cost is a yearly one and
+includes any carbon price and penalties for unmet demand, so NPC can change by more
+or less.
+
+`SolverTimeLimitError` is raised when the design is not usable:
+
+- its gap is above 20% or unknown;
+- unmet demand is above `max_lpsp` or `thermal_lpsp_max`.
+
+It is also raised when no design was found, for an LP, and with CBC or GLPK.
 
 ### Solve time
 

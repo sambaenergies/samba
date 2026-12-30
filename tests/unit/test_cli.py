@@ -543,6 +543,16 @@ class TestFormatting:
         # Should not raise; output goes to console (captured by capsys)
         print_error("Test Title", "Test detail message")
 
+    @pytest.mark.parametrize("warning", [None, "The solver reached its time limit."])
+    def test_print_success_shows_the_warning(
+        self, warning: str | None, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from samba.run_result.reader import RunResult
+        from samba_cli.formatting import print_success
+
+        print_success(RunResult(run_dir=Path("run"), metadata={"warning": warning}), Path("run"))
+        assert ("reached its time limit" in capsys.readouterr().out) is (warning is not None)
+
     def test_print_validation_errors_does_not_raise(self) -> None:
         from samba_cli.formatting import print_validation_errors
 

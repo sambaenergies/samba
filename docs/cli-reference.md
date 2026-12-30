@@ -29,7 +29,7 @@ samba run SCENARIO [OPTIONS]
 |---|---|---|---|
 | `--output-dir PATH` | `-o` | `results` | Base directory for run artifacts. A timestamped sub-directory is created inside. |
 | `--solver NAME` | `-s` | `appsi_highs` | LP solver name. `appsi_highs` (HiGHS, default) or `cbc`. |
-| `--time-limit SECS` | | `1200` | Maximum solver wall-clock time in seconds, for LP and MILP models alike. `0` means no limit. |
+| `--time-limit SECS` | | `1200` | Solver time limit in seconds, for LP and MILP models alike. `0` means no limit. The solve [can take longer](api-reference.md#time-limit). With a diesel generator, a usable design found by then is returned with a warning. |
 | `--verbose` | `-v` | `False` | Print solver output to terminal. |
 
 ### Exit Codes
@@ -38,7 +38,7 @@ samba run SCENARIO [OPTIONS]
 |---|---|
 | `0` | Success — optimal solution found, artifacts written |
 | `1` | Validation or file error — scenario YAML invalid or file not found |
-| `2` | Solver error — infeasible, no solver found, or time limit exceeded |
+| `2` | Solver error — infeasible, no solver found, or no design found within the time limit |
 | `3` | Data pipeline error — weather/load CSV file missing or malformed |
 | `4` | Internal error — unexpected exception |
 

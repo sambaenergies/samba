@@ -43,9 +43,16 @@ characters replaced by underscores.
     "time_limit_s": 600
   },
   "scenario_hash": "sha256:abcdef1234567890",
-  "status": "optimal"
+  "status": "optimal",
+  "optimality_gap": 0.0143,
+  "warning": null
 }
 ```
+
+`status` is `"optimal"` when the solver finished within its gap, or `"time_limit"`
+when the result is the best design found before time ran out; `warning` then says so
+in words. `optimality_gap` is the fraction by which the optimised cost could still
+fall (`null` when the solver does not report it). It does not apply to NPC.
 
 ---
 

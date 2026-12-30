@@ -466,7 +466,7 @@ Leaving demand unserved does not help either. With `min_renewable_fraction` set,
 load is held to `max_lpsp` of the base load, and unmet heating and cooling to
 [`thermal_lpsp_max`](#constraintsthermal_lpsp_max-v3) of their demand. Without it,
 `max_lpsp` and `thermal_lpsp_max` are not enforced (#129): unmet demand is only made very
-expensive.
+expensive. A design found when [time ran out](api-reference.md#time-limit) must meet them too.
 
 ---
 

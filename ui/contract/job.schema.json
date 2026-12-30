@@ -361,7 +361,7 @@
       "type": "object"
     }
   },
-  "description": "Response body for ''GET /api/v1/jobs/{run_id}''.\n\nAttributes\n----------\nrun_id:\n    UUID4 job identifier.\nstatus:\n    Current :class:'~samba_service.jobs.JobStatus'.\nsubmitted_at:\n    UTC timestamp of job submission.\nstarted_at:\n    UTC timestamp when the solver thread picked up the job, or ''None''.\ncompleted_at:\n    UTC timestamp of job completion (success or failure), or ''None''.\nkpis:\n    Typed :class:'~samba.run_result.contracts.KpiSummary'.  Present only when\n    ''status == \"completed\"''.  Degraded to ''None'' (with a logged warning)\n    if a persisted legacy row's stored KPIs no longer match the contract.\nsizing:\n    List of typed :class:'~samba.run_result.contracts.SizingRow'.  Present\n    only when ''status == \"completed\"''; degraded as above on legacy rows.\nartifacts:\n    List of downloadable filenames available under\n    ''GET /api/v1/jobs/{run_id}/artifacts/{filename}''.\n    Populated only when ''status == \"completed\"''.\nerror:\n    Human-readable error description when ''status == \"failed\"''.",
+  "description": "Response body for ''GET /api/v1/jobs/{run_id}''.\n\nAttributes\n----------\nrun_id:\n    UUID4 job identifier.\nstatus:\n    Current :class:'~samba_service.jobs.JobStatus'.\nsubmitted_at:\n    UTC timestamp of job submission.\nstarted_at:\n    UTC timestamp when the solver thread picked up the job, or ''None''.\ncompleted_at:\n    UTC timestamp of job completion (success or failure), or ''None''.\nkpis:\n    Typed :class:'~samba.run_result.contracts.KpiSummary'.  Present only when\n    ''status == \"completed\"''.  Degraded to ''None'' (with a logged warning)\n    if a persisted legacy row's stored KPIs no longer match the contract.\nsizing:\n    List of typed :class:'~samba.run_result.contracts.SizingRow'.  Present\n    only when ''status == \"completed\"''; degraded as above on legacy rows.\nartifacts:\n    List of downloadable filenames available under\n    ''GET /api/v1/jobs/{run_id}/artifacts/{filename}''.\n    Populated only when ''status == \"completed\"''.\nerror:\n    Human-readable error description when ''status == \"failed\"''.\nwarning:\n    Text for the user when the solver ran out of time and the result is the\n    best design found so far; ''None'' otherwise.\noptimality_gap:\n    How far, as a fraction, the optimised cost (not NPC) could still fall.  ''None''\n    until the job completes and for runs that did not record it.",
   "properties": {
     "artifacts": {
       "default": [],
@@ -406,6 +406,18 @@
         }
       ],
       "default": null
+    },
+    "optimality_gap": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Optimality Gap"
     },
     "run_id": {
       "title": "Run Id",
@@ -458,6 +470,18 @@
       "format": "date-time",
       "title": "Submitted At",
       "type": "string"
+    },
+    "warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Warning"
     }
   },
   "required": [

@@ -32,6 +32,7 @@ Configured via ''SAMBA_CORS_ORIGINS'' (comma-separated, default: ''*'').
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -267,11 +268,22 @@ def _coerce_sizing(run_id: str, raw: list[dict[str, Any]] | None) -> list[Sizing
         return None
 
 
+def _run_metadata(run_dir: Path) -> dict[str, Any]:
+    """Return the run's ''metadata.json'', or an empty dict if it is gone."""
+    try:
+        metadata: dict[str, Any] = json.loads((run_dir / "metadata.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return metadata
+
+
 def _job_to_response(job: Job) -> JobStatusResponse:
     """Build a :class:'JobStatusResponse' from a :class:'~samba_service.jobs.Job'."""
     artifacts: list[str] = []
+    metadata: dict[str, Any] = {}
     if job.status == JobStatus.COMPLETED and job.run_dir is not None:
         artifacts = _artifact_list(job.run_dir)
+        metadata = _run_metadata(job.run_dir)
     return JobStatusResponse(
         run_id=job.run_id,
         status=job.status,
@@ -283,6 +295,8 @@ def _job_to_response(job: Job) -> JobStatusResponse:
         artifacts=artifacts,
         error=job.error,
         solve_time_s=job.solve_time_s,
+        warning=metadata.get("warning"),
+        optimality_gap=metadata.get("optimality_gap"),
     )
 
 
