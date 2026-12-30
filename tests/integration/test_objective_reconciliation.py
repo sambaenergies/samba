@@ -11,8 +11,8 @@ for a bill the user never sees. Each case below solves a small system and checks
 
 Costs that are constants to the solver (fixed-capacity capex, fixed O&M, monthly
 service charges) are left at zero or subtracted explicitly. Sized components
-live exactly as long as the project, so annuity-versus-salvage differences do
-not enter.
+live as long as the project or a whole fraction of it, so annuity-versus-salvage
+differences do not enter.
 
 ``KNOWN_MISMATCHES`` lists features that are priced differently today. They are
 strict expected failures: fixing one makes its test fail until it is moved to
@@ -162,14 +162,13 @@ RECONCILED: dict[str, dict[str, Any]] = {
         {"grid": _GRID, "ev": {"capacity_kwh": 60.0, "max_charge_kw": 7.0}}, _NIGHT_RATE
     ),
     "sized_component_opex": _case({"grid": _GRID, "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0}}),
-    # The incentive must not reduce O&M, and O&M is paid every project year even when
-    # the component is replaced. The two do not meet in one component because the
-    # solver applies the incentive to replacements and the report does not.
+    # The incentive must not reduce O&M or replacements, and O&M is paid every project
+    # year even when the component is replaced.
     "sized_opex_with_incentive": _case(
         {
             "grid": _GRID,
-            "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0},
-            "battery": _SIZED_BATTERY | {"opex_per_kwh_yr": 2.0},
+            "pv": _SIZED_PV | {"lifetime_years": 5, "opex_per_kw_yr": 5.0},
+            "battery": _SIZED_BATTERY | {"lifetime_years": 10, "opex_per_kwh_yr": 2.0},
             "inverter": _SIZED_INVERTER | {"lifetime_years": 10, "opex_per_kw_yr": 5.0},
         },
         project={"re_incentive_rate": 0.3},
@@ -180,7 +179,8 @@ RECONCILED: dict[str, dict[str, Any]] = {
             "pv": _FIXED_PV | {"capacity_kw": 30.0},
             "battery": _SIZED_BATTERY
             | {"chemistry": "kibam", "lifetime_years": 10, "opex_per_kwh_yr": 5.0},
-        }
+        },
+        project={"re_incentive_rate": 0.3},
     ),
     "vehicle_to_grid": _case({"grid": _GRID, "ev": _V2G}),
     # Selling pays by day, buying is cheap at night, and import peaks cost money.

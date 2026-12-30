@@ -67,7 +67,7 @@ project:
 | `lifetime_years` | 25 | — |
 | `discount_rate_nominal` | 0.045 | Nominal (not real). Real rate ≈ nominal − inflation. |
 | `inflation_rate` | 0.02 | — |
-| `re_incentive_rate` | 0.0 | Applied to PV + battery capex at year 0. |
+| `re_incentive_rate` | 0.0 | Applied to the first purchase of PV and battery, not to replacements. |
 | `grid_escalation_rate` | 0.0 | Yearly rise in buying prices, selling prices and demand charges **above inflation**. 0 = prices keep pace with inflation. The service charge does not escalate. See [below](#grid-price-escalation). |
 | `budget` | null | Null = unconstrained. |
 | `currency` | `"USD"` | Display only. |

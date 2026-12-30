@@ -15,8 +15,7 @@ import logging
 import numpy as np
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs as _ep_costs
-from samba.compiler.annualize import real_discount_rate as _real_rate
+from samba.compiler.annualize import ep_costs_with_incentive
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -57,17 +56,13 @@ class PVBuilder:
             raise ValueError("PVBuilder.build called but scenario.components.pv is None")
 
         proj = scenario.project
-        # Re-investment incentive (e.g. 30 % ITC) reduces effective CAPEX.
-        effective_capex_per_kw = pv.capex_per_kw * (1.0 - proj.re_incentive_rate)
-
         # Normalised profile clipped to [0, 1] (guards against numerical noise).
         profile = np.clip(pv_power_per_kwp, 0.0, 1.0)
 
         if pv.capacity_kw is None:
             # ------- Investment mode -------
-            r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = (
-                _ep_costs(effective_capex_per_kw, r_real, pv.lifetime_years) + pv.opex_per_kw_yr
+            annual_cost = ep_costs_with_incentive(
+                pv.capex_per_kw, pv.opex_per_kw_yr, pv.lifetime_years, proj
             )
             flow = solph.Flow(
                 fix=profile,

@@ -22,8 +22,7 @@ import logging
 
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs as _ep_costs
-from samba.compiler.annualize import real_discount_rate as _real_rate
+from samba.compiler.annualize import ep_costs_with_incentive
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -60,13 +59,11 @@ class BatteryBuilder:
             raise ValueError("BatteryBuilder.build called but scenario.components.battery is None")
 
         proj = scenario.project
-        effective_capex = bat.capex_per_kwh * (1.0 - proj.re_incentive_rate)
 
         if bat.capacity_kwh is None:
             # ------- Investment mode -------
-            r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = (
-                _ep_costs(effective_capex, r_real, bat.lifetime_years) + bat.opex_per_kwh_yr
+            annual_cost = ep_costs_with_incentive(
+                bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj
             )
             batt: solph.network.Node = solph.components.GenericStorage(
                 label="battery",
