@@ -36,9 +36,9 @@ samba run SCENARIO [OPTIONS]
 
 | Code | Meaning |
 |---|---|
-| `0` | Success — optimal solution found, artifacts written |
+| `0` | Success — artifacts written. The design is optimal within the gap, or the best one found in time, with a warning |
 | `1` | Validation or file error — scenario YAML invalid or file not found |
-| `2` | Solver error — infeasible, no solver found, or no design found within the time limit |
+| `2` | Solver error — infeasible, no solver found, or no [usable design](api-reference.md#time-limit) found within the time limit |
 | `3` | Data pipeline error — weather/load CSV file missing or malformed |
 | `4` | Internal error — unexpected exception |
 
@@ -165,6 +165,11 @@ samba pareto SCENARIO [OPTIONS]
 The **epsilon-constraint** method (`--method epsilon`) caps emissions at a series
 of thresholds and minimises cost, recovering non-convex frontier regions that the
 weighted-sum method silently omits. See [Known Limitations](known-limitations.md).
+
+Points whose solve ran out of time are marked in the table, and in the files by
+`time_limit_reached` and `optimality_gap`. Points without a
+[usable design](api-reference.md#time-limit) are left out, and the summary says how
+many. The exit code is 0 as long as one point is usable.
 
 ```bash
 samba pareto my_scenario.yaml -n 12 --method epsilon -o results/pareto/

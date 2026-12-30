@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 if TYPE_CHECKING:
+    from samba.run_result.reader import RunResult
     from samba.scenario.models import Scenario
     from samba.weather import WeatherData
 
@@ -74,6 +75,9 @@ class ParetoPoint:
     dominated: bool = False
     # emissions cap for epsilon-constraint points (None = weighted-sum point)
     epsilon: float | None = None
+    # the solver ran out of time: this is the best design found, not the optimum
+    time_limit_reached: bool = False
+    optimality_gap: float | None = None
 
 
 def default_alpha_range(n_points: int = 10) -> list[float]:
@@ -219,6 +223,7 @@ def run_pareto_sweep(
             total_emissions_kg=result.kpis.get("total_emissions_kg", 0.0),
             sizing=sizing_dict,
             run_dir=result.run_dir or Path("."),
+            **_time_limit_fields(result, f"alpha={alpha:.4g}"),
         )
         points.append(point)
         log.info(
@@ -304,6 +309,7 @@ def run_pareto_sweep_epsilon(
             sizing=sizing_dict,
             run_dir=result.run_dir or Path("."),
             epsilon=epsilon,
+            **_time_limit_fields(result, label),
         )
 
     # Endpoint 1: cost-only (max emissions / min cost)
@@ -374,6 +380,8 @@ def write_pareto_results(points: list[ParetoPoint], output_path: Path | str) -> 
             "lem": p.lem,
             "total_emissions_kg": p.total_emissions_kg,
             "dominated": p.dominated,
+            "time_limit_reached": p.time_limit_reached,
+            "optimality_gap": p.optimality_gap,
             "run_dir": str(p.run_dir),
             **{f"size_{k}": v for k, v in p.sizing.items()},
         }
@@ -390,6 +398,8 @@ def write_pareto_results(points: list[ParetoPoint], output_path: Path | str) -> 
             "lem": p.lem,
             "total_emissions_kg": p.total_emissions_kg,
             "dominated": p.dominated,
+            "time_limit_reached": p.time_limit_reached,
+            "optimality_gap": p.optimality_gap,
             "sizing": p.sizing,
             "run_dir": str(p.run_dir),
         }
@@ -401,6 +411,17 @@ def write_pareto_results(points: list[ParetoPoint], output_path: Path | str) -> 
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
+
+def _time_limit_fields(result: RunResult, label: str) -> dict[str, Any]:
+    """Return the ParetoPoint fields on the time limit; warn, naming the point, if reached."""
+    out_of_time = result.metadata["status"] == "time_limit"
+    if out_of_time:
+        log.warning("Pareto point %s: %s", label, result.metadata["warning"])
+    return {
+        "time_limit_reached": out_of_time,
+        "optimality_gap": result.metadata["optimality_gap"],
+    }
 
 
 def _mark_dominated(points: list[ParetoPoint]) -> None:
