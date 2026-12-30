@@ -155,10 +155,21 @@ class TestBuildBusesDcConditionality:
         bus_set = build_buses(scenario, es)
         assert bus_set.dc is not None
 
-    def test_wind_only_no_dc_bus(self) -> None:
-        """Wind turbine is AC-coupled → no dc_bus needed when only wind + grid."""
+    def test_wind_only_creates_dc_bus(self) -> None:
         scenario = _make_scenario(
-            wind_turbine={"turbine_model": "E-53/800", "capex_per_unit": 800_000.0}
+            wind_turbine={"turbine_model": "generic_10kw", "capex_per_unit": 50_000.0}
+        )
+        es = _fresh_es()
+        bus_set = build_buses(scenario, es)
+        assert bus_set.dc is es.groups["dc_bus"]
+
+    def test_disabled_wind_no_dc_bus(self) -> None:
+        scenario = _make_scenario(
+            wind_turbine={
+                "enabled": False,
+                "turbine_model": "generic_10kw",
+                "capex_per_unit": 50_000.0,
+            }
         )
         es = _fresh_es()
         bus_set = build_buses(scenario, es)

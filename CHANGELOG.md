@@ -19,6 +19,9 @@ are listed for history without comparison links.
 
 ### Fixed
 
+- The solver uses the full wind turbine count billed in the report. Wind can
+  also supply the inverter when neither PV nor a battery is enabled.
+  Results can change for scenarios with wind.
 - The declared minimum versions are now ones that work: pydantic 2.0.2, pyarrow 16,
   typer 0.15.4, fastapi 0.117, numpy 2.0, pandas 2.2.2 and pyomo 6.8.
 - Overlapping solve jobs in the service now complete. They could fail or stay
