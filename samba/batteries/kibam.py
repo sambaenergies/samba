@@ -39,8 +39,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs as _ep_costs
-from samba.compiler.annualize import real_discount_rate as _real_rate
+from samba.compiler.annualize import ep_costs_with_incentive
 
 if TYPE_CHECKING:
     from samba.scenario.models import KiBaMParams, Scenario
@@ -210,7 +209,6 @@ def build_kibam_storage(scenario: Scenario, dc_bus: solph.Bus) -> solph.componen
         raise ValueError("build_kibam_storage called but battery.kibam params are None")
 
     proj = scenario.project
-    effective_capex = bat.capex_per_kwh * (1.0 - proj.re_incentive_rate)
 
     # Use a reference capacity to evaluate kinetic limits.
     # For Investment mode (capacity_kwh=None), use a nominal 10 kWh reference;
@@ -233,8 +231,9 @@ def build_kibam_storage(scenario: Scenario, dc_bus: solph.Bus) -> solph.componen
 
     if bat.capacity_kwh is None:
         # ------- Investment mode -------
-        r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-        annual_cost = _ep_costs(effective_capex, r_real, bat.lifetime_years) + bat.opex_per_kwh_yr
+        annual_cost = ep_costs_with_incentive(
+            bat.capex_per_kwh, bat.opex_per_kwh_yr, bat.lifetime_years, proj
+        )
         storage: solph.components.GenericStorage = solph.components.GenericStorage(
             label="battery",
             inputs={dc_bus: solph.Flow(nominal_capacity=solph.Investment())},

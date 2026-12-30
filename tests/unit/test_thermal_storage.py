@@ -220,6 +220,19 @@ class TestThermalStorageBuilderInvestment:
         _, nodes = self._build()
         assert isinstance(nodes[0].investment, solph.Investment)
 
+    def test_yearly_om_is_priced_per_kwh_of_both_tanks(self) -> None:
+        from samba.compiler.builders.thermal_storage import ThermalStorageBuilder
+
+        def prices(**costs: float) -> list[float]:
+            scenario = _make_scenario(
+                sizing="investment", include_cooling_storage=True, capex_per_kwh_th=15.0, **costs
+            )
+            nodes = ThermalStorageBuilder().build(scenario, _make_bus_set())
+            return [float(node.investment.ep_costs[0]) for node in nodes]
+
+        without, with_om = prices(), prices(opex_per_kwh_th_yr=2.0)
+        assert with_om == pytest.approx([price + 2.0 for price in without])
+
     def test_heating_node_input_flow_has_investment(self) -> None:
         import oemof.solph as solph
 

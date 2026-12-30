@@ -16,6 +16,7 @@ from samba.compiler import (
     crf,
     ep_costs,
 )
+from samba.compiler.annualize import ep_costs_with_incentive
 from samba.compiler.builders import (
     BatteryBuilder,
     GridBuilder,
@@ -24,7 +25,8 @@ from samba.compiler.builders import (
     calc_wind_power_kw,
     get_turbine_rated_kw,
 )
-from samba.scenario.models import Scenario
+from samba.scenario import ScenarioValidationError
+from samba.scenario.models import Project, Scenario
 from samba.tariff import TariffArrays
 from samba.weather import stub_weather as _stub_weather
 
@@ -116,6 +118,23 @@ class TestCrf:
 
     def test_ep_costs_equals_capex_times_crf(self) -> None:
         assert ep_costs(10_000, 0.08, 25) == pytest.approx(10_000 * crf(0.08, 25))
+
+    @pytest.mark.parametrize("lifetime", [5, 10, 15, 20, 30])
+    def test_incentive_is_paid_once(self, lifetime: int) -> None:
+        """30% of 1,000 now, whatever the lifetime, and O&M in full."""
+        project = Project(name="t", lifetime_years=20, discount_rate_nominal=0.08)
+        with_incentive = project.model_copy(update={"re_incentive_rate": 0.3})
+        full = ep_costs_with_incentive(1_000, 7, lifetime, project)
+        assert full == pytest.approx(1_000 * crf(0.08, lifetime) + 7)
+        saved = full - ep_costs_with_incentive(1_000, 7, lifetime, with_incentive)
+        assert saved * sum(1 / 1.08**t for t in range(1, 21)) == pytest.approx(300)
+
+    def test_incentive_above_the_cost_is_an_error(self) -> None:
+        project = Project(
+            name="t", lifetime_years=5, discount_rate_nominal=0.08, re_incentive_rate=0.5
+        )
+        with pytest.raises(ScenarioValidationError, match="re_incentive_rate = 0.5 pays more"):
+            ep_costs_with_incentive(1_000, 0, 30, project)
 
     def test_ep_costs_zero_rate(self) -> None:
         assert ep_costs(5000, 0.0, 10) == pytest.approx(500.0)

@@ -102,7 +102,7 @@ _COMPONENTS: dict[str, Any] = {
         "sizing": "fixed",
         "capacity_kwh_th": 40.0,
         "capex_per_kwh_th": 25.0,
-        "opex_per_year": 12.0,
+        "opex_per_kwh_th_yr": 0.3,
         "lifetime_years": 20,
     },
 }
@@ -188,7 +188,7 @@ _SALVAGE = (
 ) / 1.1**5
 
 # PV, battery, inverter, diesel set, grid connection, heat pump, tank.
-_OM = (10 * 20 + 20 * 5 + 8 * 10 + 5 * 30 + 120 + 70 + 12) * _PWF
+_OM = (10 * 20 + 20 * 5 + 8 * 10 + 5 * 30 + 120 + 70 + 40 * 0.3) * _PWF
 
 # Per day: 16 kWh at 0.25 L/kWh plus 4 running hours at 0.1 L/h per rated kW.
 _FUEL_LITRES = 365 * (16 * 0.25 + 4 * 0.1 * 5)

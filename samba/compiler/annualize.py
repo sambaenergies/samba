@@ -14,7 +14,12 @@ lifetime-discounted cost of each investment decision.
 
 from __future__ import annotations
 
-__all__ = ["crf", "ep_costs", "real_discount_rate"]
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from samba.scenario.models import Project
+
+__all__ = ["crf", "ep_costs", "ep_costs_with_incentive", "real_discount_rate"]
 
 
 def real_discount_rate(nominal: float, inflation: float) -> float:
@@ -111,3 +116,33 @@ def ep_costs(capex: float, rate: float, lifetime_years: int) -> float:
     937.0
     """
     return capex * crf(rate, lifetime_years)
+
+
+def ep_costs_with_incentive(
+    capex: float, opex_per_year: float, lifetime_years: int, project: Project
+) -> float:
+    """Yearly cost of one unit of PV or battery, O&M included.
+
+    The incentive is paid once, on the first purchase, as in the report. It is
+    therefore spread over the project and not over the component's lifetime, and
+    replacements are at full price.
+
+    Raises
+    ------
+    ScenarioValidationError
+        If the incentive is worth more than the unit costs, so that the solver would
+        build without limit.
+    """
+    rate = real_discount_rate(project.discount_rate_nominal, project.inflation_rate)
+    incentive = capex * project.re_incentive_rate * crf(rate, project.lifetime_years)
+    cost = ep_costs(capex, rate, lifetime_years) + opex_per_year - incentive
+    if cost < 0.0:
+        from samba.scenario import ScenarioValidationError
+
+        raise ScenarioValidationError(
+            f"project.re_incentive_rate = {project.re_incentive_rate:g} pays more than PV or "
+            f"battery with a lifetime of {lifetime_years} years costs over a project of "
+            f"{project.lifetime_years} years, so its size has no limit. Lower the incentive, "
+            "raise project.lifetime_years, or set the component's capacity."
+        )
+    return cost

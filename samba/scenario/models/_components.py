@@ -589,7 +589,7 @@ class ThermalStorage(BaseModel):
 
     # --- Economics ---
     capex_per_kwh_th: float = 15.0  # $/kWh_th installed
-    opex_per_year: float = 0.0
+    opex_per_kwh_th_yr: float = 0.0
     lifetime_years: int = 20
 
     @model_validator(mode="after")
