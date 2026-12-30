@@ -410,6 +410,8 @@ export interface components {
             peak_demand_kw_by_month: number[];
             /** Renewable Fraction */
             renewable_fraction: number;
+            /** Renewable Fraction With Sales */
+            renewable_fraction_with_sales: number;
             /** Thermal Lpsp Cooling */
             thermal_lpsp_cooling: number;
             /** Thermal Lpsp Heating */

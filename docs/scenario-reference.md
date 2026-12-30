@@ -445,13 +445,28 @@ tariff:
 ```yaml
 constraints:
   max_lpsp: 0.0001              # Loss of Power Supply Probability; fraction [0-1]
-  min_renewable_fraction: 0.50  # Minimum RE fraction; fraction [0-1]
+  min_renewable_fraction: 0.50  # Minimum share of on-site use met by renewables; fraction [0-1]
   max_annual_diesel_l: null     # Max annual diesel [L]; null = unconstrained
   max_battery_cycles_yr: null   # Max battery cycles/yr; null = unconstrained
   force_grid_disconnect: false  # true = treat grid as absent even if grid component present
 ```
 
-All constraints are hard LP constraints enforced during optimisation.
+`min_renewable_fraction`, `force_grid_disconnect`, `max_total_emissions_kg` and
+`project.budget` are hard limits in the optimisation. `max_annual_diesel_l` and
+`max_battery_cycles_yr` are not enforced yet.
+
+`min_renewable_fraction` limits the reported
+[`renewable_fraction`](developer/results-contract.md#renewable-fraction): the share of the
+electricity used on site that does not come from the grid or diesel. Selling or dumping
+surplus PV does not help to meet it. PV alone covers only daytime use, so a target much
+above that share needs storage; without it the solve stops with an error that lists
+the limits that are set.
+
+Leaving demand unserved does not help either. With `min_renewable_fraction` set, unmet
+load is held to `max_lpsp` of the base load, and unmet heating and cooling to
+[`thermal_lpsp_max`](#constraintsthermal_lpsp_max-v3) of their demand. Without it,
+`max_lpsp` and `thermal_lpsp_max` are not enforced (#129): unmet demand is only made very
+expensive.
 
 ---
 
@@ -734,9 +749,10 @@ constraints:
   thermal_lpsp_max: 0.0      # 0.0 = all demand must be met; 0.05 = up to 5% shed
 ```
 
-When set to `0.0` (default), the LP requires all heating and cooling demand to
-be satisfied in every hour. Positive values allow demand shedding and can make
-otherwise-infeasible scenarios feasible.
+Enforced only together with `min_renewable_fraction`: unmet heating and cooling are then
+each held to this fraction of their yearly demand. Without a renewable limit it has no
+effect (#129). Unmet demand is still possible, at a very high cost in the optimisation, so
+check `thermal_lpsp_heating` and `thermal_lpsp_cooling` in the results.
 
 ---
 

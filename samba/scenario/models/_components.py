@@ -440,6 +440,11 @@ class EV(BaseModel):
             raise ValueError("ev capacity_kwh and max_charge_kw must be > 0")
         return v
 
+    @property
+    def charge_per_kwh_driven(self) -> float:
+        """kWh taken from the AC bus for each kWh used on the road."""
+        return 1.0 / (self.charge_efficiency * self.discharge_efficiency)
+
     @field_validator("self_discharge_rate")
     @classmethod
     def _val_self_discharge(cls, v: float) -> float:

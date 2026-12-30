@@ -10,7 +10,7 @@
     "battery_kwh": 0.0,
     "inverter_kw": 30.0,
     "annual_pv_kwh": 48881.8805,
-    "renewable_fraction": 0.750376,
+    "renewable_fraction": 0.405981,
     "annual_diesel_l": 0.0,
     "total_grid_bought": 15610.8174,
     "total_grid_cost_net": 18567.208,

@@ -62,6 +62,29 @@ def _electricity_demand_kwh(dispatch: pd.DataFrame) -> float:
     return demand
 
 
+def _renewable_basis_kwh(result: DispatchResult, comps: Any) -> float:
+    """Return the electricity used, as the renewable fraction counts it.
+
+    This is the base load, heat pump and driving, less unmet load. Unlike
+    ``total_load_served`` it leaves out losses that the solver can choose.
+
+    EV use is the charging that driving needs, not the charging the solver chose: the
+    rest is given back by V2G or lost in the battery, as in a stationary battery. Heat
+    lost in thermal storage is subtracted too, at the lowest COP of the year.
+    """
+    dispatch = result.dispatch
+    uses = ("eload", "hp_elec_heating_kw", "hp_elec_cooling_kw", "hp_standby_kw")
+    served = sum(float(dispatch[col].sum()) for col in uses if col in dispatch)
+    if comps.ev is not None and "ev_travel_kwh" in dispatch:
+        served += float(dispatch["ev_travel_kwh"].sum()) * comps.ev.charge_per_kwh_driven
+    for mode, cop in result.lowest_cops.items():
+        tank = f"thermal_storage_{mode}"
+        if f"{tank}_charge_kw" in dispatch:
+            lost = dispatch[f"{tank}_charge_kw"].sum() - dispatch[f"{tank}_discharge_kw"].sum()
+            served -= float(lost) / cop
+    return served - float(dispatch["unmet_load"].sum())
+
+
 def _ev_v2g_revenue(dispatch: pd.DataFrame, csell: np.ndarray) -> float:
     """Return the yearly export income earned by energy discharged from the EV.
 
@@ -76,6 +99,17 @@ def _ev_v2g_revenue(dispatch: pd.DataFrame, csell: np.ndarray) -> float:
     supply = discharge + sum(dispatch[col].to_numpy() for col in others)
     share = np.divide(discharge, supply, out=np.zeros_like(supply), where=supply > 0.0)
     return float((dispatch["grid_sell"].to_numpy() * share * csell).sum())
+
+
+def _renewable_share(non_renewable_kwh: float, delivered_kwh: float) -> float:
+    """Return the share of the energy delivered that grid and diesel did not supply.
+
+    Never below 0: a site that buys energy to sell it, or loses it in storage, can
+    buy more than it delivers.
+    """
+    if delivered_kwh <= 0.0:
+        return 0.0
+    return max(0.0, 1.0 - non_renewable_kwh / delivered_kwh)
 
 
 def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> dict[str, float]:
@@ -370,15 +404,12 @@ def compute_kpis(
     thermal_lpsp_heating = float(thermal_load_stats["thermal_lpsp_heating"])
     thermal_lpsp_cooling = float(thermal_load_stats["thermal_lpsp_cooling"])
 
-    # RE = (Ppv + Pwt) x eta_inv / total_AC.
-    # pv_gen and wt_gen are DC-side flows; dg_gen and grid_bought are AC-side.
-    # Multiplying by eta_inv places all terms on a consistent AC-energy basis.
-    # comps.inverter is always present (required field in Components).
-    eta_inv: float = comps.inverter.efficiency
-    renewable_generation_ac = (total_pv_generation + total_wt_generation) * eta_inv
-    total_generation = renewable_generation_ac + total_dg_generation + total_grid_bought
-    renewable_fraction = (
-        renewable_generation_ac / total_generation if total_generation > 0.0 else 0.0
+    # Must stay the same definition as constraints._inject_min_renewable_fraction.
+    electricity_used = _renewable_basis_kwh(dispatch_result, comps)
+    non_renewable = total_grid_bought + total_dg_generation
+    renewable_fraction = _renewable_share(non_renewable, electricity_used)
+    renewable_fraction_with_sales = _renewable_share(
+        non_renewable, electricity_used + total_grid_sold
     )
 
     # ------------------------------------------------------------------
@@ -480,6 +511,7 @@ def compute_kpis(
         "total_unmet_load": round(total_unmet_load, 4),
         "lpsp": round(lpsp, 6),
         "renewable_fraction": round(renewable_fraction, 6),
+        "renewable_fraction_with_sales": round(renewable_fraction_with_sales, 6),
         "total_pv_generation": round(total_pv_generation, 4),
         "total_wt_generation": round(total_wt_generation, 4),
         "total_dg_generation": round(total_dg_generation, 4),

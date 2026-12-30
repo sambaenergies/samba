@@ -4,17 +4,17 @@
   "source": "samba_lp",
   "samba_version": "post-bugfix-ABC",
   "run_date": "2026-03-03",
-  "notes": "Pure-SAMBA LP baseline. The LP installs the cheapest PV size and no battery (too expensive vs grid). min_renewable_fraction is 0.50 but does not bind: it compares PV output with the load, exports included, and so differs from the reported renewable_fraction (#140).",
+  "notes": "Pure-SAMBA LP baseline. min_renewable_fraction=0.50 binds: at most half of the electricity used may come from the grid (2628 of 5256 kWh). PV alone covers about a third, so the LP adds a small battery to carry solar power into the evening.",
   "kpis": {
-    "npc": 34907.6814,
-    "lcoe": 0.358455,
-    "pv_kw": 1.7094,
-    "battery_kwh": 0.0,
-    "inverter_kw": 1.2881,
-    "annual_pv_kwh": 2843.6201,
-    "renewable_fraction": 0.428508,
+    "npc": 38831.9013,
+    "lcoe": 0.398751,
+    "pv_kw": 3.1062,
+    "battery_kwh": 2.7458,
+    "inverter_kw": 1.8022,
+    "annual_pv_kwh": 5167.2465,
+    "renewable_fraction": 0.5,
     "annual_diesel_l": 0.0,
-    "total_emissions_kg": 1456.3121
+    "total_emissions_kg": 1051.2
   },
   "tolerances": {
     "npc": {
@@ -33,9 +33,9 @@
       "note": "\u00b115% \u2014 LP continuous sizing"
     },
     "battery_kwh": {
-      "type": "absolute",
-      "value": 5.0,
-      "note": "\u00b15 kWh absolute \u2014 ref=0 so relative is undefined"
+      "type": "relative",
+      "value": 0.15,
+      "note": "\u00b115% \u2014 LP continuous sizing"
     },
     "inverter_kw": {
       "type": "relative",
@@ -50,7 +50,7 @@
     "renewable_fraction": {
       "type": "absolute",
       "value": 0.01,
-      "note": "\u00b10.01 absolute. KPI uses pv_dc*eta/total_generation; constraint uses pv_dc*eta/load. KPI~0.52 when constraint binds at 0.50."
+      "note": "\u00b10.01 absolute. The KPI and the constraint are the same share of on-site use, so it is 0.50 when the constraint binds."
     },
     "annual_diesel_l": {
       "type": "absolute",

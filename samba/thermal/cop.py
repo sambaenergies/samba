@@ -29,7 +29,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -54,7 +54,13 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["COPArrays", "compute_heating_cop", "compute_cooling_cop", "build_cop_arrays"]
+__all__ = [
+    "COPArrays",
+    "build_cop_arrays",
+    "compute_cooling_cop",
+    "compute_heating_cop",
+    "lowest_cops",
+]
 
 
 @dataclass
@@ -387,3 +393,19 @@ def build_cop_arrays(
         heating_capacity_kw=h_cap_kw,
         cooling_capacity_kw=c_cap_kw,
     )
+
+
+def lowest_cops(groups: dict[Any, Any]) -> dict[str, float]:
+    """Return the lowest COP of the year by mode, ``"heating"`` and ``"cooling"``.
+
+    *groups* are the nodes of a compiled energy system. A mode the heat pump does not
+    have is left out.
+    """
+    lowest: dict[str, float] = {}
+    for mode, converter, bus in (
+        ("heating", "hp_heater", "heat_bus"),
+        ("cooling", "hp_cooler", "cool_bus"),
+    ):
+        if groups.get(converter) is not None:
+            lowest[mode] = float(np.min(groups[converter].conversion_factors[groups[bus]]))
+    return lowest

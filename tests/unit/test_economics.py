@@ -355,6 +355,7 @@ _KPI_KEYS = {
     "total_unmet_load",
     "lpsp",
     "renewable_fraction",
+    "renewable_fraction_with_sales",
     "total_pv_generation",
     "total_wt_generation",
     "total_dg_generation",

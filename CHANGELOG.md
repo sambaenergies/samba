@@ -16,9 +16,16 @@ are listed for history without comparison links.
   `SolverConfig.milp_time_limit_s` and `milp_mip_gap` default to `None`, which means
   "use the general value". They now apply only to models with integer or binary
   variables: to limit any other model from Python, set `time_limit_s`.
-- The KPI contract version is now 3.0. The fields are the same, but LPSP, LCOE, LEM,
-  `total_load_served`, total emissions and `ev_v2g_revenue` are not comparable with
-  older runs.
+- The KPI contract version is now 3.0. LPSP, LCOE, LEM, `total_load_served`, total
+  emissions, `ev_v2g_revenue` and `renewable_fraction` are not comparable with older runs.
+- `renewable_fraction` is now the share of the electricity used on site that does not come
+  from the grid or diesel. It was a share of supply that also counted sold and dumped
+  energy, so it falls on most sites.
+- `min_renewable_fraction` now limits that same share. It could be met by selling or
+  dumping surplus PV. Scenarios that set it can need more PV and storage and cost more, or
+  have no solution. With it, unmet load is held to `max_lpsp`, and unmet heating and
+  cooling to `thermal_lpsp_max`.
+- When no design fits, the error lists the limits that are set and what can help.
 - Sizing now counts the yearly O&M of PV, batteries and inverters, as the report
   already did. Designs that set these costs can get smaller, and their results change.
   Reported NPC can rise where the optimiser still leaves out a cost, mainly the fuel a
@@ -61,11 +68,14 @@ part of their input was ignored. Each error names the field and says what to cha
   `run_pareto_sweep_epsilon()`.
 - For a finished run whose scenario is now rejected, `load_result(...).scenario` raises a
   validation error. `scenario_raw` and the results still load.
-- `CONTRACT_VERSION` is now 1.1: the scenario schema lists the allowed `schema_version`
-  and `template_name` values and the bundled turbines.
+- `CONTRACT_VERSION` is now 2.0: `renewable_fraction` has a new meaning, the KPI summary
+  always has `renewable_fraction_with_sales`, and the scenario schema lists the allowed
+  `schema_version` and `template_name` values and the bundled turbines.
 
 ### Added
 
+- New KPI `renewable_fraction_with_sales`: the renewable share of all electricity
+  delivered, sales included.
 - `samba validate` reports data files that a run needs and that do not exist.
 - The UI has inputs for every load source, and drops load fields that the source does not
   use when it imports a file.

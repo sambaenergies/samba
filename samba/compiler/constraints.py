@@ -10,7 +10,7 @@ This module is called from Phase 5's ''solve()'' function **after**
 Constraint mapping
 ------------------
 Every field in :class:'~samba.scenario.models.Constraints' maps to a hard
-model constraint here (or to a post-solve check documented below):
+model constraint here, except as noted:
 
 +--------------------------------+---------------------------------------+--------+
 | Schema field                   | Implementation                        | Phase  |
@@ -21,11 +21,14 @@ model constraint here (or to a post-solve check documented below):
 +--------------------------------+---------------------------------------+--------+
 | ''budget''                     | Pyomo ''Constraint'' on invest vars   | 4/5    |
 +--------------------------------+---------------------------------------+--------+
-| ''max_lpsp''                   | Post-solve check (Phase 5)            | 5      |
+| ''max_lpsp''                   | Pyomo ''Constraint'', only together   | 5      |
+|                                | with ''min_renewable_fraction''       |        |
 +--------------------------------+---------------------------------------+--------+
-| ''max_annual_diesel_l''        | Post-solve check (Phase 6)            | 6      |
+| ''thermal_lpsp_max''           | As ''max_lpsp''                       | 5      |
 +--------------------------------+---------------------------------------+--------+
-| ''max_battery_cycles_yr''      | Post-solve check (Phase 6)            | 6      |
+| ''max_annual_diesel_l''        | Not enforced yet                      | -      |
++--------------------------------+---------------------------------------+--------+
+| ''max_battery_cycles_yr''      | Not enforced yet                      | -      |
 +--------------------------------+---------------------------------------+--------+
 """
 
@@ -33,6 +36,8 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any
+
+from samba.thermal.cop import lowest_cops
 
 if TYPE_CHECKING:
     import oemof.solph as solph
@@ -95,9 +100,8 @@ def inject_hard_constraints(
 ) -> None:
     """Add hard Pyomo constraints to *model* before calling ''model.solve()''.
 
-    This function is a no-op for constraints that are either:
-    - Already enforced at compile time (e.g. ''force_grid_disconnect''), or
-    - Post-solve checks handled elsewhere (e.g. ''max_lpsp'', ''max_annual_diesel_l'').
+    ''force_grid_disconnect'' is applied when the system is compiled, not here.
+    ''max_lpsp'' and ''thermal_lpsp_max'' are added only with ''min_renewable_fraction'' (#129).
 
     Parameters
     ----------
@@ -142,78 +146,79 @@ def _inject_min_renewable_fraction(
     scenario: Scenario,
     energy_system: solph.EnergySystem,
 ) -> None:
-    """Add a Pyomo constraint enforcing minimum renewable energy fraction.
+    """Require a minimum share of the electricity served to come from PV and wind.
 
     Constraint
     ----------
     .. math::
 
-       \\eta_{inv} \\cdot \\sum_{t} (P_{PV,t}^{DC} + P_{WT,t}^{DC})
-       \\geq f_{RE} \\cdot \\sum_{t} P_{load,t}
+       \\sum_t (P_{grid,t} + P_{DG,t}) \\leq (1 - f_{RE}) \\cdot \\sum_t P_{served,t}
 
-    Both PV and wind are DC-coupled sources, so renewable generation is
-    ''P_RE = Ppv + Pwt''.  Multiplying DC generation by :math:'\\eta_{inv}'
-    converts to AC-equivalent kWh, ensuring the constraint is on the same unit
-    basis as the AC load: ''RE = (Ppv + Pwt) x eta / load_AC''.
+    where :math:`f_{RE}` = ``scenario.constraints.min_renewable_fraction`` and
+    :math:`P_{served}` is the base load, heat pump electricity and the charging needed
+    for driving, less thermal storage losses and unmet load.  This is the definition of the
+    ``renewable_fraction`` KPI, see :func:`samba.run_result.kpis.compute_kpis`.
 
-    where :math:'f_{RE}' = ''scenario.constraints.min_renewable_fraction''.
+    Limiting what is bought and burned, instead of asking for PV and wind output,
+    means that dumped and sold energy cannot meet the target, and that the origin
+    of stored energy need not be tracked.  Everything is measured on the AC bus.
 
-    Implementation note (Phase 5)
-    ------------------------------
-    oemof-solph stores dispatch flows in ''model.flow'', keyed by
-    ''(source_node, target_bus, t)''.  Nodes are retrieved from
-    ''energy_system.groups'' by label.  This implementation relies on
-    the label conventions set in each builder:
+    Three ways to meet the target without serving the site better are ruled out:
 
-    - PV source label: ''"pv"''
-    - DC bus label: ''"dc_bus"''
-    - Wind turbine source label: ''"wind_turbine"'' (DC-coupled, output on dc_bus)
-    - AC bus label: ''"ac_bus"''
-    - Load sink label: ''"load"''
+    - Losing surplus PV in the EV battery.  EV use is therefore the fixed driving
+      energy, not the charging the solver chooses.
+    - Losing it in a thermal storage tank.  Heat pump electricity is therefore reduced
+      by the tank's losses, valued at the lowest COP of the year so that losing heat
+      never pays.
+    - Leaving demand unserved.  Unmet electricity is held to ``max_lpsp`` of the base
+      load, and unmet heating and cooling to ``thermal_lpsp_max`` of their demand.
+      These loads are fixed, so the solver cannot raise the allowance.
     """
     import pyomo.environ as pyo
 
-    frac = scenario.constraints.min_renewable_fraction
+    limits = scenario.constraints
+    frac = limits.min_renewable_fraction
     groups = energy_system.groups  # dict label -> Node
-
-    dc_bus = groups.get("dc_bus")
     ac_bus = groups.get("ac_bus")
-    pv_node = groups.get("pv")
-    wt_node = groups.get("wind_turbine")
-    load_node = groups.get("load")
 
-    if load_node is None or ac_bus is None:
+    if ac_bus is None or groups.get("load") is None:
         log.warning("Cannot inject min_renewable_fraction: load or ac_bus not found in groups")
         return
 
-    # Inverter efficiency for DC->AC unit conversion (RE = (Ppv+Pwt)xeta/load).
-    # comps.inverter is always present (required field in Components).
-    eta_inv: float = scenario.components.inverter.efficiency
+    def _total(m: Any, source: str, target: str) -> Any:
+        """Yearly energy from one node to another; 0 if either was not built."""
+        a, b = groups.get(source), groups.get(target)
+        if a is None or b is None:
+            return 0.0
+        return pyo.quicksum(m.flow[a, b, t] for t in m.TIMESTEPS)
+
+    def _served(m: Any) -> Any:
+        uses = ("load", "hp_heater", "hp_cooler", "hp_standby")
+        served = sum(_total(m, "ac_bus", use) for use in uses)
+        ev = scenario.components.ev
+        if ev is not None:
+            served += _total(m, "ev_bus", "ev_travel") * ev.charge_per_kwh_driven
+        for mode, cop in lowest_cops(groups).items():
+            bus, tank = f"{mode.removesuffix('ing')}_bus", f"thermal_storage_{mode}"
+            served -= (_total(m, bus, tank) - _total(m, tank, bus)) / cop
+        return served - _total(m, "unmet_load", "ac_bus")
 
     def _renewable_fraction_rule(m: Any) -> Any:
-        # Sum all timestep indices
-        T = list(m.TIMESTEPS)
-
-        # Wind is DC-coupled (dc_bus) after Bug C fix.  Scale both PV and wind
-        # DC flows by eta_inv to express them in AC-equivalent kWh so the
-        # constraint is on the same basis as the AC load.
-        renewable_sum = eta_inv * (
-            pyo.quicksum(
-                m.flow[pv_node, dc_bus, t] for t in T if pv_node is not None and dc_bus is not None
-            )
-            + pyo.quicksum(
-                m.flow[wt_node, dc_bus, t] for t in T if wt_node is not None and dc_bus is not None
-            )
-        )
-
-        load_sum = pyo.quicksum(m.flow[ac_bus, load_node, t] for t in T)
-
-        return renewable_sum >= frac * load_sum
+        non_renewable = _total(m, "grid_import", "ac_bus") + _total(m, "diesel_generator", "ac_bus")
+        return non_renewable <= (1.0 - frac) * _served(m)
 
     model.add_component(
         "samba_min_renewable_fraction",
         pyo.Constraint(rule=_renewable_fraction_rule),
     )
+    for unmet, bus, load, allowed in (
+        ("unmet_load", "ac_bus", "load", limits.max_lpsp),
+        ("heat_unmet", "heat_bus", "heat_load", limits.thermal_lpsp_max),
+        ("cool_unmet", "cool_bus", "cool_load", limits.thermal_lpsp_max),
+    ):
+        if groups.get(unmet) is not None:
+            cap = _total(model, unmet, bus) <= allowed * _total(model, bus, load)
+            model.add_component(f"samba_min_renewable_fraction_{unmet}", pyo.Constraint(expr=cap))
     log.info("Injected min_renewable_fraction constraint (>= %.1f%%)", frac * 100)
 
 

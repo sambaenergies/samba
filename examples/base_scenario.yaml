@@ -202,7 +202,8 @@ tariff:
 constraints:
   # All constraints are HARD limits; infeasible solutions are rejected.
 
-  # Minimum share of annual load energy that must come from renewables (0 = unconstrained)
+  # Minimum share of the electricity used on site that must come from renewables;
+  # sold and dumped energy does not count (0 = unconstrained)
   min_renewable_fraction: 0.0        # float in [0, 1]
 
   # Maximum annual diesel consumption in litres (null = unconstrained)

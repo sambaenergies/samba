@@ -129,6 +129,8 @@ class TestTerminationMapping:
         monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
 
+        monkeypatch.setattr(runner, "_infeasible_message", lambda _scenario: "infeasible")
+
         with pytest.raises(runner.SolverError) as caught:
             runner.solve(MagicMock(), MagicMock())
         assert type(caught.value).__name__ == expected

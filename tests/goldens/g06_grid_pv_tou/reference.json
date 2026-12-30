@@ -4,18 +4,18 @@
   "source": "samba_lp",
   "notes": [
     "Internally-consistent LP-optimal regression baseline for the SAMBA NPC formulation (full present-value cashflows: bought - sold + service over the project lifetime).",
-    "The LP installs the cheapest PV size for grid prices that rise 2%/yr above inflation: it weighs them by their average level over the 25 years, 1.27 times today's. The renewable-fraction constraint does not bind: it compares PV output with the load and so differs from the reported renewable_fraction (#140); KPIs are re-baselined against SAMBA's own re-sourced weather/POA/load models."
+    "min_renewable_fraction=0.50 binds: at most half of the electricity used may come from the grid (4750 of 9500 kWh), so the LP adds a small battery. It sizes for grid prices that rise 2%/yr above inflation, weighed by their average level over the 25 years, 1.27 times today's; KPIs are re-baselined against SAMBA's own re-sourced weather/POA/load models."
   ],
   "kpis": {
-    "npc": 71885.3289,
-    "lcoe": 0.4084,
-    "pv_kw": 4.7762,
-    "battery_kwh": 0.0,
-    "inverter_kw": 3.6587,
-    "annual_pv_kwh": 7945.5142,
-    "renewable_fraction": 0.562251,
+    "npc": 73654.8994,
+    "lcoe": 0.418453,
+    "pv_kw": 6.4518,
+    "battery_kwh": 3.282,
+    "inverter_kw": 4.1902,
+    "annual_pv_kwh": 10732.8469,
+    "renewable_fraction": 0.5,
     "annual_diesel_l": 0.0,
-    "total_emissions_kg": 2375.4602
+    "total_emissions_kg": 1900.0
   },
   "tolerances": {
     "npc": {
@@ -34,9 +34,9 @@
       "note": "\u00b115% \u2014 LP continuous sizing"
     },
     "battery_kwh": {
-      "type": "absolute",
-      "value": 5.0,
-      "note": "\u00b15 kWh absolute \u2014 ref=0 so relative is undefined"
+      "type": "relative",
+      "value": 0.15,
+      "note": "\u00b115% \u2014 LP continuous sizing"
     },
     "inverter_kw": {
       "type": "relative",

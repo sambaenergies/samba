@@ -24,7 +24,7 @@ const scenario = useScenarioStore();
         />
       </div>
       <div>
-        <label class="mb-1 block text-sm font-medium" for="constraint-renewable">Min renewable fraction (0-1)</label>
+        <label class="mb-1 block text-sm font-medium" for="constraint-renewable">Min renewable share of on-site use (0-1)</label>
         <input
           id="constraint-renewable"
           v-model.number="scenario.draft.constraints.min_renewable_fraction"

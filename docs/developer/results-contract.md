@@ -56,6 +56,7 @@ characters replaced by underscores.
   "npc": 82451.23,
   "lcoe": 0.187,
   "renewable_fraction": 0.642,
+  "renewable_fraction_with_sales": 0.731,
   "lpsp": 0.0,
   "total_pv_generation": 11240.5,
   "dg_fuel_consumption_liters": 0.0,
@@ -79,7 +80,6 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
 | `lcoe` | `npc` × `crf` / `total_load_served` |
 | `total_emissions_kg` | CO₂ from grid imports, diesel and gas |
 | `lem` | `total_emissions_kg` / `total_load_served` |
-| `renewable_fraction` | (PV + wind generation) × inverter efficiency / (the same + diesel generation + grid imports) |
 | `thermal_lpsp_heating`, `thermal_lpsp_cooling` | unmet heat (or cooling) / heating (or cooling) demand, in kWh_th |
 
 - EV charging counts with its losses. V2G discharge is subtracted because it either
@@ -88,8 +88,6 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
   energy: its revenue already lowers `npc`, so dividing by it as well would credit it twice.
 - `lem` gives no credit for sold energy: the emissions of electricity that is generated or
   bought and then exported stay in the total.
-- `renewable_fraction` is a share of supply, not of load: renewable energy that is
-  exported or curtailed counts.
 - `lcoe` and `lem` are 0 when no electricity is served, which means undefined, not free.
 - On sites with heating or cooling, `npc` includes the thermal equipment and any gas,
   but the denominator is electricity only. Where gas supplies much of the heat, `lcoe`
@@ -113,6 +111,45 @@ output (PV, wind and battery), diesel, grid imports and unmet load.
 - Avoided purchases are not in it, so 0 does not mean that V2G has no value.
 - It uses the hourly sell rate. Under net metering the bill can pay less, because
   monthly credits are settled afterwards.
+
+### Renewable fraction
+
+Yearly energy on the AC bus:
+
+| KPI | Definition |
+|---|---|
+| `renewable_fraction` | 1 − (grid imports + diesel generation) / electricity used |
+| `renewable_fraction_with_sales` | 1 − (grid imports + diesel generation) / (electricity used + energy sold) |
+
+Electricity used is the base load, heat pump electricity and the charging needed for
+driving, less thermal storage losses and unmet load. It differs from `total_load_served`
+on sites with an EV or thermal storage, where that total includes the losses.
+`constraints.min_renewable_fraction` limits the first KPI, by the same definition.
+
+- **Sold energy** does not raise `renewable_fraction`. It does raise the second KPI, which
+  shows how renewable everything the site delivers is, whoever uses it.
+- **Dumped energy** raises neither.
+- **EV driving** counts with one charge and one discharge loss: energy driven /
+  (`charge_efficiency` × `discharge_efficiency`). Other charging, for V2G or lost in the
+  EV battery, does not count, as with a stationary battery.
+- **Thermal storage losses** do not count either: the heat lost, divided by the heat
+  pump's lowest COP of the year, is subtracted from its electricity.
+- **Unmet load** is not served, so it counts neither for nor against renewables.
+- **Stored energy** is not traced to its origin. All grid and diesel energy counts as not
+  renewable, including what is lost in a battery or sold again, so the share is
+  understated on sites that store it or sell it again. Both KPIs stop at 0.
+- **Gas** burned for heat is not electricity and does not count, so heating with gas
+  instead of a heat pump can raise the share. See `annual_gas_co2_kg` for its emissions.
+- **Heat pump timing** can raise the share a little. With thermal storage, surplus PV can
+  make heat in hours with a poorer COP, which takes more electricity for the same heat.
+  This gave 0.3 to 1.0 percentage points in four test sites.
+- **Thermal storage filled by gas** lowers the share, because its losses are subtracted as
+  if the heat pump had made the heat. This was 1 point with a 100 kWh tank, and more with
+  high losses.
+
+Other tools define their renewable fraction in different ways, so check the formula before
+comparing. Runs with a `kpi_contract_version` below 3.0 reported the renewable share of
+supply, with sold and dumped energy included; the figures are not comparable.
 
 ---
 

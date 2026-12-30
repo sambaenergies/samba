@@ -123,7 +123,7 @@ def print_success(result: RunResult, run_dir: Path, currency: str = "USD") -> No
     if battery_kwh > 0:
         table.add_row("Battery size", f"{battery_kwh:,.1f} kWh")
     if not math.isnan(rf):
-        table.add_row("Renewable fraction", f"{rf * 100:.1f}%")
+        table.add_row("Renewable share of use", f"{rf * 100:.1f}%")
     if not math.isnan(lpsp):
         table.add_row("LPSP", f"{lpsp * 100:.2f}%")
     table.add_row("Run directory", str(run_dir))

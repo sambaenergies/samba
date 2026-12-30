@@ -41,6 +41,7 @@ export type Npc = number;
 export type OperatingCost = number;
 export type PeakDemandKwByMonth = number[];
 export type RenewableFraction = number;
+export type RenewableFractionWithSales = number;
 export type ThermalLpspCooling = number;
 export type ThermalLpspHeating = number;
 export type ThermalStorageCapex = number;
@@ -109,6 +110,7 @@ export interface KpiSummary {
   operating_cost: OperatingCost;
   peak_demand_kw_by_month: PeakDemandKwByMonth;
   renewable_fraction: RenewableFraction;
+  renewable_fraction_with_sales: RenewableFractionWithSales;
   thermal_lpsp_cooling: ThermalLpspCooling;
   thermal_lpsp_heating: ThermalLpspHeating;
   thermal_storage_capex: ThermalStorageCapex;

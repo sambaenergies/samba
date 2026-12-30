@@ -67,7 +67,7 @@ On success, a summary panel is printed:
 │ NPC:        $82,451     LCOE: $0.187/kWh        │
 │ PV:          6.3 kW     Battery:     12.4 kWh   │
 │ Inverter:    4.8 kW     Wind:         0.0 kW    │
-│ RE fraction: 64.2 %     LPSP:         0.000 %   │
+│ Renewables:  64.2 %     LPSP:         0.000 %   │
 │ Diesel:      0.0 L                              │
 │                                                 │
 │ Results written to: outputs/.../               │

@@ -80,7 +80,7 @@ class RunResult:
 
     @property
     def renewable_fraction(self) -> float:
-        """Fraction of total generation from renewables (0-1)."""
+        """Share of the electricity served that is not from grid or diesel (0-1)."""
         return float(self.kpis.get("renewable_fraction", float("nan")))
 
     @property
