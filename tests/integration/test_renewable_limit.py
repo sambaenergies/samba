@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ import pytest
 import samba
 from samba.scenario.models import Scenario
 from samba.solver import InfeasibleError
+from samba.weather import stub_weather
 
 pytestmark = [
     pytest.mark.integration,
@@ -24,6 +26,9 @@ pytestmark = [
 _HOUR = np.arange(8760) % 24
 _LOAD = np.full(8760, 2.0)
 _PV = np.where((_HOUR >= 6) & (_HOUR < 18), 0.5, 0.0)  # 12 of 24 hours
+
+# Warmer by day, so the heat pump's COP changes from hour to hour.
+_WEATHER = replace(stub_weather(), tamb_c=np.where(_PV > 0, 15.0, 5.0))
 
 _PV_CHEAP = {"capex_per_kw": 100.0}
 _GRID = {"capacity_kw": 50.0}
@@ -69,7 +74,7 @@ def _run(
             "constraints": {"min_renewable_fraction": target} | limits,
         }
     )
-    return samba.run(scenario, load_kw=_LOAD, pv_per_kwp=_PV, output_dir=None)
+    return samba.run(scenario, load_kw=_LOAD, pv_per_kwp=_PV, weather=_WEATHER, output_dir=None)
 
 
 def test_target_is_met_exactly_with_every_kind_of_use(tmp_path: Path) -> None:
