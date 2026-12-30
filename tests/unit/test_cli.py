@@ -543,6 +543,101 @@ class TestFormatting:
         # Should not raise; output goes to console (captured by capsys)
         print_error("Test Title", "Test detail message")
 
+    @pytest.mark.parametrize("warning", [None, "The solver reached its time limit."])
+    def test_print_success_shows_the_warning(
+        self, warning: str | None, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from samba.run_result.reader import RunResult
+        from samba_cli.formatting import print_success
+
+        print_success(RunResult(run_dir=Path("run"), metadata={"warning": warning}), Path("run"))
+        assert ("reached its time limit" in capsys.readouterr().out) is (warning is not None)
+
+    @pytest.mark.parametrize("out_of_time", [True, False])
+    def test_pareto_marks_points_that_ran_out_of_time(
+        self, out_of_time: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The table, CSV and JSON mark the point, and the log warning names it."""
+        import json
+
+        import pandas as pd
+
+        from samba.pareto import sweep
+        from samba.run_result.reader import RunResult
+
+        def fake_run(scenario: Any, **_kwargs: object) -> RunResult:
+            late = out_of_time and scenario.objective.emissions_weight > 0
+            metadata = {
+                "status": "time_limit" if late else "optimal",
+                "warning": "ran out" if late else None,
+                "optimality_gap": 0.034 if late else 0.012,
+            }
+            return RunResult(run_dir=tmp_path, metadata=metadata, kpis={"npc": 1.0})
+
+        warned: list[str] = []
+        monkeypatch.setattr("samba.run", fake_run)
+        monkeypatch.setattr("samba.pareto.default_alpha_range", lambda _n: [0.0, 0.5])
+        monkeypatch.setattr(sweep.log, "warning", lambda msg, *args: warned.append(msg % args))
+        for method, point in [("weighted_sum", "alpha=0.5"), ("epsilon", "epsilon_min_emissions")]:
+            warned.clear()
+            out = tmp_path / method
+            args = ["pareto", str(BASE_SCENARIO), "-o", str(out), "-n", "2", "-m", method]
+            result = runner.invoke(app, args)
+
+            assert result.exit_code == 0, result.output
+            assert ("gap 3.4%" in result.output) is out_of_time
+            assert "gap 1.2%" not in result.output
+            assert warned == ([f"Pareto point {point}: ran out"] if out_of_time else [])
+            rows = pd.read_csv(out / "pareto_front.csv")
+            points = json.loads((out / "pareto_front.json").read_text())
+            assert list(rows["time_limit_reached"]) == [False, out_of_time]
+            assert [p["time_limit_reached"] for p in points] == [False, out_of_time]
+            assert [p["optimality_gap"] for p in points] == list(rows["optimality_gap"])
+
+    @pytest.mark.parametrize(
+        ("method", "fails", "message"),
+        [
+            ("weighted_sum", 0.0, "1 of 4 points failed"),
+            ("weighted_sum", None, None),
+            (
+                "epsilon",
+                0.0,
+                "1 of 2 points failed or had no usable design. "
+                "2 of 4 points were not run: the sweep needs both end points.",
+            ),
+            # equal end points: nothing in between to run
+            ("epsilon", None, "2 of 4 points were not run: the cheapest design found already has"),
+        ],
+    )
+    def test_pareto_says_how_many_points_are_missing(
+        self,
+        method: str,
+        fails: float | None,
+        message: str | None,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from samba.run_result.reader import RunResult
+        from samba.solver.runner import SolverTimeLimitError
+
+        def fake_run(scenario: Any, **_kwargs: object) -> RunResult:
+            if scenario.objective.emissions_weight == fails:
+                raise SolverTimeLimitError("no usable design")
+            metadata = {"status": "optimal", "warning": None, "optimality_gap": None}
+            return RunResult(run_dir=tmp_path, metadata=metadata, kpis={"npc": 1.0})
+
+        monkeypatch.setattr("samba.run", fake_run)
+        args = ["pareto", str(BASE_SCENARIO), "-o", str(tmp_path), "-n", "4", "-m", method]
+        result = runner.invoke(app, args)
+
+        assert result.exit_code == 0, result.output
+        summary = " ".join(result.output.split())
+        if message is None:
+            assert "failed" not in summary and "not run" not in summary
+        else:
+            assert message in summary
+            assert ("failed" in summary) is (fails is not None)
+
     def test_print_validation_errors_does_not_raise(self) -> None:
         from samba_cli.formatting import print_validation_errors
 

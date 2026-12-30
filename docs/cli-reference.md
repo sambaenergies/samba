@@ -29,16 +29,16 @@ samba run SCENARIO [OPTIONS]
 |---|---|---|---|
 | `--output-dir PATH` | `-o` | `results` | Base directory for run artifacts. A timestamped sub-directory is created inside. |
 | `--solver NAME` | `-s` | `appsi_highs` | LP solver name. `appsi_highs` (HiGHS, default) or `cbc`. |
-| `--time-limit SECS` | | `1200` | Maximum solver wall-clock time in seconds, for LP and MILP models alike. `0` means no limit. |
+| `--time-limit SECS` | | `1200` | Solver time limit in seconds, for LP and MILP models alike. `0` means no limit. The solve [can take longer](api-reference.md#time-limit). With a diesel generator, a usable design found by then is returned with a warning. |
 | `--verbose` | `-v` | `False` | Print solver output to terminal. |
 
 ### Exit Codes
 
 | Code | Meaning |
 |---|---|
-| `0` | Success — optimal solution found, artifacts written |
+| `0` | Success — artifacts written. The design is optimal within the gap, or the best one found in time, with a warning |
 | `1` | Validation or file error — scenario YAML invalid or file not found |
-| `2` | Solver error — infeasible, no solver found, or time limit exceeded |
+| `2` | Solver error — infeasible, no solver found, or no [usable design](api-reference.md#time-limit) found within the time limit |
 | `3` | Data pipeline error — weather/load CSV file missing or malformed |
 | `4` | Internal error — unexpected exception |
 
@@ -165,6 +165,13 @@ samba pareto SCENARIO [OPTIONS]
 The **epsilon-constraint** method (`--method epsilon`) caps emissions at a series
 of thresholds and minimises cost, recovering non-convex frontier regions that the
 weighted-sum method silently omits. See [Known Limitations](known-limitations.md).
+
+Points whose solve ran out of time are marked in the table, and in the files by
+`time_limit_reached` and `optimality_gap`. Points without a
+[usable design](api-reference.md#time-limit) are left out, and the summary says how
+many. An epsilon sweep runs only its two end points when one of them fails, or when the
+cheapest design found already has the lowest emissions; the summary says that too. The
+exit code is 0 as long as one point is usable.
 
 ```bash
 samba pareto my_scenario.yaml -n 12 --method epsilon -o results/pareto/

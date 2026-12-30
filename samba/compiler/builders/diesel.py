@@ -20,18 +20,16 @@ Pro), an affine function of output power:
 
 The **slope** component is captured as the ''variable_costs'' on the
 ''fuel_source'' (cost per kWh of electrical output = slope x fuel_price).
-The **intercept** term represents a fixed cost per *operating hour* that
-depends on whether the generator is on; it is tracked in post-processing
-(Phase 6) to avoid introducing bi-linear terms into the LP.
+The **intercept** term is no-load fuel, burned in every hour the generator
+runs whatever its output.  It is the ''activity_costs'' of the output flow.
 
 Unit commitment (MILP)
 ----------------------
-When any of ''min_up_hours'', ''min_down_hours'', or ''startup_cost'' are
-non-zero (or when ''min_load_fraction > 0''), the builder attaches an oemof
-:class:'NonConvex' object to the converter output flow.  This introduces
-binary on/off variables and converts the problem to a MILP.  Setting all
-three to their defaults (0, 0, 0.0) produces a pure LP identical to v1
-behaviour.
+No-load fuel, ''min_load_fraction'', ''min_up_hours'', ''min_down_hours'' and
+''startup_cost'' all depend on whether the generator is on.  When any of them
+is above zero, the builder attaches an oemof :class:'NonConvex' object to the
+converter output flow.  This introduces one binary on/off variable per hour and
+converts the problem to a MILP.  With all of them zero the model is a pure LP.
 """
 
 from __future__ import annotations
@@ -48,6 +46,11 @@ from samba.scenario.models import Scenario
 log = logging.getLogger(__name__)
 
 __all__ = ["DieselBuilder"]
+
+# The report counts an hour as running when output is above 0.01 kW.  A running
+# generator therefore delivers at least this much, so that an idling hour (minimum
+# up time, start-up cost) is reported with the no-load fuel the optimiser paid for.
+_MIN_RUNNING_OUTPUT_KW = 0.02
 
 
 class DieselBuilder:
@@ -83,11 +86,11 @@ class DieselBuilder:
 
         Notes
         -----
-        **MILP mode** is activated when any of the unit-commitment fields are
-        non-zero (''min_up_hours'', ''min_down_hours'', ''startup_cost'') or
-        when ''min_load_fraction > 0''.  In MILP mode a :class:'NonConvex'
+        **MILP mode** is activated when ''intercept_l_per_kw_hr'',
+        ''min_load_fraction'', ''min_up_hours'', ''min_down_hours'' or
+        ''startup_cost'' is above zero.  In MILP mode a :class:'NonConvex'
         object is attached to the output flow, introducing binary on/off
-        variables.  With all fields at their defaults the build is a pure LP.
+        variables.  With all of them zero the build is a pure LP.
         """
         dg = scenario.components.diesel_generator
         if dg is None:
@@ -102,20 +105,23 @@ class DieselBuilder:
         #   slope_l_per_kwh x fuel_price_per_l  [$/kWh_e]
         # Plus CO2 variable cost when alpha > 0:
         #   co2_per_liter_kg x slope_l_per_kwh x alpha  [$/kWh_e]
-        # The intercept is handled in post-processing (not in LP).
+        # No-load fuel is priced the same way, per running hour [$/h].
         # ------------------------------------------------------------------
         fuel_cost_per_kwh_e = dg.slope_l_per_kwh * dg.fuel_price_per_l
         if alpha > 0.0:
             fuel_cost_per_kwh_e += calc_diesel_co2_var_cost(
                 dg.co2_per_liter_kg, dg.slope_l_per_kwh, alpha
             )
+        no_load_l_per_h = dg.intercept_l_per_kw_hr * dg.capacity_kw
+        no_load_cost_per_h = no_load_l_per_h * (dg.fuel_price_per_l + dg.co2_per_liter_kg * alpha)
 
         # ------------------------------------------------------------------
         # Unit-commitment: determine whether MILP mode is needed.
         # Any non-zero value triggers NonConvex (binary on/off variables).
         # ------------------------------------------------------------------
         milp_mode = (
-            dg.min_up_hours > 0
+            no_load_l_per_h > 0.0
+            or dg.min_up_hours > 0
             or dg.min_down_hours > 0
             or dg.startup_cost > 0.0
             or dg.min_load_fraction > 0.0
@@ -149,10 +155,14 @@ class DieselBuilder:
                 minimum_uptime=dg.min_up_hours,
                 minimum_downtime=dg.min_down_hours,
                 startup_costs=dg.startup_cost,
+                activity_costs=no_load_cost_per_h if no_load_l_per_h > 0.0 else None,
             )
+            minimum = dg.min_load_fraction
+            if no_load_l_per_h > 0.0:
+                minimum = max(minimum, min(1.0, _MIN_RUNNING_OUTPUT_KW / dg.capacity_kw))
             output_flow = solph.Flow(
                 nominal_capacity=dg.capacity_kw,
-                minimum=dg.min_load_fraction,
+                minimum=minimum,
                 nonconvex=non_convex,
             )
         else:

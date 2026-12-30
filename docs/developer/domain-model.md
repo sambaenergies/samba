@@ -216,6 +216,7 @@ $$P_{dg}(t) \geq LR_{DG} \cdot P_{n,DG} \quad \text{when operating}$$
 - **Fuel source** (`solph.components.Source`): Connects to fuel bus with variable cost = $C_{fuel}$.
 - **Generator** (`solph.components.Converter`): Fuel bus → AC bus, with `Investment` on output flow. The conversion factor encodes the fuel curve.
 - **Min load constraint:** Enforced via `min` parameter on the output `Flow`, or via `NonConvex` flow with `minimum` parameter. Requires MILP (binary on/off variable).
+- **No-load fuel:** The intercept term is the `activity_costs` of the `NonConvex` flow: $b \cdot P_{n,DG} \cdot C_{fuel}$ for each hour the generator is on.
 
 **Economic model:**
 

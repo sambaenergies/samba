@@ -249,6 +249,12 @@ export interface components {
          *         Populated only when ''status == "completed"''.
          *     error:
          *         Human-readable error description when ''status == "failed"''.
+         *     warning:
+         *         Text for the user when the solver ran out of time and the result is the
+         *         best design found so far; ''None'' otherwise.
+         *     optimality_gap:
+         *         How far, as a fraction, the optimised cost (not NPC) could still fall.  ''None''
+         *         until the job completes and for runs that did not record it.
          */
         JobStatusResponse: {
             /**
@@ -261,6 +267,8 @@ export interface components {
             /** Error */
             error?: string | null;
             kpis?: components["schemas"]["KpiSummary"] | null;
+            /** Optimality Gap */
+            optimality_gap?: number | null;
             /** Run Id */
             run_id: string;
             /** Sizing */
@@ -275,6 +283,8 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+            /** Warning */
+            warning?: string | null;
         };
         /**
          * JobSubmitRequest

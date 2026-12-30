@@ -391,6 +391,7 @@ def pareto_command(
     )
 
     points = []
+    started = 0
     try:
         with Progress(
             SpinnerColumn(),
@@ -402,6 +403,8 @@ def pareto_command(
             task = progress.add_task("Sweep", total=n_points)
 
             def _cb(idx: int, total: int, value: float) -> None:
+                nonlocal started
+                started += 1
                 label = "epsilon" if is_epsilon else "alpha"
                 progress.update(
                     task,
@@ -460,6 +463,9 @@ def pareto_command(
     table.add_column("LEM [kg/kWh]", justify="right")
     table.add_column("Emissions [t/yr]", justify="right")
     table.add_column("Non-dominated", justify="center")
+    out_of_time = any(point.time_limit_reached for point in points)
+    if out_of_time:
+        table.add_column("Out of time", justify="right")
 
     for point in points:
         is_non_dominated = "[green]yes[/green]" if not point.dominated else "[yellow]no[/yellow]"
@@ -469,15 +475,36 @@ def pareto_command(
             f"{point.lem:.4f}",
             f"{point.total_emissions_kg / 1000:.1f}",
             is_non_dominated,
+            *(
+                [f"[yellow]gap {point.optimality_gap:.1%}[/yellow]"]
+                if point.time_limit_reached
+                else []
+            ),
         )
 
     console.print(table)
+    if out_of_time:
+        console.print(
+            "[yellow]Warning:[/yellow] the solver ran out of time on the points with a gap. "
+            "Their optimised cost (not NPC) could still fall by up to that much, and whether "
+            "they are dominated can change. Increase --time-limit to search on."
+        )
 
     write_pareto_results(points, output_dir)
+    lost = ""
+    if failed := started - len(points):
+        lost = f" [red]{failed} of {started} points failed or had no usable design.[/red]"
+    if started < n_points:  # only an epsilon sweep, which starts with its two end points
+        reason = (
+            "the sweep needs both end points"
+            if failed
+            else "the cheapest design found already has the lowest emissions"
+        )
+        lost += f" {n_points - started} of {n_points} points were not run: {reason}."
     non_dominated_count = sum(1 for point in points if not point.dominated)
     console.print(
         f"\n[green]\u2713[/green] {len(points)} points computed "
-        f"({non_dominated_count} non-dominated).\n"
+        f"({non_dominated_count} non-dominated).{lost}\n"
         f"  Saved: {output_dir / 'pareto_front.csv'}\n"
         f"         {output_dir / 'pareto_front.json'}"
     )

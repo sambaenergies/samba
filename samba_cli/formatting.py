@@ -135,6 +135,8 @@ def print_success(result: RunResult, run_dir: Path, currency: str = "USD") -> No
         expand=False,
     )
     console.print(panel)
+    if warning := result.metadata.get("warning"):
+        console.print(f"[yellow]Warning:[/yellow] {warning}")
 
 
 def print_validation_errors(errors: list[str]) -> None:

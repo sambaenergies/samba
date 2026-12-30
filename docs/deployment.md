@@ -29,7 +29,7 @@ over the environment variable:
 | `SAMBA_DATA_DIR` | cwd | Base dir for scenario `csv_path`s. Files outside it are refused |
 | `SAMBA_ALLOW_ANY_PATH` | off | Accept files outside `SAMBA_DATA_DIR`. Only for a service nobody else can reach |
 | `SAMBA_SOLVER` | `appsi_highs` | Solver name |
-| `SAMBA_TIME_LIMIT` | `1200` | Solver time limit in seconds. `0` means no limit |
+| `SAMBA_TIME_LIMIT` | `1200` | Solver time limit in seconds. `0` means no limit. A scenario with a diesel generator normally needs up to 10 minutes on one core, but some, such as wind, PV, battery and diesel together, can use the whole limit; at the limit the job completes with the best design found and a `warning`, or fails if that design is not [usable](api-reference.md#time-limit). |
 | `SAMBA_API_KEY` | _(unset)_ | When set, all non-health routes require `X-API-Key` |
 | `SAMBA_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `SAMBA_MAX_CONCURRENT` | `4` | Max simultaneous background solves |

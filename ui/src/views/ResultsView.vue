@@ -82,6 +82,10 @@ onUnmounted(() => {
       <div v-if="results.job?.status === 'failed'" class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
         {{ results.job.error ?? "Run failed." }}
       </div>
+
+      <div v-if="results.job?.warning" class="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        {{ results.job.warning }}
+      </div>
     </section>
 
     <section v-if="results.job?.status === 'completed'" class="space-y-3">

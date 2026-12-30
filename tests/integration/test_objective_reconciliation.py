@@ -123,6 +123,10 @@ RECONCILED: dict[str, dict[str, Any]] = {
     "diesel_without_no_load_fuel": _case(
         {"diesel_generator": _DIESEL | {"intercept_l_per_kw_hr": 0.0}}
     ),
+    "diesel_no_load_fuel": _case({"diesel_generator": _DIESEL}),
+    "diesel_no_load_fuel_or_grid": _case(
+        {"grid": _GRID, "diesel_generator": _DIESEL | {"fuel_price_per_l": 0.5}}
+    ),
     "sized_pv_battery_inverter": _case(
         {
             "grid": _GRID,
@@ -215,10 +219,6 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
             },
             _NIGHT_RATE,
         ),
-    ),
-    "diesel_no_load_fuel": (
-        "no-load fuel is reported but left out of the fuel cost",
-        _case({"diesel_generator": _DIESEL}),
     ),
     "net_metering": (
         "monthly floors and forfeited credit are applied only after the solve",

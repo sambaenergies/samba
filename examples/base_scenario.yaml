@@ -147,7 +147,7 @@ components:
     fuel_price_per_l: 1.20           # float; price per litre (currency from project)
     fuel_lhv_kwh_per_l: 9.9         # float; Lower Heating Value of diesel
     slope_l_per_kwh: 0.246           # float; fuel-curve slope (litres per kWh output)
-    intercept_l_per_kw_hr: 0.084     # float; fuel-curve intercept (fraction of rated capacity)
+    intercept_l_per_kw_hr: 0.084     # float; no-load fuel [L/h per kW rated]; above 0 the solve takes minutes
     min_load_fraction: 0.0           # float in [0, 1]; minimum stable generation as fraction of rated
 
   # -- Inverter --------------------------------------------------------------

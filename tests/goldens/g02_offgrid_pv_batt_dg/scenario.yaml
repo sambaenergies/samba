@@ -75,7 +75,7 @@ components:
     fuel_lhv_kwh_per_l: 9.9        # standard diesel LHV
     slope_l_per_kwh: 0.4388
     intercept_l_per_kw_hr: 0.1097
-    min_load_fraction: 0.0        # LP relaxation — set >0 only for MILP (g08)
+    min_load_fraction: 0.0        # the generator is still on or off: it has no-load fuel
 
   inverter:
     capacity_kw: null

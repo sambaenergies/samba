@@ -466,7 +466,7 @@ Leaving demand unserved does not help either. With `min_renewable_fraction` set,
 load is held to `max_lpsp` of the base load, and unmet heating and cooling to
 [`thermal_lpsp_max`](#constraintsthermal_lpsp_max-v3) of their demand. Without it,
 `max_lpsp` and `thermal_lpsp_max` are not enforced (#129): unmet demand is only made very
-expensive.
+expensive. A design found when [time ran out](api-reference.md#time-limit) must meet them too.
 
 ---
 
@@ -518,16 +518,17 @@ warning is emitted, but LPSP remains 0.
 ```yaml
 diesel_generator:
   capacity_kw: 10.0
-  min_load_fraction: 0.0     # LP; set > 0 for minimum stable generation
+  intercept_l_per_kw_hr: 0.084  # no-load fuel [L/h per kW rated] while running (MILP; set 0 for LP)
+  min_load_fraction: 0.0     # minimum stable generation, 0-1 (MILP; set 0 for LP)
   co2_per_liter_kg: 2.29     # for multi-objective emissions accounting
   startup_cost: 0.0          # $ per startup event (MILP; set 0 for LP)
   min_up_hours: 0            # minimum on-period [h] (MILP; set 0 for LP)
   min_down_hours: 0          # minimum off-period [h] (MILP; set 0 for LP)
 ```
 
-> **LP vs MILP**: `startup_cost > 0` or `min_up_hours > 0` activates NonConvex flow
-> (MILP). Annual-resolution (8760 h) MILP runs are slow; use 168-h subsets for MILP
-> validation. Full-year runs keep `startup_cost: 0.0` and `min_up_hours: 0`.
+> **LP vs MILP**: a value above 0 in any field marked MILP needs an on/off variable
+> for every hour. No-load fuel is above 0 by default, so a scenario with a diesel
+> generator is a MILP and [takes minutes](api-reference.md#solve-time).
 
 ### `ev`
 
@@ -873,8 +874,9 @@ KPIs: `annual_throughput_cycles`, `battery_eol_year`.
 ### `constraints.max_total_emissions_kg`
 
 Hard cap on annual CO₂ (the basis of the epsilon-constraint Pareto method). Caps
-the LP-expressible emissions (grid + gas + diesel fuel slope). Sweep it with
-`samba pareto --method epsilon`.
+the emissions of grid imports, gas and diesel fuel, no-load fuel included. Sweep it with
+`samba pareto --method epsilon`. With a diesel generator, a solve with a cap can use
+the [whole time limit](api-reference.md#solve-time).
 
 ```yaml
 constraints:

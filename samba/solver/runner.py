@@ -17,6 +17,7 @@ This module wraps the oemof-solph / Pyomo solve call with:
 from __future__ import annotations
 
 import logging
+import math
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -31,12 +32,20 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# The largest gap at which a design found by the time limit is still worth reporting.
+MAX_USABLE_GAP = 0.20
+_NOT_USABLE = (
+    "The solver reached its time limit, and the best design found so far is not usable: {}. "
+    "Increase the time limit."
+)
+
 __all__ = [
     "SolverConfig",
     "SolverError",
     "InfeasibleError",
     "SolverNotFoundError",
     "SolverTimeLimitError",
+    "check_unmet_demand",
     "solve",
 ]
 
@@ -63,8 +72,9 @@ class SolverConfig:
         Set explicitly to override.
     time_limit_s:
         Wall-clock time limit in seconds, for LP and MILP models alike.  The
-        solver is asked to stop after this many seconds; partial solutions are
-        discarded.  ''0'' means no limit.
+        solver is asked to stop after this many seconds, and can take longer to do so.
+        A MILP solved with HiGHS then returns the best design found so far, if its gap
+        is at most ''MAX_USABLE_GAP''.  ''0'' means no limit.
     mip_gap:
         Relative MIP optimality gap.  HiGHS: ''mip_rel_gap''; CBC: ''ratioGap''.
         Has no effect for pure LP problems.
@@ -118,7 +128,61 @@ class SolverNotFoundError(SolverError):
 
 
 class SolverTimeLimitError(SolverError):
-    """Raised when the solver hit the time limit without finding an optimal solution."""
+    """Raised when the solver hit the time limit without a design to return."""
+
+
+def time_limit_warning(gap: float) -> str:
+    """Tell the user that a design is the best found in time, and how good it is."""
+    return (
+        "The solver reached its time limit. This is the best design found so far; the "
+        f"optimised cost (not NPC) could still fall by up to {gap:.1%}. Increase the time "
+        "limit to search on."
+    )
+
+
+def _check_gap(gap: float | None) -> None:
+    """Raise :class:'SolverTimeLimitError' unless *gap* is known and at most ''MAX_USABLE_GAP''."""
+    if gap is None or not math.isfinite(gap):
+        problem = "the solver cannot tell yet how far it is from the best one"
+    elif gap > MAX_USABLE_GAP:
+        problem = (
+            f"the optimised cost could still fall by up to {gap:.1%} "
+            f"(at most {MAX_USABLE_GAP:.0%} is accepted)"
+        )
+    else:
+        return
+    raise SolverTimeLimitError(_NOT_USABLE.format(problem))
+
+
+def check_unmet_demand(results: Any, scenario: Scenario, kpis: dict[str, Any]) -> None:
+    """Raise :class:'SolverTimeLimitError' if a timed-out design leaves too much demand unmet.
+
+    The limits are ''max_lpsp'' and ''thermal_lpsp_max'', on the basis of the KPIs.
+    Does nothing when the solve finished in time.
+    """
+    if "time" not in str(results.solver.termination_condition).lower():
+        return
+    limits = scenario.constraints
+    problems = [
+        f"{kpi} is {kpis[kpi]:.2%}, above {field} ({limit:.2%})"
+        for kpi, field, limit in (
+            ("lpsp", "max_lpsp", limits.max_lpsp),
+            ("thermal_lpsp_heating", "thermal_lpsp_max", limits.thermal_lpsp_max),
+            ("thermal_lpsp_cooling", "thermal_lpsp_max", limits.thermal_lpsp_max),
+        )
+        if kpis[kpi] > limit + 1e-5  # KPIs are rounded to six decimals
+    ]
+    if problems:
+        raise SolverTimeLimitError(_NOT_USABLE.format("; ".join(problems)))
+
+
+def _is_not_replacement(record: logging.LogRecord) -> bool:
+    """Drop Pyomo's "modelling error" warning about oemof's non-convex flow block.
+
+    The block sets its start-up and activity costs twice, to the same value.
+    """
+    message = record.getMessage()
+    return not ("Implicitly replacing" in message and "NonConvexFlowBlock" in message)
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +242,8 @@ def solve(
        termination condition ourselves.
     4. Raises a typed exception for infeasible, not-found, or time-limit
        outcomes.
-    5. Returns the ''solph.Results'' that ''model.solve()'' produced.
+    5. Returns the ''solph.Results'' that ''model.solve()'' produced.  After a
+       time-out, :func:'check_unmet_demand' tells if the design meets the demand.
 
     Parameters
     ----------
@@ -204,7 +269,9 @@ def solve(
     InfeasibleError
         If the problem is infeasible or unbounded.
     SolverTimeLimitError
-        If the solver hit the time limit without reaching optimality.
+        If the solver hit the time limit without a design to return: no feasible
+        design found, a gap that is unknown or above ''MAX_USABLE_GAP'', an LP, or
+        a solver other than HiGHS.
     SolverError
         For any other non-optimal termination.
     """
@@ -216,7 +283,12 @@ def solve(
     # ------------------------------------------------------------------
     log.info("Building solph.Model ...")
     t0 = time.perf_counter()
-    model: Any = solph.Model(energy_system)
+    pyomo_log = logging.getLogger("pyomo.core")
+    pyomo_log.addFilter(_is_not_replacement)
+    try:
+        model: Any = solph.Model(energy_system)
+    finally:
+        pyomo_log.removeFilter(_is_not_replacement)
 
     # ------------------------------------------------------------------
     # 2. Inject hard constraints (must happen before model.solve())
@@ -363,9 +435,13 @@ def solve(
         )
     # "maxtimelimit", "timelimit", "time" are all CBC / pyomo variants
     if "time" in tc:
+        # An unfinished LP is only feasible, with no gap to say how good it is.
+        if _is_highs and is_milp and results.solver.best_feasible_objective is not None:
+            _check_gap(results.solver.gap)
+            return results
         raise SolverTimeLimitError(
-            f"Solver hit the time limit ({effective_time_limit} s) without "
-            "finding an optimal solution. Increase time_limit_s or simplify "
+            f"Solver hit the time limit ({effective_time_limit} s) before "
+            "finding a design to return. Increase time_limit_s or simplify "
             "the scenario."
         )
     if "optimal" not in tc:

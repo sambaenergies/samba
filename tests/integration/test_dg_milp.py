@@ -235,7 +235,8 @@ def _make_lp_scenario(**overrides: Any) -> Any:
                 "capacity_kw": 10.0,
                 "capex_per_kw": 400.0,
                 "fuel_price_per_l": 1.20,
-                # LP mode: no UC fields set (defaults 0)
+                # LP mode: no no-load fuel, no UC fields set (defaults 0)
+                "intercept_l_per_kw_hr": 0.0,
             },
         },
         "tariff": {"buy": {"type": "flat", "rate_per_kwh": 0.15}},

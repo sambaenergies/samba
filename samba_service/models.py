@@ -197,6 +197,12 @@ class JobStatusResponse(BaseModel):
         Populated only when ''status == "completed"''.
     error:
         Human-readable error description when ''status == "failed"''.
+    warning:
+        Text for the user when the solver ran out of time and the result is the
+        best design found so far; ''None'' otherwise.
+    optimality_gap:
+        How far, as a fraction, the optimised cost (not NPC) could still fall.  ''None''
+        until the job completes and for runs that did not record it.
     """
 
     run_id: str
@@ -209,3 +215,5 @@ class JobStatusResponse(BaseModel):
     artifacts: list[str] = []
     error: str | None = None
     solve_time_s: float | None = None
+    warning: str | None = None
+    optimality_gap: float | None = None

@@ -503,6 +503,22 @@ class TestJobGet:
         # sizing rows serialize against SizingRow.
         assert data["sizing"] == _VALID_SIZING
 
+    def test_job_that_ran_out_of_time_carries_warning_and_gap(
+        self, client: TestClient, completed_job: Job
+    ) -> None:
+        url = f"/api/v1/jobs/{completed_job.run_id}"
+        # Without metadata.json the job is still served.
+        before = client.get(url).json()
+        assert (before["warning"], before["optimality_gap"]) == (None, None)
+
+        assert completed_job.run_dir is not None
+        (completed_job.run_dir / "metadata.json").write_text(
+            json.dumps({"warning": "best so far", "optimality_gap": 0.032}), encoding="utf-8"
+        )
+        after = client.get(url).json()
+        assert after["status"] == "completed"
+        assert (after["warning"], after["optimality_gap"]) == ("best so far", 0.032)
+
     def test_completed_job_has_artifacts_list(self, client: TestClient, completed_job: Job) -> None:
         data = client.get(f"/api/v1/jobs/{completed_job.run_id}").json()
         assert "artifacts" in data

@@ -106,10 +106,13 @@ class RunResult:
             self.__dict__["_scenario"] = cached
         return cached
 
-    def __repr__(self) -> str:  # pragma: no cover
+    def __repr__(self) -> str:
         npc = self.kpis.get("npc", "?")
         lcoe = self.kpis.get("lcoe", "?")
-        return f"RunResult(run_dir={self.run_dir.name!r}, npc={npc}, lcoe={lcoe})"
+        cut_off = ""
+        if self.metadata.get("status") == "time_limit":
+            cut_off = f", status='time_limit', optimality_gap={self.metadata['optimality_gap']:.1%}"
+        return f"RunResult(run_dir={self.run_dir.name!r}, npc={npc}, lcoe={lcoe}{cut_off})"
 
 
 # ---------------------------------------------------------------------------

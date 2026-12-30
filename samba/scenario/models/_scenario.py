@@ -365,7 +365,9 @@ class Constraints(BaseModel):
     max_lpsp: float = 0.0  # Loss of Power Supply Probability (0-1); 0 = no unmet demand
     force_grid_disconnect: bool = False  # simulate off-grid even when grid component present
     thermal_lpsp_max: float = 0.0  # max fraction of thermal demand that may go unmet [0, 1]
-    max_total_emissions_kg: float | None = None  # v4: hard cap on annual CO2 (epsilon-constraint)
+    # v4: hard cap on annual CO2 (epsilon-constraint). With a diesel generator the solve
+    # can use the whole time limit.
+    max_total_emissions_kg: float | None = None
 
     @model_validator(mode="after")
     def _validate_constraints(self) -> Constraints:

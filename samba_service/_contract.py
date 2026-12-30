@@ -33,7 +33,7 @@ from __future__ import annotations
 
 #: SemVer of the HTTP API surface; also FastAPI ``info.version``. Major matches
 #: the ``/api/vN`` URL namespace.
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"
 
 #: Version of the published data/schema contract (OpenAPI + companion schemas).
 CONTRACT_VERSION = "2.0"

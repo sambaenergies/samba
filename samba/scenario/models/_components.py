@@ -243,11 +243,11 @@ class DieselGenerator(BaseModel):
     fuel_price_per_l: float
     fuel_lhv_kwh_per_l: float = 9.9  # Lower Heating Value of diesel
     slope_l_per_kwh: float = 0.246  # fuel-curve slope
-    intercept_l_per_kw_hr: float = 0.084  # fuel-curve intercept (fraction of rated capacity)
+    intercept_l_per_kw_hr: float = 0.084  # no-load fuel per kW of rated capacity
     min_load_fraction: float = 0.0  # 0-1; minimum stable generation level
     co2_per_liter_kg: float = 2.63  # CO2-equivalent emission factor (kg per litre)
 
-    # Unit-commitment fields (MILP) -- default 0 means LP-equivalent (inactive)
+    # Unit-commitment fields (MILP) -- default 0 means inactive
     min_up_hours: int = 0  # minimum consecutive ON hours once started
     min_down_hours: int = 0  # minimum consecutive OFF hours once stopped
     startup_cost: float = 0.0  # one-time cost per start event [$]
