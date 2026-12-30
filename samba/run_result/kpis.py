@@ -48,8 +48,25 @@ if TYPE_CHECKING:
 __all__ = ["compute_kpis"]
 
 
-def _electricity_served_kwh(result: DispatchResult, comps: Any) -> float:
-    """Return the electricity that served the site: base load, heat pump and driving.
+def _electricity_demand_kwh(dispatch: pd.DataFrame) -> float:
+    """Return all electricity the site asked for: base load, heat pump and EV.
+
+    Energy an EV gives back (V2G) is subtracted from its charging. It either
+    supplies the site, where it is already counted as the demand it covers, or is
+    exported. What remains is driving energy and charging losses.
+    """
+    uses = ("eload", "hp_elec_heating_kw", "hp_elec_cooling_kw", "hp_standby_kw", "ev_charge_kw")
+    demand = sum(float(dispatch[col].sum()) for col in uses if col in dispatch)
+    if "ev_discharge_kw" in dispatch:
+        demand -= float(dispatch["ev_discharge_kw"].sum())
+    return demand
+
+
+def _renewable_basis_kwh(result: DispatchResult, comps: Any) -> float:
+    """Return the electricity used, as the renewable fraction counts it.
+
+    This is the base load, heat pump and driving, less unmet load. Unlike
+    ``total_load_served`` it leaves out losses that the solver can choose.
 
     EV use is the charging that driving needs, not the charging the solver chose: the
     rest is given back by V2G or lost in the battery, as in a stationary battery. Heat
@@ -388,11 +405,11 @@ def compute_kpis(
     thermal_lpsp_cooling = float(thermal_load_stats["thermal_lpsp_cooling"])
 
     # Must stay the same definition as constraints._inject_min_renewable_fraction.
-    electricity_served = _electricity_served_kwh(dispatch_result, comps)
+    electricity_used = _renewable_basis_kwh(dispatch_result, comps)
     non_renewable = total_grid_bought + total_dg_generation
-    renewable_fraction = _renewable_share(non_renewable, electricity_served)
+    renewable_fraction = _renewable_share(non_renewable, electricity_used)
     renewable_fraction_with_sales = _renewable_share(
-        non_renewable, electricity_served + total_grid_sold
+        non_renewable, electricity_used + total_grid_sold
     )
 
     # ------------------------------------------------------------------
