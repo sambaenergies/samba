@@ -118,11 +118,12 @@ Yearly energy on the AC bus:
 
 | KPI | Definition |
 |---|---|
-| `renewable_fraction` | 1 − (grid imports + diesel generation) / electricity served |
-| `renewable_fraction_with_sales` | 1 − (grid imports + diesel generation) / (electricity served + energy sold) |
+| `renewable_fraction` | 1 − (grid imports + diesel generation) / electricity used |
+| `renewable_fraction_with_sales` | 1 − (grid imports + diesel generation) / (electricity used + energy sold) |
 
-Electricity served is the base load, heat pump electricity and the charging needed for
-driving, less thermal storage losses and unmet load.
+Electricity used is the base load, heat pump electricity and the charging needed for
+driving, less thermal storage losses and unmet load. It differs from `total_load_served`
+on sites with an EV or thermal storage, where that total includes the losses.
 `constraints.min_renewable_fraction` limits the first KPI, by the same definition.
 
 - **Sold energy** does not raise `renewable_fraction`. It does raise the second KPI, which
@@ -135,10 +136,16 @@ driving, less thermal storage losses and unmet load.
   pump's lowest COP of the year, is subtracted from its electricity.
 - **Unmet load** is not served, so it counts neither for nor against renewables.
 - **Stored energy** is not traced to its origin. All grid and diesel energy counts as not
-  renewable, including what is lost in a battery or sold again, so the share can be
-  understated but not overstated. Both KPIs stop at 0.
+  renewable, including what is lost in a battery or sold again, so the share is
+  understated on sites that store it or sell it again. Both KPIs stop at 0.
 - **Gas** burned for heat is not electricity and does not count, so heating with gas
   instead of a heat pump can raise the share. See `annual_gas_co2_kg` for its emissions.
+- **Heat pump timing** can raise the share a little. With thermal storage, surplus PV can
+  make heat in hours with a poorer COP, which takes more electricity for the same heat.
+  This gave 0.3 to 1.0 percentage points in four test sites.
+- **Thermal storage filled by gas** lowers the share, because its losses are subtracted as
+  if the heat pump had made the heat. This was 1 point with a 100 kWh tank, and more with
+  high losses.
 
 Other tools define their renewable fraction in different ways, so check the formula before
 comparing. Runs with a `kpi_contract_version` below 3.0 reported the renewable share of
