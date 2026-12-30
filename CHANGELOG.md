@@ -19,6 +19,42 @@ are listed for history without comparison links.
 - The KPI contract version is now 3.0. The fields are the same, but LPSP, LCOE, LEM,
   `total_load_served` and total emissions are not comparable with older runs.
 
+Some scenarios that used to run are now rejected, because their results were wrong or
+part of their input was ignored. Each error names the field and says what to change.
+
+- Tariffs that leave hours or months without a rate are rejected, and the error names
+  the gaps. Gaps in time-of-use, seasonal and seasonal tiered rates, time-of-use export
+  rates and seasonal gas rates were priced at 0. Gaps in `ul_tou` and `monthly_tiered`
+  rates already failed, but only during the run. Use `rate_per_kwh: 0` (`rate: 0` for gas)
+  where a rate really is zero. A tariff whose grid connection or gas supply is off may
+  have gaps, except in `ul_tou` and `monthly_tiered` rates.
+- Rates must be finite numbers. Tier limits must be numbers too, or `.inf` or `null` for
+  no limit. The last tier of a `tiered` rate must have no limit.
+- Load fields that the chosen `load.source` does not use are rejected, and the ones it
+  needs are required. For example, `generic_annual` ignored `annual_kwh`. A leftover
+  `csv_path`, which the 6.0.0 UI exports with every source, is ignored with a warning.
+- `load.peak_month` must be `January` or `July`. Any other month gave a winter peak.
+- Load and thermal load CSV files with more than one column are rejected. The first
+  column was read, so an hour number could become the load. An empty second column, from a
+  comma at the end of every row, is ignored.
+- Load and thermal load CSV files with a missing or non-finite value are rejected, and
+  the error gives the row. It counts data rows, without a header or blank lines.
+- Scenario files and API requests must state a known `schema_version`. The API accepted
+  others, and the job then failed.
+- An enabled wind turbine must name a bundled model. The error lists them.
+- For a finished run whose scenario is now rejected, `load_result(...).scenario` raises a
+  validation error. `scenario_raw` and the results still load.
+- `CONTRACT_VERSION` is now 1.1: the scenario schema lists the allowed `schema_version`
+  and `template_name` values and the bundled turbines.
+
+### Added
+
+- `samba validate` reports data files that a run needs and that do not exist.
+- The UI has inputs for every load source, and drops load fields that the source does not
+  use when it imports a file.
+- `samba.scenario.parse_scenario()` validates a scenario dictionary as `load_scenario()`
+  validates a file.
+
 ### Fixed
 
 - The solver uses the full wind turbine count billed in the report. Wind can
@@ -64,6 +100,13 @@ are listed for history without comparison links.
   scenario with gas and an emissions cap can give a different design.
 - `samba pareto` ranks points on cost and total emissions, not emissions per kWh, and
   no longer marks identical points as dominated.
+- A thermal load CSV with one header name but two values in its rows used the second
+  value as the load. It is now rejected. The exception is an hour index that counts up
+  evenly before the load: some pandas versions take it for row labels, and the load is
+  read correctly. With a comma at the end of every row and no second value, the load was
+  empty. The first value is now used.
+- `load_result(...).scenario` works for a run whose gas tariff has an infinite limit.
+  `scenario.json` holds `null` for it, which was refused.
 
 ## [6.0.1] - 2026-12-29
 
