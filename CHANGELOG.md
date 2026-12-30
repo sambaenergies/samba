@@ -17,7 +17,8 @@ are listed for history without comparison links.
   "use the general value". They now apply only to models with integer or binary
   variables: to limit any other model from Python, set `time_limit_s`.
 - The KPI contract version is now 3.0. The fields are the same, but LPSP, LCOE, LEM,
-  `total_load_served` and total emissions are not comparable with older runs.
+  `total_load_served`, total emissions and `ev_v2g_revenue` are not comparable with
+  older runs.
 - Sizing now counts the yearly O&M of PV, batteries and inverters, as the report
   already did. Designs that set these costs can get smaller, and their results change.
   Reported NPC can rise where the optimiser still leaves out a cost, mainly the fuel a
@@ -118,6 +119,14 @@ part of their input was ignored. Each error names the field and says what to cha
 - Heat pumps and degree-day loads used a constant 20 °C with `weather.source: nsrdb`, and
   with a `Scenario` object passed without `scenario_dir`. They now use the scenario's
   weather. Heating, cooling and heat pump results change for these runs.
+- EV discharge (V2G) no longer earns the sell rate by itself. The solver was paid for
+  every kWh discharged, on top of any export, even with exports disabled, and could
+  send energy from the charger straight back without using the battery. V2G is now
+  worth the purchases it avoids and the energy it exports. Results change for
+  scenarios with `v2g_enabled: true` and a sell rate above zero.
+- `ev_v2g_revenue` counts only the exported part of the EV's discharge. It counted all
+  of it. When several sources supply the site in an hour, the export is shared among
+  them in proportion to their supply.
 
 ## [6.0.1] - 2026-12-29
 
