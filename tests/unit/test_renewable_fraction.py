@@ -37,6 +37,7 @@ def _shares(**hourly: float) -> tuple[float, float]:
         "batt_discharge": 0.0,
         "unmet_load": 0.0,
         "energy_dump": 0.0,
+        "inverter_dc_to_ac": 6.0,
     } | hourly
     components: dict[str, Any] = {
         "inverter": {"capex_per_kw": 0.0, "capacity_kw": 20.0, "efficiency": 1.0},

@@ -429,8 +429,10 @@ _EXPECTED_SECOND = {
     # While the car discharges 2, the grid also supplies 4.5. The export of 2 is shared
     # between them, so 2 / 6.5 of it comes from the car, for 2 hours a day at 0.25.
     "ev_v2g_revenue": 365 * 2 * (2 * 2 / 6.5) * 0.25,
-    # Per day on the AC side: wind 80 x 0.8 = 64, and the import.
-    "renewable_fraction": 64 / (64 + _IMPORT),
+    # Per day: 96 of load less 4 not served, and 8 for the heat pump. The car makes no
+    # trips, so the 2 kWh it loses are not use. 8 + 4 are sold.
+    "renewable_fraction": 1 - _IMPORT / (96 - 4 + 8),
+    "renewable_fraction_with_sales": 1 - _IMPORT / (96 - 4 + 8 + 12),
 }
 
 
