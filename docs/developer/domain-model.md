@@ -15,18 +15,17 @@ This document defines every energy system component SAMBA supports, its physical
 SAMBA models energy flows through buses. The v1 electrical system has two buses:
 
 ```
-[PV] ──→ DC Bus ──→ [Inverter] ──→ AC Bus ──→ [Load]
-                         ↕                ↕
-                    [Battery]         [Grid Buy/Sell]
-                                          ↕
-[Wind Turbine] ──────────────────────→ AC Bus
-[Diesel Generator] ──────────────────→ AC Bus
+[PV] ────────────┐
+[Wind Turbine] ──┴→ DC Bus ──→ [Inverter] ──→ AC Bus ──→ [Load]
+                     ↕                         ↕
+                 [Battery]               [Grid Buy/Sell]
+[Diesel Generator] ─────────────────────────→ AC Bus
 ```
 
 | Bus    | oemof construct | Notes                                |
 | ------ | --------------- | ------------------------------------ |
-| DC Bus | `solph.Bus`     | PV output and battery are DC-coupled |
-| AC Bus | `solph.Bus`     | Load, grid, DG, and WT connect here  |
+| DC Bus | `solph.Bus`     | PV, wind and battery are DC-coupled  |
+| AC Bus | `solph.Bus`     | Load, grid and DG connect here       |
 
 The inverter bridges DC↔AC. The solver respects the inverter capacity constraint and efficiency in both directions.
 
@@ -105,16 +104,16 @@ $$P_{wt} = \begin{cases} 0 & v_{hub} < v_{ci} \\ P_{r} \cdot \frac{v_{hub}^3 - v
 | Rated speed          | $v_r$      | m/s  | 9.5          |
 | Rated power per unit | $P_{wt,r}$ | kW   | 1            |
 
-**oemof mapping:** `solph.components.Source` on AC bus with `fix` (normalized hourly output) and `Investment(ep_costs=...)`.
+**oemof mapping:** `solph.components.Source` on the DC bus with `fix` (normalized hourly output per turbine) and `nominal_capacity = rated_kw * count`. Enabling wind creates the DC bus even without PV or a battery. The report charges the fixed number of turbines at `capex_per_unit`.
 
 **Economic model:**
 
-| Parameter        | Symbol    | Unit    | Default |
-| ---------------- | --------- | ------- | ------------ |
-| Capital cost     | $C_{WT}$  | $/kW    | 1200         |
-| Replacement cost | $R_{WT}$  | $/kW    | 1200         |
-| O&M cost         | $MO_{WT}$ | $/kW/yr | 40           |
-| Lifetime         | $L_{WT}$  | years   | 20           |
+| Parameter        | Symbol    | Unit         | Default      |
+| ---------------- | --------- | ------------ | ------------ |
+| Capital cost     | $C_{WT}$  | $/turbine    | Required     |
+| Replacement cost | $R_{WT}$  | $/turbine    | Capital cost |
+| O&M cost         | $MO_{WT}$ | $/turbine/yr | 0            |
+| Lifetime         | $L_{WT}$  | years        | 20           |
 
 ---
 

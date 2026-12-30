@@ -3,10 +3,9 @@
 # https://mozilla.org/MPL/2.0/.
 """Wind turbine builder and power-curve utilities for oemof-solph.
 
-The builder creates a ''solph.components.Source'' on the AC bus.  Even though
-unit count is fixed in v1, the wind capex is injected into the oemof objective
-via ''solph.Investment'' with ''maximum = rated_kw * count'' -- this is required
-so the optimizer correctly accounts for the capital cost.
+The builder creates a fixed-capacity ''solph.components.Source'' on the DC bus.
+The scenario sets the number of turbines. Their capital cost is a constant
+accounted for in the economic report.
 
 Power-curve utility
 -------------------
@@ -24,8 +23,6 @@ import logging
 import numpy as np
 import oemof.solph as solph
 
-from samba.compiler.annualize import crf as _crf
-from samba.compiler.annualize import real_discount_rate as _real_rate
 from samba.scenario.models import Scenario
 
 log = logging.getLogger(__name__)
@@ -180,39 +177,18 @@ class WindBuilder:
                 "WindBuilder.build called but scenario.components.wind_turbine is None"
             )
 
-        proj = scenario.project
         rated_kw = get_turbine_rated_kw(wt.turbine_model)
-        count = wt.count
-
-        # Total fleet power and normalized profile
-        total_wind_kw = wind_power_kw * float(count)
-        max_rated_kw = rated_kw * float(count)
-
-        # Normalize to [0,1] fractions of total rated capacity
-        profile = np.clip(total_wind_kw / max_rated_kw, 0.0, 1.0)
-
-        # Annualized capex per kW of rated capacity (real discount rate)
-        r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-        annual_total = wt.capex_per_unit * float(count) * _crf(r_real, wt.lifetime_years)
-        ep_cost_per_kw = annual_total / max_rated_kw
+        # The input is per turbine. Scale to the fleet once, via nominal capacity.
+        profile = np.clip(wind_power_kw / rated_kw, 0.0, 1.0)
 
         wt_source: solph.network.Node = solph.components.Source(
             label="wind_turbine",
-            outputs={
-                dc_bus: solph.Flow(
-                    fix=profile,
-                    nominal_capacity=solph.Investment(
-                        ep_costs=ep_cost_per_kw,
-                        maximum=max_rated_kw,
-                    ),
-                )
-            },
+            outputs={dc_bus: solph.Flow(fix=profile, nominal_capacity=rated_kw * wt.count)},
         )
         log.debug(
-            "Wind: %d x %s (rated %.2f kW each), ep_costs=%.4f $/kW/yr",
-            count,
+            "Wind: %d x %s (rated %.2f kW each)",
+            wt.count,
             wt.turbine_model,
             rated_kw,
-            ep_cost_per_kw,
         )
         return [wt_source]

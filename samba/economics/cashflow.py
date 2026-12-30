@@ -161,7 +161,7 @@ def build_economics(
             wt_count * _attr(comps, "wind_turbine", "capex_per_unit", 0.0),
             wt_count * _attr(comps, "wind_turbine", "opex_per_unit_yr", 0.0),
             _attr(comps, "wind_turbine", "lifetime_years", 20),
-            replaced=caps.get("wt_kw", 0.0) > 0,  # the solver may have built no turbine
+            replaced=caps.get("wt_kw", 0.0) > 0,  # nothing to renew without capacity
         ),
         "diesel_generator": _ComponentCost(
             dg_kw * _attr(comps, "diesel_generator", "capex_per_kw", 0.0),

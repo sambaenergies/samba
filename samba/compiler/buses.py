@@ -8,9 +8,9 @@ else in the compiler.  Component builders receive pre-built bus references via
 the :class:'BusSet' returned by :func:'build_buses'.
 
 DC bus creation rule (O2 -- domain-model.md Sec.Bus Architecture):
-    ''dc_bus'' is created if ''pv.enabled'' **or** ''battery.enabled''.
-    A PV-only scenario (no battery) still needs ''dc_bus'' for the
-    PV -> Inverter flow.  A pure-grid/diesel scenario has no DC components
+    ''dc_bus'' is created if PV, wind, or the battery is enabled.
+    Even without a battery, PV and wind feed the inverter via ''dc_bus''.
+    A pure-grid/diesel scenario has no DC components
     and therefore no ''dc_bus''; the inverter is not built in that case.
 
 Fuel bus (diesel):
@@ -53,7 +53,7 @@ class BusSet:
     ac:
         AC system bus -- always created.
     dc:
-        DC system bus -- present if PV or battery is enabled (O2 rule).
+        DC system bus -- present if PV, wind, or the battery is enabled (O2 rule).
     fuel:
         Diesel fuel bus -- present if diesel generator is enabled.
     thermal:
@@ -93,11 +93,12 @@ def build_buses(scenario: Scenario, energy_system: Any) -> BusSet:
     ac_bus = solph.Bus(label="ac_bus")
     energy_system.add(ac_bus)
 
-    # DC bus -- only if there are DC-coupled components (PV or battery)
+    # DC bus -- only if there are DC-coupled components
     dc_bus: Any | None = None
     pv_on = c.pv is not None and c.pv.enabled
+    wind_on = c.wind_turbine is not None and c.wind_turbine.enabled
     batt_on = c.battery is not None and c.battery.enabled
-    if pv_on or batt_on:
+    if pv_on or wind_on or batt_on:
         dc_bus = solph.Bus(label="dc_bus")
         energy_system.add(dc_bus)
 

@@ -10,8 +10,9 @@ for a bill the user never sees. Each case below solves a small system and checks
     objective [$/yr]  ==  NPC x CRF
 
 Costs that are constants to the solver (fixed-capacity capex, fixed O&M, monthly
-service charges) are left at zero, and sized components live exactly as long as
-the project, so that annuity-versus-salvage differences do not enter.
+service charges) are left at zero or subtracted explicitly. Sized components
+live exactly as long as the project, so annuity-versus-salvage differences do
+not enter.
 
 ``KNOWN_MISMATCHES`` lists features that are priced differently today. They are
 strict expected failures: fixing one makes its test fail until it is moved to
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 
 pytestmark = pytest.mark.integration
@@ -189,20 +191,6 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
         "escalation is applied only in the report",
         _case({"grid": _GRID}, project={"grid_escalation_rate": 0.03}),
     ),
-    "wind_turbine": (
-        "the solver may build none or part of the fleet, the report bills every unit",
-        _case(
-            {
-                "grid": _GRID,
-                "pv": _FIXED_PV,
-                "wind_turbine": {
-                    "turbine_model": "generic_10kw",
-                    "capex_per_unit": 450_000.0,
-                    "lifetime_years": _LIFETIME,
-                },
-            }
-        ),
-    ),
     "vehicle_to_grid": (
         "discharge earns the export price in the solver only",
         _case(
@@ -220,8 +208,10 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
-def _solve(case: dict[str, Any], tmp_path: Path) -> tuple[float, dict[str, Any]]:
-    """Return ``(objective [$/yr], economics)`` for *case*."""
+def _solve(
+    case: dict[str, Any], tmp_path: Path
+) -> tuple[float, dict[str, Any], dict[str, Any], pd.DataFrame]:
+    """Return the annual objective and the three reports for *case*."""
     from samba.compiler import CompilerInputs, compile_energy_system
     from samba.run_result.kpis import compute_kpis
     from samba.scenario.models import Scenario
@@ -265,16 +255,76 @@ def _solve(case: dict[str, Any], tmp_path: Path) -> tuple[float, dict[str, Any]]
         )
     )
     results = solve(system, scenario, SolverConfig(solver_name="appsi_highs"))
-    _, economics, _ = compute_kpis(scenario, extract_dispatch(system, results), tariff)
-    return float(results.solver.objective), economics
+    kpis, economics, sizing = compute_kpis(scenario, extract_dispatch(system, results), tariff)
+    return float(results.solver.objective), kpis, economics, sizing
 
 
 def _assert_reconciled(case: dict[str, Any], tmp_path: Path) -> None:
     from samba.compiler.annualize import crf, real_discount_rate
 
-    objective, economics = _solve(case, tmp_path)
+    objective, _, economics, _ = _solve(case, tmp_path)
     reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
     assert reported == pytest.approx(objective, rel=1e-5, abs=0.01)
+
+
+@skip_no_solver
+@pytest.mark.parametrize(
+    ("count", "capex_per_unit", "other"),
+    [
+        pytest.param(1, 450_000.0, {"pv": _FIXED_PV}, id="single-with-pv"),
+        pytest.param(3, 50_000.0, {}, id="fleet-without-pv-or-battery"),
+    ],
+)
+def test_fixed_wind_fleet(
+    count: int, capex_per_unit: float, other: dict[str, Any], tmp_path: Path
+) -> None:
+    """An expensive turbine cannot be sized away, even without PV or a battery."""
+    from samba.compiler.annualize import crf, real_discount_rate
+
+    components = {
+        **other,
+        "grid": _GRID,
+        "wind_turbine": {
+            "turbine_model": "generic_10kw",
+            "count": count,
+            "capex_per_unit": capex_per_unit,
+            "lifetime_years": _LIFETIME,
+        },
+    }
+
+    objective, kpis, economics, sizing = _solve(_case(components), tmp_path)
+    assert kpis["total_wt_generation"] == pytest.approx(5.0 * count * _N)
+    wind = sizing.set_index("component").loc["wind_turbine"]
+    assert wind["count"] == count
+    assert wind["capacity"] == 10.0
+    assert wind["capital_cost"] == count * capex_per_unit
+
+    # Fixed capex is paid once in the report, outside the dispatch objective.
+    variable_npc = economics["npc"] - count * capex_per_unit
+    reported = variable_npc * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
+    assert reported == pytest.approx(objective, rel=1e-5, abs=0.01)
+
+
+@skip_no_solver
+def test_wind_fleet_running_costs_are_counted_once(tmp_path: Path) -> None:
+    """Three turbines with yearly O&M, renewed once: constants the solver does not see."""
+    from samba.compiler.annualize import crf, real_discount_rate
+
+    wind = {
+        "turbine_model": "generic_10kw",
+        "count": 3,
+        "capex_per_unit": 50_000.0,
+        "opex_per_unit_yr": 1_000.0,
+        "lifetime_years": 10,
+    }
+    objective, _, economics, _ = _solve(_case({"grid": _GRID, "wind_turbine": wind}), tmp_path)
+
+    r = real_discount_rate(0.08, 0.02)
+    annuity = crf(r, _LIFETIME)
+    fleet = 150_000 + 150_000 / (1 + r) ** 10 + 3_000 / annuity
+    assert (economics["npc"] - fleet) * annuity == pytest.approx(objective, rel=1e-5, abs=0.01)
+    discounted = sum(row["total"] / (1 + r) ** row["year"] for row in economics["cashflow_annual"])
+    assert discounted == pytest.approx(economics["npc"], abs=0.01)
 
 
 @skip_no_solver
