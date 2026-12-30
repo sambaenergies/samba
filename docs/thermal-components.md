@@ -231,8 +231,6 @@ components:
     capacity_kwh_th: null        # float > 0 or null for investment sizing
     capex_per_kwh_th: 20.0       # $/kWh_th installed capacity
     opex_per_kwh_th_yr: 0.0      # $/kWh_th/yr O&M
-    charge_efficiency: 0.98      # charging efficiency, one way
-    discharge_efficiency: 0.98   # discharging efficiency, one way
     loss_rate_per_hour: 0.002    # fractional standby loss per hour (0.2% default)
     lifetime_years: 20
 ```

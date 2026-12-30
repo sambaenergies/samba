@@ -88,21 +88,24 @@ Hub-height wind speed adjustment:
 
 $$v_{hub} = v_{ref} \cdot \left(\frac{h_{hub}}{h_0}\right)^{\alpha}$$
 
-Power output (cubic interpolation between cut-in and rated):
+Power output (cubic ramp between cut-in and rated speed):
 
-$$P_{wt} = \begin{cases} 0 & v_{hub} < v_{ci} \\ P_{r} \cdot \frac{v_{hub}^3 - v_{ci}^3}{v_{r}^3 - v_{ci}^3} & v_{ci} \leq v_{hub} < v_r \\ P_r & v_r \leq v_{hub} < v_{co} \\ 0 & v_{hub} \geq v_{co} \end{cases}$$
+$$P_{wt} = \begin{cases} 0 & v_{hub} < v_{ci} \\ P_{r} \cdot \left(\frac{v_{hub} - v_{ci}}{v_{r} - v_{ci}}\right)^3 & v_{ci} \leq v_{hub} < v_r \\ P_r & v_r \leq v_{hub} \leq v_{co} \\ 0 & v_{hub} > v_{co} \end{cases}$$
 
 **Parameters:**
 
-| Parameter            | Symbol     | Unit | Default |
-| -------------------- | ---------- | ---- | ------------ |
-| Hub height           | $h_{hub}$  | m    | 17           |
-| Anemometer height    | $h_0$      | m    | 43.6         |
-| Friction coefficient | $\alpha$   | —    | 0.14         |
-| Cut-in speed         | $v_{ci}$   | m/s  | 2.5          |
-| Cut-out speed        | $v_{co}$   | m/s  | 25           |
-| Rated speed          | $v_r$      | m/s  | 9.5          |
-| Rated power per unit | $P_{wt,r}$ | kW   | 1            |
+| Parameter            | Symbol    | Unit | Default          |
+| -------------------- | --------- | ---- | ---------------- |
+| Hub height           | $h_{hub}$ | m    | 50               |
+| Anemometer height    | $h_0$     | m    | 10 (fixed)       |
+| Friction coefficient | $\alpha$  | —    | 0.14 (fixed)     |
+| Cut-in speed         | $v_{ci}$  | m/s  | Set by the model |
+| Cut-out speed        | $v_{co}$  | m/s  | Set by the model |
+| Rated speed          | $v_r$     | m/s  | Set by the model |
+| Rated power per unit | $P_r$     | kW   | Set by the model |
+
+`turbine_model` is required. The [scenario reference](../scenario-reference.md#wind_turbine)
+lists the bundled models with their speeds and rated power.
 
 **oemof mapping:** `solph.components.Source` on the DC bus with `fix` (normalized hourly output per turbine) and `nominal_capacity = rated_kw * count`. Enabling wind creates the DC bus even without PV or a battery. The report charges the fixed number of turbines at `capex_per_unit`.
 
