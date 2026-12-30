@@ -282,7 +282,7 @@ class TestTimeLimit:
             )
         )
         with pytest.raises(SolverTimeLimitError):
-            solve(es, scenario, SolverConfig(time_limit_s=1e-6, milp_time_limit_s=1e-6))  # type: ignore[arg-type]
+            solve(es, scenario, SolverConfig(time_limit_s=1e-6))  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------

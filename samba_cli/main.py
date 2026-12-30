@@ -66,7 +66,7 @@ def run(
         help="Base directory for run artifacts",
     ),
     solver: str = typer.Option("appsi_highs", "--solver", "-s", help="LP solver name"),  # noqa: B008
-    time_limit: int = typer.Option(600, "--time-limit", help="Solver time limit in seconds"),  # noqa: B008
+    time_limit: int = typer.Option(1200, "--time-limit", help="Solver time limit in seconds"),  # noqa: B008
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show solver output"),  # noqa: B008
 ) -> None:
     """Run the full SAMBA optimisation pipeline on a scenario YAML file."""
@@ -159,7 +159,7 @@ def serve(
         "appsi_highs", "--solver", envvar="SAMBA_SOLVER", help="LP solver name"
     ),
     time_limit: int = typer.Option(  # noqa: B008
-        600,
+        1200,
         "--time-limit",
         envvar="SAMBA_TIME_LIMIT",
         help="Solver time limit in seconds",
@@ -222,7 +222,7 @@ def pareto(
         help="Directory for per-point artifacts and pareto_front.csv / .json",
     ),
     solver: str = typer.Option("appsi_highs", "--solver", "-s", help="LP solver name"),  # noqa: B008
-    time_limit: int = typer.Option(600, "--time-limit", help="Solver time limit per point (s)"),  # noqa: B008
+    time_limit: int = typer.Option(1200, "--time-limit", help="Solver time limit per point (s)"),  # noqa: B008
     method: str = typer.Option(  # noqa: B008
         "weighted_sum",
         "--method",

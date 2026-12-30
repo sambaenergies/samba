@@ -10,6 +10,13 @@ are listed for history without comparison links.
 
 ## [Unreleased]
 
+### Changed
+
+- The default time limit is documented as 1,200 s, the value already in use.
+  `SolverConfig.milp_time_limit_s` and `milp_mip_gap` default to `None`, which means
+  "use the general value". They now apply only to models with integer or binary
+  variables: to limit any other model from Python, set `time_limit_s`.
+
 ### Fixed
 
 - The solver uses the full wind turbine count billed in the report. Wind can
@@ -39,6 +46,8 @@ are listed for history without comparison links.
 - A relative `ev.presence_csv_path` starts from the scenario file's directory, or from
   `SAMBA_DATA_DIR` in the service, like every other data file. It started from the
   working directory.
+- `--time-limit`, `SAMBA_TIME_LIMIT` and the `time_limit_s` and `mip_gap` options now
+  take effect. They were ignored, and every solve used 1,200 s and a 2% gap by default.
 
 ## [6.0.1] - 2026-12-29
 

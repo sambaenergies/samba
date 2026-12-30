@@ -336,6 +336,42 @@ class TestRunCliRunner:
 # ---------------------------------------------------------------------------
 
 
+class TestTimeLimitOption:
+    """``--time-limit`` must reach the solver configuration."""
+
+    @pytest.mark.parametrize(
+        ("command", "target"),
+        [
+            (["run"], "samba.run"),
+            (["pareto"], "samba.pareto.run_pareto_sweep"),
+            (["pareto", "--method", "epsilon"], "samba.pareto.run_pareto_sweep_epsilon"),
+        ],
+    )
+    @pytest.mark.parametrize("args", [[], ["--time-limit", "7"]])
+    def test_reaches_solver_config(
+        self,
+        command: list[str],
+        target: str,
+        args: list[str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from samba.solver.runner import SolverConfig, SolverTimeLimitError
+
+        configs: list[SolverConfig] = []
+
+        def fake(*_args: object, config: SolverConfig, **_kwargs: object) -> None:
+            configs.append(config)
+            raise SolverTimeLimitError("stop here")
+
+        monkeypatch.setattr(target, fake)
+        runner.invoke(app, [*command, str(BASE_SCENARIO), "-o", str(tmp_path), *args])
+
+        expected = 7 if args else SolverConfig().time_limit_s
+        assert [c.time_limit_s for c in configs] == [expected]
+        assert configs[0].milp_time_limit_s is None
+
+
 class TestFormatting:
     """Unit tests for samba_cli.formatting helpers."""
 

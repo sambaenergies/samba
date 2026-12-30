@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import oemof.solph as solph
+import pyomo.environ as pyo
 
 from samba.compiler.constraints import inject_hard_constraints
 
@@ -61,11 +62,18 @@ class SolverConfig:
         ''highspy'' Python bindings directly); CBC/GLPK use ''"lp"''.
         Set explicitly to override.
     time_limit_s:
-        Wall-clock time limit in seconds.  The solver is asked to stop after
-        this many seconds; partial solutions are discarded.
+        Wall-clock time limit in seconds, for LP and MILP models alike.  The
+        solver is asked to stop after this many seconds; partial solutions are
+        discarded.  ''0'' means no limit.
     mip_gap:
         Relative MIP optimality gap.  HiGHS: ''mip_rel_gap''; CBC: ''ratioGap''.
         Has no effect for pure LP problems.
+    milp_time_limit_s:
+        Time limit used instead of ''time_limit_s'' when the model has integer
+        or binary variables.  ''None'' (default) means use ''time_limit_s''.
+    milp_mip_gap:
+        Gap used instead of ''mip_gap'' when the model has integer or binary
+        variables.  ''None'' (default) means use ''mip_gap''.
     output_verbose:
         If ''True'', solver output is streamed to stdout (''tee=True'').
     kibam_validate:
@@ -81,12 +89,12 @@ class SolverConfig:
 
     solver_name: str = "appsi_highs"
     solver_io: str = ""  # "" = auto-detect: None for appsi_highs, "lp" for CBC/GLPK
-    time_limit_s: int = 600
-    mip_gap: float = 0.01
+    time_limit_s: int = 1200
+    mip_gap: float = 0.02
     output_verbose: bool = False
-    # MILP-specific overrides (used when NonConvex flows are detected)
-    milp_time_limit_s: int = 1200  # double the LP default; UC solves take longer
-    milp_mip_gap: float = 0.02  # slightly looser gap for MILP
+    # MILP-specific overrides; None = use time_limit_s / mip_gap
+    milp_time_limit_s: int | None = None
+    milp_mip_gap: float | None = None
     # KiBaM post-solve validation (only runs when battery.chemistry == "kibam")
     kibam_validate: bool = True  # set False to skip two-tank feasibility check
     strict_kibam: bool = False  # if True, KiBaM dispatch violations raise instead of warn
@@ -144,7 +152,7 @@ def solve(
         The validated scenario; passed to :func:'inject_hard_constraints' so
         constraint parameters are available.
     config:
-        Solver configuration.  Defaults to ''SolverConfig()'' (CBC, 600 s).
+        Solver configuration.  Defaults to ''SolverConfig()'' (HiGHS, 1200 s).
 
     Returns
     -------
@@ -196,20 +204,16 @@ def solve(
         log.info("Endogenous PWL tiered tariff injected (%d months)", 12)
 
     # ------------------------------------------------------------------
-    # 2c. Detect MILP mode (NonConvex flows introduce binary variables)
+    # 2c. Detect MILP mode.  oemof registers NonConvexFlowBlock on every model,
+    # so look for integer or binary variables instead.
     # ------------------------------------------------------------------
-    is_milp = hasattr(model, "NonConvexFlowBlock")
-    if is_milp:
+    is_milp = any(not var.is_continuous() for var in model.component_data_objects(pyo.Var))
+    effective_time_limit = config.time_limit_s
+    effective_mip_gap = config.mip_gap
+    if is_milp and config.milp_time_limit_s is not None:
         effective_time_limit = config.milp_time_limit_s
+    if is_milp and config.milp_mip_gap is not None:
         effective_mip_gap = config.milp_mip_gap
-        log.info(
-            "MILP mode detected (NonConvexFlowBlock present). MIP gap=%.3f, time limit=%ds",
-            effective_mip_gap,
-            effective_time_limit,
-        )
-    else:
-        effective_time_limit = config.time_limit_s
-        effective_mip_gap = config.mip_gap
 
     # ------------------------------------------------------------------
     # 3. Solve (allow_nonoptimal=True so we inspect the condition ourselves)
