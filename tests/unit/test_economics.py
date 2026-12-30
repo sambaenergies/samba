@@ -419,6 +419,18 @@ _ECONOMICS_TOP_KEYS = {
     "cashflow_annual",
 }
 
+_ALL_COMPONENTS = (
+    "pv",
+    "battery",
+    "wind_turbine",
+    "diesel_generator",
+    "grid",
+    "ev",
+    "heat_pump",
+    "gas_supply",
+    "thermal_storage",
+)
+
 _SIZING_COLS = {"component", "capacity", "unit", "count", "capital_cost"}
 
 
@@ -640,6 +652,231 @@ class TestDisabledComponents:
         )
         assert econ["grid"]["annual_service_charge"] == pytest.approx(300.0)
         assert {"pv", "wind_turbine", "grid"} <= set(sizing["component"])
+
+
+# ===========================================================================
+# Costs of heat pump, thermal storage and EV charger
+# ===========================================================================
+
+
+class TestThermalAndEvCosts:
+    """25-year project; the costs reach every part of the report."""
+
+    @staticmethod
+    def _run(components: dict[str, Any], caps: dict[str, float] | None = None) -> tuple[Any, ...]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, DieselGenerator, Inverter
+
+        base: dict[str, Any] = {
+            "inverter": Inverter(capex_per_kw=0.0),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=5.0, capex_per_kw=0.0, fuel_price_per_l=0.9
+            ),
+        }
+        scenario = _make_scenario().model_copy(
+            update={"components": Components(**(base | components))}
+        )
+        dispatch = _dispatch_result(
+            caps or {}, eload=np.full(8760, 1.0), heat_load_kw=np.full(8760, 6.0)
+        )
+        return compute_kpis(scenario, dispatch, _tariff_arrays())
+
+    @pytest.mark.parametrize("name", ["heat_pump", "ev"])
+    def test_whole_system_costs(self, name: str) -> None:
+        from samba.scenario.models import EV, HeatPump
+
+        costs: dict[str, Any] = {"capex": 8_000.0, "opex_per_year": 100.0, "lifetime_years": 10}
+        block = {
+            "heat_pump": lambda: HeatPump(**costs),
+            "ev": lambda: EV(capacity_kwh=60.0, max_charge_kw=7.0, **costs),
+        }[name]()
+        _, econ, _ = self._run({name: block})
+
+        r = 0.055 / 1.025
+        assert econ["investment"][name] == econ["investment"]["total"] == 8_000.0
+        assert econ["om_annual_npv"][name] == pytest.approx(100 * (1 - (1 + r) ** -25) / r)
+        assert econ["replacement_schedule"][name] == {
+            "lifetime_years": 10,
+            "replacements": 2,
+            "npv": pytest.approx(8_000 / (1 + r) ** 10 + 8_000 / (1 + r) ** 20),
+        }
+        # The third unit has served 5 of its 10 years.
+        assert econ["salvage"][name] == pytest.approx(4_000 / (1 + r) ** 25)
+
+    def test_storage_is_billed_for_both_tanks(self) -> None:
+        from samba.scenario.models import HeatPump, ThermalStorage
+
+        tank = ThermalStorage(capex_per_kwh_th=20.0, opex_per_year=30.0, lifetime_years=25)
+        kpis, econ, sizing = self._run(
+            {"heat_pump": HeatPump(), "thermal_storage": tank},
+            {"thermal_storage_heating_kwh_th": 40.0, "thermal_storage_cooling_kwh_th": 10.0},
+        )
+
+        assert econ["investment"]["thermal_storage"] == kpis["thermal_storage_capex"] == 1_000.0
+        assert econ["cashflow_annual"][1]["om"] == 30.0
+        rows = sizing.set_index("component")["capital_cost"]
+        assert rows["thermal_storage_heating"] == 800.0
+        assert rows["thermal_storage_cooling"] == 200.0
+
+    def test_storage_the_solver_left_out_costs_nothing(self) -> None:
+        from samba.scenario.models import HeatPump, ThermalStorage
+
+        tank = ThermalStorage(capacity_kwh_th=50.0, opex_per_year=30.0)
+        with_tank = self._run({"heat_pump": HeatPump(), "thermal_storage": tank})
+        without = self._run({"heat_pump": HeatPump()})
+
+        assert with_tank[:2] == without[:2]
+        pd.testing.assert_frame_equal(with_tank[2], without[2])
+
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [
+            # 6 kW peak needs the 24 000 BTU/h unit; 3412.142 BTU/h is 1 kW.
+            ({}, {"heat_pump_heating": 7.0337, "heat_pump_cooling": 7.0337}),
+            ({"mode": "heating_only"}, {"heat_pump_heating": 7.0337}),
+            (
+                {"sizing": "fixed", "heating_capacity_kw": 9.0, "cooling_capacity_kw": 8.0},
+                {"heat_pump_heating": 9.0, "heat_pump_cooling": 8.0},
+            ),
+        ],
+    )
+    def test_heat_pump_and_charger_sizing(
+        self, options: dict[str, Any], expected: dict[str, float]
+    ) -> None:
+        from samba.scenario.models import EV, HeatPump
+
+        _, _, sizing = self._run(
+            {
+                "heat_pump": HeatPump(capex=5_000.0, **options),
+                "ev": EV(capacity_kwh=60.0, max_charge_kw=7.0, capex=900.0),
+            }
+        )
+        rows = sizing.set_index("component")
+        heat_pump = rows[rows.index.str.startswith("heat_pump")]
+        assert heat_pump["capacity"].to_dict() == pytest.approx(expected, abs=1e-3)
+        assert heat_pump["capital_cost"].sum() == 5_000.0
+        assert rows.loc["ev_charger", ["capacity", "unit", "capital_cost"]].tolist() == [
+            7.0,
+            "kW",
+            900.0,
+        ]
+
+
+# ===========================================================================
+# Cashflow table against NPC
+# ===========================================================================
+
+
+class TestCashflowTableEqualsNpc:
+    """Discounting the cashflow table must give the reported NPC."""
+
+    @staticmethod
+    def _run(components: dict[str, Any], wt_kw: float = 20.0, **project: Any) -> tuple[Any, Any]:
+        from samba.run_result.kpis import compute_kpis
+        from samba.scenario.models import Components, DemandCharge, DieselGenerator, Inverter
+
+        base: dict[str, Any] = {
+            "inverter": Inverter(capacity_kw=5.0, capex_per_kw=200.0, opex_per_kw_yr=4.0),
+            "diesel_generator": DieselGenerator(
+                capacity_kw=5.0, capex_per_kw=500.0, opex_per_kw_yr=9.0, fuel_price_per_l=0.9
+            ),
+        }
+        scenario = _make_scenario()
+        scenario = scenario.model_copy(
+            update={
+                "components": Components(**(base | components)),
+                "project": scenario.project.model_copy(update=project),
+                "tariff": scenario.tariff.model_copy(
+                    update={"demand_charge": DemandCharge(rate_per_kw_month=8.0)}
+                ),
+            }
+        )
+        dispatch = _dispatch_result(
+            {"wt_kw": wt_kw, "thermal_storage_heating_kwh_th": 30.0},
+            eload=np.full(8760, 5.0),
+            dg_gen=np.full(8760, 1.0),
+            grid_buy=np.full(8760, 3.0 if "grid" in components else 0.0),
+            grid_sell=np.full(8760, 1.0 if "grid" in components else 0.0),
+            gas_boiler_input_kw_th=np.full(8760, 2.0),
+        )
+        tariff = _tariff_arrays()
+        tariff.service_charge = np.full(12, 25.0)
+        kpis, econ, _ = compute_kpis(scenario, dispatch, tariff)
+        return kpis, econ
+
+    @staticmethod
+    def _blocks() -> dict[str, Any]:
+        """One block of every type, with lifetimes that give replacement and salvage."""
+        from samba.scenario.models import GasSupply, GasTariff, ThermalStorage
+
+        blocks = TestDisabledComponents._blocks()
+        blocks["gas_supply"] = GasSupply(
+            lifetime_years=10,
+            tariff=GasTariff(rate_type="flat", flat_rate=0.05, monthly_service_charge=12.0),
+        )
+        blocks["thermal_storage"] = ThermalStorage(opex_per_year=30.0)
+        blocks["heat_pump"] = blocks["heat_pump"].model_copy(update={"opex_per_year": 150.0})
+        blocks["ev"] = blocks["ev"].model_copy(update={"opex_per_year": 40.0})
+        return blocks
+
+    @staticmethod
+    def _discounted(econ: dict[str, Any], column: str = "total") -> float:
+        # The scenario's rate, not the rounded one in the report.
+        r = (0.08 - 0.025) / 1.025
+        return sum(row[column] / (1 + r) ** row["year"] for row in econ["cashflow_annual"])
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            ("diesel_generator",),
+            ("pv",),
+            ("battery",),
+            ("wind_turbine",),
+            ("grid",),
+            ("ev",),
+            ("heat_pump",),
+            ("gas_supply",),
+            ("gas_supply", "thermal_storage"),
+            tuple(_ALL_COMPONENTS),
+        ],
+        ids=lambda names: "all" if len(names) > 2 else names[-1],
+    )
+    def test_every_component(self, names: tuple[str, ...]) -> None:
+        blocks = self._blocks()
+        _, econ = self._run({name: blocks[name] for name in names})
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_turbine_the_solver_left_out_is_not_replaced(self) -> None:
+        wind = {"wind_turbine": self._blocks()["wind_turbine"]}
+        _, built = self._run(wind)
+        _, unbuilt = self._run(wind, wt_kw=0.0)
+
+        # Two 450,000 turbines, renewed in year 20.
+        r = (0.08 - 0.025) / 1.025
+        assert built["npc"] - unbuilt["npc"] == pytest.approx(900_000 / (1 + r) ** 20, abs=0.01)
+        assert "wind_turbine" not in unbuilt["replacement_schedule"]
+        assert self._discounted(unbuilt) == pytest.approx(unbuilt["npc"], abs=0.01)
+
+    def test_with_incentive(self) -> None:
+        _, econ = self._run(self._blocks(), re_incentive_rate=0.3)
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_with_grid_price_escalation(self) -> None:
+        _, econ = self._run(self._blocks(), grid_escalation_rate=0.03)
+
+        assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
+
+    def test_operating_cost_includes_gas(self) -> None:
+        gas = self._blocks()["gas_supply"]
+        with_gas, _ = self._run({"gas_supply": gas})
+        without, _ = self._run({})
+
+        # Boiler O&M, 2 kW of gas at 0.05 all year, and twelve service charges.
+        assert with_gas["operating_cost"] - without["operating_cost"] == pytest.approx(
+            100 + 8760 * 2 * 0.05 + 12 * 12, abs=0.001
+        )
 
 
 # ===========================================================================

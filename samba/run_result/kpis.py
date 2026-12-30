@@ -41,7 +41,7 @@ from samba.economics.emissions import (
 from samba.economics.npc import real_discount_rate
 
 if TYPE_CHECKING:
-    from samba.scenario.models import Scenario
+    from samba.scenario.models import HeatPump, Scenario
     from samba.solver.extract import DispatchResult
     from samba.tariff.resolver import TariffArrays
 
@@ -378,13 +378,15 @@ def compute_kpis(
     _gs_on = gs is not None and bool(getattr(gs, "enabled", False))
     annual_gas_kwh_th = float(_gas_econ.get("annual_consumption_kwh_th", 0.0))
     annual_gas_cost_usd = float(_gas_econ.get("annual_cost_usd", 0.0))
+    total_gas_cost = float(_gas_econ.get("fuel_npv", 0.0)) + float(
+        _gas_econ.get("service_npv", 0.0)
+    )
     _gas_co2 = gs.co2_per_kwh_th if _gs_on and gs is not None else 0.205
     annual_gas_co2_kg = annual_gas_kwh_th * _gas_co2
     gas_boiler_capex = float(_gas_econ.get("capex", 0.0))
     gas_boiler_npc = (
         gas_boiler_capex
-        + float(_gas_econ.get("fuel_npv", 0.0))
-        + float(_gas_econ.get("service_npv", 0.0))
+        + total_gas_cost
         + (economics["replacement_schedule"].get("gas_boiler", {}).get("npv", 0.0))
         + float(economics["om_annual_npv"].get("gas_boiler", 0.0))
         - float(economics["salvage"].get("gas_boiler", 0.0))
@@ -395,7 +397,9 @@ def compute_kpis(
     lcoe = annual_cost / total_load_served if total_load_served > 0.0 else 0.0
 
     # Operating cost: annualised non-capital costs
-    operating_cost = (total_om_cost + total_fuel_cost + total_grid_cost_net) * crf_val
+    operating_cost = (
+        total_om_cost + total_fuel_cost + total_gas_cost + total_grid_cost_net
+    ) * crf_val
 
     monthly_grid_kwh, monthly_grid_cost = _monthly_grid_statistics(dispatch, tariff_arrays)
 
@@ -493,7 +497,7 @@ def compute_kpis(
     # ------------------------------------------------------------------
     # Sizing table
     # ------------------------------------------------------------------
-    sizing = _build_sizing(scenario, caps, economics)
+    sizing = _build_sizing(scenario, dispatch_result, economics)
 
     return kpis, economics, sizing
 
@@ -503,8 +507,24 @@ def compute_kpis(
 # ---------------------------------------------------------------------------
 
 
+def _heat_pump_ratings_kw(hp: HeatPump | None, dispatch: pd.DataFrame) -> dict[str, float]:
+    """Return the rated thermal output (kW_th) for each side the heat pump serves."""
+    if hp is None:
+        return {}
+    ratings = {"heating": hp.heating_capacity_kw, "cooling": hp.cooling_capacity_kw}
+    if hp.sizing == "catalog_auto":
+        # The compiler picks the unit from the peak demand, with one rating for both sides.
+        from samba.thermal.hp_catalog import get_heating_capacity_kw, select_catalog_model
+
+        loads = dispatch.reindex(columns=["heat_load_kw", "cool_load_kw"], fill_value=0.0)
+        rated_kw = get_heating_capacity_kw(select_catalog_model(float(loads.to_numpy().max())))
+        ratings = {"heating": rated_kw, "cooling": rated_kw}
+    sides = ("heating", "cooling") if hp.mode == "both" else (hp.mode.removesuffix("_only"),)
+    return {side: ratings[side] or 0.0 for side in sides}
+
+
 def _build_sizing(
-    scenario: Scenario, caps: dict[str, float], economics: dict[str, Any]
+    scenario: Scenario, dispatch_result: DispatchResult, economics: dict[str, Any]
 ) -> pd.DataFrame:
     """Return a DataFrame matching the ''sizing.csv'' schema.
 
@@ -512,6 +532,7 @@ def _build_sizing(
     ''capital_cost''.
     """
     comps = active_components(scenario)
+    caps = dispatch_result.capacities
     rows = []
 
     def _row(
@@ -559,5 +580,19 @@ def _build_sizing(
 
     grid_capex = _attr(comps, "grid", "capex", 0.0)
     _row("grid", 0.0, "-", 1, grid_capex)
+
+    hp_kw = _heat_pump_ratings_kw(comps.heat_pump, dispatch_result.dispatch)
+    hp_capex = economics["investment"]["heat_pump"]
+    for side, rated_kw in hp_kw.items():
+        _row(f"heat_pump_{side}", rated_kw, "kW_th", 1, hp_capex)
+        hp_capex = 0.0  # one unit serves both sides: list its cost once
+
+    for side in ("heating", "cooling"):
+        ts_kwh_th = caps.get(f"thermal_storage_{side}_kwh_th", 0.0)
+        ts_capex = ts_kwh_th * _attr(comps, "thermal_storage", "capex_per_kwh_th", 0.0)
+        _row(f"thermal_storage_{side}", ts_kwh_th, "kWh_th", 1, ts_capex)
+
+    ev_capex = economics["investment"]["ev"]
+    _row("ev_charger", _attr(comps, "ev", "max_charge_kw", 0.0), "kW", 1, ev_capex)
 
     return pd.DataFrame(rows, columns=["component", "capacity", "unit", "count", "capital_cost"])

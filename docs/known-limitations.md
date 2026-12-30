@@ -75,6 +75,8 @@ per-version history.
 | Limitation | Detail |
 |---|---|
 | Single-point replacement | Components are replaced at integer multiples of their lifetime; partial within-period degradation is not separately costed. |
+| EV battery replacement | The charger's `capex`, `opex_per_year` and `lifetime_years` are costed. `ev.replacement_cost` and `ev.lifetime_kwh` are accepted but not used yet, so battery wear is not costed. |
+| Thermal storage O&M | `thermal_storage.opex_per_year` is reported in NPC, but the optimiser does not weigh it when it sizes the tank. |
 | Real cashflows | Cashflows use the real discount rate; nominal escalation is supported on grid costs via `grid_escalation_rate`. |
 
 ---

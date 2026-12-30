@@ -65,6 +65,33 @@ _SIZED_PV = {"capex_per_kw": 900.0, "lifetime_years": _LIFETIME}
 _SIZED_BATTERY = {"capex_per_kwh": 150.0, "lifetime_years": _LIFETIME}
 _SIZED_INVERTER = {"capex_per_kw": 100.0, "lifetime_years": _LIFETIME}
 _DIESEL = {"capacity_kw": 10.0, "capex_per_kw": 0.0, "fuel_price_per_l": 1.0}
+_HEAT_PUMP = {"sizing": "fixed", "mode": "heating_only", "heating_capacity_kw": 6.0}
+# Heat is cheapest to make in the four night hours, so a tank pays for itself.
+_NIGHT_RATE: dict[str, Any] = {
+    "buy": {
+        "type": "tou",
+        "tou_schedule": [
+            {
+                "name": name,
+                "months": list(range(1, 13)),
+                "weekday": True,
+                "weekend": True,
+                "hours": hours,
+                "rate_per_kwh": rate,
+            }
+            for name, hours, rate in [
+                ("night", list(range(4)), 0.05),
+                ("day", list(range(4, 24)), 0.40),
+            ]
+        ],
+    },
+    "sell": {"type": "flat", "rate_per_kwh": 0.0},
+}
+_SIZED_TANK = {
+    "sizing": "investment",
+    "capex_per_kwh_th": 15.0,
+    "lifetime_years": _LIFETIME,
+}
 _GAS = {
     "capex": 0.0,
     "opex_per_year": 0.0,
@@ -107,6 +134,15 @@ RECONCILED: dict[str, dict[str, Any]] = {
         },
         project={"re_incentive_rate": 0.3},
     ),
+    # Capital costs of a heat pump and an EV charger are constants to the solver and
+    # stay at zero here, so these two check only the electricity they use.
+    "heat_pump_energy": _case({"grid": _GRID, "heat_pump": _HEAT_PUMP}),
+    "sized_thermal_storage": _case(
+        {"grid": _GRID, "heat_pump": _HEAT_PUMP, "thermal_storage": _SIZED_TANK}, _NIGHT_RATE
+    ),
+    "ev_charging_energy": _case(
+        {"grid": _GRID, "ev": {"capacity_kwh": 60.0, "max_charge_kw": 7.0}}, _NIGHT_RATE
+    ),
     "disabled_components": _case(
         {
             "grid": _GRID,
@@ -127,6 +163,17 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
     "sized_component_opex": (
         "O&M per installed kW is reported but left out of the investment cost",
         _case({"grid": _GRID, "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0}}),
+    ),
+    "sized_thermal_storage_opex": (
+        "yearly O&M of a sized tank is reported but the solver does not weigh it",
+        _case(
+            {
+                "grid": _GRID,
+                "heat_pump": _HEAT_PUMP,
+                "thermal_storage": _SIZED_TANK | {"opex_per_year": 50.0},
+            },
+            _NIGHT_RATE,
+        ),
     ),
     "diesel_no_load_fuel": (
         "no-load fuel is reported but left out of the fuel cost",
@@ -173,7 +220,7 @@ def _solve(
     from samba.weather import stub_weather
 
     load: dict[str, Any] = {"source": "hourly_csv", "csv_path": "unused.csv"}
-    if "gas_supply" in case["components"]:
+    if {"gas_supply", "heat_pump"} & set(case["components"]):
         heat_csv = tmp_path / "heat.csv"
         np.savetxt(heat_csv, _HEAT, header="kw_th", comments="")
         load["thermal"] = {"source": "csv", "heating_csv_path": str(heat_csv)}
@@ -256,6 +303,28 @@ def test_fixed_wind_fleet(
     variable_npc = economics["npc"] - count * capex_per_unit
     reported = variable_npc * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
     assert reported == pytest.approx(objective, rel=1e-5, abs=0.01)
+
+
+@skip_no_solver
+def test_wind_fleet_running_costs_are_counted_once(tmp_path: Path) -> None:
+    """Three turbines with yearly O&M, renewed once: constants the solver does not see."""
+    from samba.compiler.annualize import crf, real_discount_rate
+
+    wind = {
+        "turbine_model": "generic_10kw",
+        "count": 3,
+        "capex_per_unit": 50_000.0,
+        "opex_per_unit_yr": 1_000.0,
+        "lifetime_years": 10,
+    }
+    objective, _, economics, _ = _solve(_case({"grid": _GRID, "wind_turbine": wind}), tmp_path)
+
+    r = real_discount_rate(0.08, 0.02)
+    annuity = crf(r, _LIFETIME)
+    fleet = 150_000 + 150_000 / (1 + r) ** 10 + 3_000 / annuity
+    assert (economics["npc"] - fleet) * annuity == pytest.approx(objective, rel=1e-5, abs=0.01)
+    discounted = sum(row["total"] / (1 + r) ** row["year"] for row in economics["cashflow_annual"])
+    assert discounted == pytest.approx(economics["npc"], abs=0.01)
 
 
 @skip_no_solver
