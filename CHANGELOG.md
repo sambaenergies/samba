@@ -30,8 +30,6 @@ are listed for history without comparison links.
 - When no design fits, the error lists the limits that are set and what can help.
 - Sizing now counts the yearly O&M of PV, batteries and inverters, as the report
   already did. Designs that set these costs can get smaller, and their results change.
-  Reported NPC can rise where the optimiser still leaves out a cost (see the known
-  limitations).
 - Sizing now charges PV, batteries, inverters and storage tanks what the report charges
   for them over the project: the purchase less `re_incentive_rate`, every replacement at
   full price, less the value left at the end. The incentive also lowered replacements,
@@ -47,7 +45,7 @@ are listed for history without comparison links.
   `max_total_emissions_kg`. It was only added to the report, so designs had too little PV
   and storage and ran the generator too much: the NPC of `base_scenario.yaml` falls from
   about 166,000 to 61,000. Results change for every scenario with a generator, and solving
-  one takes minutes instead of seconds. Set the field to 0 for a fast model without
+  one can take minutes instead of seconds. Set the field to 0 for a fast model without
   no-load fuel.
 - When a scenario with a diesel generator runs out of time, HiGHS's best design so far is
   returned with a warning instead of an error. It must be within 20% of the best possible
@@ -97,8 +95,9 @@ part of their input was ignored. Each error names the field and says what to cha
   validation error. `scenario_raw` and the results still load.
 - `CONTRACT_VERSION` is now 2.0: `renewable_fraction` has a new meaning, the KPI summary
   always has `renewable_fraction_with_sales`, a job has `warning` and `optimality_gap`,
-  and the scenario schema lists the allowed `schema_version` and `template_name` values
-  and the bundled turbines.
+  the scenario schema lists the allowed `schema_version` and `template_name` values and
+  the bundled turbines, and `thermal_storage.opex_per_year` is replaced by
+  `opex_per_kwh_th_yr`.
 
 ### Added
 
@@ -158,7 +157,8 @@ part of their input was ignored. Each error names the field and says what to cha
 - The Pareto CSV has size columns for heat pumps, thermal storage and EV chargers.
 - LPSP, electrical and thermal, is now unmet demand divided by total demand. LCOE and
   LEM now divide by all electricity served, including heat pumps and EVs, so they
-  change on sites with either, or with unmet load. NPC and component sizes do not change.
+  change on sites with either, or with unmet load. This does not affect NPC
+  or component sizes.
 - Gas boiler CO2 now counts in total emissions, LEM and `max_total_emissions_kg`. A
   scenario with gas and an emissions cap can give a different design.
 - `samba pareto` ranks points on cost and total emissions, not emissions per kWh, and

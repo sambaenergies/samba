@@ -43,7 +43,7 @@ Expected output:
 
 ```
 ╭─ SAMBA Environment ─────────────────╮
-│ SAMBA version          5.3.0         │
+│ SAMBA version          6.1.0         │
 │ Python version         3.11.x        │
 │ HiGHS (default solver) ✓ available   │
 ╰──────────────────────────────────────╯
