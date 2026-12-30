@@ -97,7 +97,7 @@ export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
     { key: "loss_rate_per_hour", label: "Loss rate /h", kind: "number", step: 0.001 },
     { key: "include_cooling_storage", label: "Cooling storage", kind: "bool" },
     { key: "cooling_capacity_kwh_th", label: "Cooling capacity kWh_th (if capacity is set)", kind: "number" },
-    { key: "opex_per_year", label: "Opex /yr", kind: "number" },
+    { key: "opex_per_kwh_th_yr", label: "Opex /kWh_th·yr", kind: "number" },
     { key: "lifetime_years", label: "Lifetime (yr)", kind: "number" },
   ],
   gas_supply: [

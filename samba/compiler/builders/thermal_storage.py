@@ -76,7 +76,9 @@ class ThermalStorageBuilder:
 
         proj = scenario.project
         r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-        annual_cost = _ep_costs(ts.capex_per_kwh_th, r_real, ts.lifetime_years)
+        annual_cost = (
+            _ep_costs(ts.capex_per_kwh_th, r_real, ts.lifetime_years) + ts.opex_per_kwh_th_yr
+        )
 
         nodes: list[Any] = []
 

@@ -396,6 +396,7 @@ class TestValidationErrors:
         """The 6.0.0 UI keeps the default csv_path whatever the source is."""
         data = yaml.safe_load(UI_6_0_0_EXPORT.read_text(encoding="utf-8"))
         data["load"].update(source=source, **needs)
+        del data["components"]["thermal_storage"]["opex_per_year"]  # since renamed
         path = tmp_path / "scenario.yaml"
         path.write_text(yaml.dump(data), encoding="utf-8")
         load = load_scenario(path).load

@@ -676,6 +676,7 @@ components:
   thermal_storage:
     capacity_kwh_th: null           # null = LP investment variable; float = fixed [kWh_th]
     capex_per_kwh_th: 20.0          # $/kWh_th installed
+    opex_per_kwh_th_yr: 0.0         # $/kWh_th/yr
     charge_efficiency: 0.98
     discharge_efficiency: 0.98
     loss_rate_per_hour: 0.002       # fractional standby heat loss per hour
@@ -686,7 +687,7 @@ components:
 |---|---|---|
 | `capacity_kwh_th` | `null` | `null` triggers investment optimisation. |
 | `capex_per_kwh_th` | `20.0` | Capital cost per installed kWh_th. |
-| `opex_per_year` | `0.0` | O&M per year, whatever the size; not charged if no tank is built. |
+| `opex_per_kwh_th_yr` | `0.0` | O&M per year for each installed kWh_th, heating and cooling tanks alike. |
 | `loss_rate_per_hour` | `0.002` | 0.2% → well-insulated tank. |
 | `lifetime_years` | `20` | Used for replacement scheduling and salvage. |
 

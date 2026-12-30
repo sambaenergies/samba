@@ -119,7 +119,6 @@ def build_economics(
     ts_kwh_th = sum(
         caps.get(f"thermal_storage_{side}_kwh_th", 0.0) for side in ("heating", "cooling")
     )
-    ts_built = round(ts_kwh_th, 4) > 0  # below this is solver noise
 
     # Battery degradation (v4): derive an effective lifetime from solved throughput.
     battery_lifetime = _attr(comps, "battery", "lifetime_years", 10)
@@ -173,10 +172,9 @@ def build_economics(
         ),
         "gas_boiler": _whole_system_cost(comps, "gas_supply"),
         "heat_pump": _whole_system_cost(comps, "heat_pump"),
-        # The yearly O&M is for the whole tank, so none is due if no tank is built.
         "thermal_storage": _ComponentCost(
             ts_kwh_th * _attr(comps, "thermal_storage", "capex_per_kwh_th", 0.0),
-            _attr(comps, "thermal_storage", "opex_per_year", 0.0) if ts_built else 0.0,
+            ts_kwh_th * _attr(comps, "thermal_storage", "opex_per_kwh_th_yr", 0.0),
             _attr(comps, "thermal_storage", "lifetime_years", 20),
         ),
         # Charger hardware, not the vehicle.

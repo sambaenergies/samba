@@ -150,6 +150,14 @@ RECONCILED: dict[str, dict[str, Any]] = {
     "sized_thermal_storage": _case(
         {"grid": _GRID, "heat_pump": _HEAT_PUMP, "thermal_storage": _SIZED_TANK}, _NIGHT_RATE
     ),
+    "sized_thermal_storage_opex": _case(
+        {
+            "grid": _GRID,
+            "heat_pump": _HEAT_PUMP,
+            "thermal_storage": _SIZED_TANK | {"opex_per_kwh_th_yr": 3.0},
+        },
+        _NIGHT_RATE,
+    ),
     "ev_charging_energy": _case(
         {"grid": _GRID, "ev": {"capacity_kwh": 60.0, "max_charge_kw": 7.0}}, _NIGHT_RATE
     ),
@@ -209,17 +217,6 @@ ESCALATING: dict[str, dict[str, Any]] = {
 }
 
 KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
-    "sized_thermal_storage_opex": (
-        "yearly O&M of a sized tank is reported but the solver does not weigh it",
-        _case(
-            {
-                "grid": _GRID,
-                "heat_pump": _HEAT_PUMP,
-                "thermal_storage": _SIZED_TANK | {"opex_per_year": 50.0},
-            },
-            _NIGHT_RATE,
-        ),
-    ),
     "net_metering": (
         "monthly floors and forfeited credit are applied only after the solve",
         _case({"grid": _GRID, "pv": _FIXED_PV | {"capacity_kw": 60.0}}, _FLAT | {"nem": {}}),

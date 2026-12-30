@@ -1908,9 +1908,9 @@
           "title": "Loss Rate Per Hour",
           "type": "number"
         },
-        "opex_per_year": {
+        "opex_per_kwh_th_yr": {
           "default": 0.0,
-          "title": "Opex Per Year",
+          "title": "Opex Per Kwh Th Yr",
           "type": "number"
         },
         "sizing": {

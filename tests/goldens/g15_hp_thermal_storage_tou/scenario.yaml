@@ -90,7 +90,7 @@ components:
     soc_max: 0.95
     soc_initial: 0.5
     capex_per_kwh_th: 15.0
-    opex_per_year: 0.0
+    opex_per_kwh_th_yr: 0.0
     lifetime_years: 20
 
 tariff:

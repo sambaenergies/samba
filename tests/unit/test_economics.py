@@ -834,14 +834,14 @@ class TestThermalAndEvCosts:
     def test_storage_is_billed_for_both_tanks(self) -> None:
         from samba.scenario.models import HeatPump, ThermalStorage
 
-        tank = ThermalStorage(capex_per_kwh_th=20.0, opex_per_year=30.0, lifetime_years=25)
+        tank = ThermalStorage(capex_per_kwh_th=20.0, opex_per_kwh_th_yr=0.6, lifetime_years=25)
         kpis, econ, sizing = self._run(
             {"heat_pump": HeatPump(), "thermal_storage": tank},
             {"thermal_storage_heating_kwh_th": 40.0, "thermal_storage_cooling_kwh_th": 10.0},
         )
 
         assert econ["investment"]["thermal_storage"] == kpis["thermal_storage_capex"] == 1_000.0
-        assert econ["cashflow_annual"][1]["om"] == 30.0
+        assert econ["cashflow_annual"][1]["om"] == 50 * 0.6
         rows = sizing.set_index("component")["capital_cost"]
         assert rows["thermal_storage_heating"] == 800.0
         assert rows["thermal_storage_cooling"] == 200.0
@@ -849,7 +849,7 @@ class TestThermalAndEvCosts:
     def test_storage_the_solver_left_out_costs_nothing(self) -> None:
         from samba.scenario.models import HeatPump, ThermalStorage
 
-        tank = ThermalStorage(capacity_kwh_th=50.0, opex_per_year=30.0)
+        tank = ThermalStorage(capacity_kwh_th=50.0, opex_per_kwh_th_yr=0.6)
         with_tank = self._run({"heat_pump": HeatPump(), "thermal_storage": tank})
         without = self._run({"heat_pump": HeatPump()})
 
@@ -942,7 +942,7 @@ class TestCashflowTableEqualsNpc:
             lifetime_years=10,
             tariff=GasTariff(rate_type="flat", flat_rate=0.05, monthly_service_charge=12.0),
         )
-        blocks["thermal_storage"] = ThermalStorage(opex_per_year=30.0)
+        blocks["thermal_storage"] = ThermalStorage(opex_per_kwh_th_yr=0.6)
         blocks["heat_pump"] = blocks["heat_pump"].model_copy(update={"opex_per_year": 150.0})
         blocks["ev"] = blocks["ev"].model_copy(update={"opex_per_year": 40.0})
         return blocks

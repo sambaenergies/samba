@@ -133,7 +133,7 @@ export type Enabled7 = boolean;
 export type IncludeCoolingStorage = boolean;
 export type LifetimeYears7 = number;
 export type LossRatePerHour = number;
-export type OpexPerYear3 = number;
+export type OpexPerKwhThYr = number;
 export type Sizing1 = "fixed" | "investment";
 export type SocInitial2 = number;
 export type SocMax2 = number;
@@ -513,7 +513,7 @@ export interface ThermalStorage {
   include_cooling_storage?: IncludeCoolingStorage;
   lifetime_years?: LifetimeYears7;
   loss_rate_per_hour?: LossRatePerHour;
-  opex_per_year?: OpexPerYear3;
+  opex_per_kwh_th_yr?: OpexPerKwhThYr;
   sizing?: Sizing1;
   soc_initial?: SocInitial2;
   soc_max?: SocMax2;
