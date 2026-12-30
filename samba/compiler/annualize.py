@@ -109,8 +109,8 @@ def annual_unit_cost(
     Raises
     ------
     ScenarioValidationError
-        If the incentive and the value left at the end are worth more than the unit
-        costs, so that the solver would build without limit.
+        If the unit costs less than nothing, so that the solver would build without
+        limit. The cause is the incentive, or inflation above the discount rate.
     """
     # Imported here because samba.economics imports crf from this module.
     from samba.economics.replacement import replacement_npv
@@ -118,8 +118,9 @@ def annual_unit_cost(
 
     years = project.lifetime_years
     rate = real_discount_rate(project.discount_rate_nominal, project.inflation_rate)
+    incentive_rate = project.re_incentive_rate if incentive else 0.0
     npv = (
-        capex * (1.0 - (project.re_incentive_rate if incentive else 0.0))
+        capex * (1.0 - incentive_rate)
         + replacement_npv(capex, years, lifetime_years, rate)
         - salvage_npv(capex, years, lifetime_years, rate)
     )
@@ -127,10 +128,19 @@ def annual_unit_cost(
     if cost < 0.0:
         from samba.scenario import ScenarioValidationError
 
+        if cost + capex * incentive_rate * crf(rate, years) < 0.0:
+            # Below zero before any incentive.
+            raise ScenarioValidationError(
+                f"A component with a {lifetime_years}-year lifetime is worth more at the end of "
+                f"the {years}-year project than it costs, because inflation is above the discount "
+                "rate, so its size has no limit. Raise project.discount_rate_nominal, lower "
+                "project.inflation_rate, raise project.lifetime_years, or set the component's "
+                "capacity."
+            )
         raise ScenarioValidationError(
             f"project.re_incentive_rate = {project.re_incentive_rate:g}, plus the value left at "
-            f"the end, pays more than PV or battery with a lifetime of {lifetime_years} years "
-            f"costs over a project of {years} years, so its size has no limit. Lower the "
-            "incentive, raise project.lifetime_years, or set the component's capacity."
+            f"the end, pays more than a component with a {lifetime_years}-year lifetime costs "
+            f"over the {years}-year project, so its size has no limit. Lower the incentive, raise "
+            "project.lifetime_years, or set the component's capacity."
         )
     return cost

@@ -35,7 +35,8 @@ are listed for history without comparison links.
   full price, less the value left at the end. The incentive also lowered replacements,
   and components that outlive the project, or are not at the end of their life when it
   ends, looked cheaper than they are. Sizes change in most scenarios, usually by a few
-  percent. An incentive that pays more than the component costs is an error.
+  percent. A component that costs less than nothing, because of the incentive or of
+  inflation above the discount rate, is an error.
 - `thermal_storage.opex_per_year` is replaced by `opex_per_kwh_th_yr`, a yearly cost per
   installed kWh_th, and sizing now counts it. The yearly amount was only in the report.
   Remove the old field from scenario files, 6.0 UI exports included.

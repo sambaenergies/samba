@@ -148,6 +148,20 @@ class TestAnnualUnitCost:
         with pytest.raises(ScenarioValidationError, match="re_incentive_rate = 0.5, plus"):
             annual_unit_cost(1_000, 0, 30, project, incentive=True)
 
+    # With inflation above the discount rate, lowering the incentive would not help.
+    @pytest.mark.parametrize("incentive_rate", [0.0, 0.3])
+    def test_inflation_above_the_discount_rate_is_named(self, incentive_rate: float) -> None:
+        project = Project(
+            name="t",
+            lifetime_years=1,
+            discount_rate_nominal=0.0,
+            inflation_rate=0.10,
+            re_incentive_rate=incentive_rate,
+        )
+        with pytest.raises(ScenarioValidationError, match="inflation is above") as error:
+            annual_unit_cost(1_000, 0, 25, project, incentive=True)
+        assert "incentive" not in str(error.value)
+
 
 # ---------------------------------------------------------------------------
 # PV builder
