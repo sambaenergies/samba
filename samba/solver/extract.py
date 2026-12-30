@@ -57,6 +57,7 @@ from samba.solver.component_extractors import (
     _ThermalStorageExtractor,
     _WindExtractor,
 )
+from samba.thermal.cop import lowest_cops
 
 log = logging.getLogger(__name__)
 
@@ -81,10 +82,13 @@ class DispatchResult:
         Dictionary mapping component label to optimal capacity. Keys:
         ``"pv_kw"``, ``"battery_kwh"``, ``"battery_kw"``, ``"inverter_kw"``,
         ``"wt_kw"``.
+    lowest_cops:
+        Lowest COP of the year, ``"heating"`` and ``"cooling"``, if there is a heat pump.
     """
 
     dispatch: pd.DataFrame
     capacities: dict[str, float] = field(default_factory=dict)
+    lowest_cops: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -238,7 +242,9 @@ def extract_dispatch(
         len(dispatch.columns),
         {k: f"{v:.2f}" for k, v in combined_caps.items()},
     )
-    return DispatchResult(dispatch=dispatch, capacities=combined_caps)
+    return DispatchResult(
+        dispatch=dispatch, capacities=combined_caps, lowest_cops=lowest_cops(groups)
+    )
 
 
 class EnergyBalanceError(Exception):

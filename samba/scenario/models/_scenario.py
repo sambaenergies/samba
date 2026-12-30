@@ -192,10 +192,9 @@ class ThermalLoad(BaseModel):
 
     Thermal LPSP
     -----------
-    When ``scenario.constraints.thermal_lpsp_max > 0`` the optimizer is
-    allowed to leave a fraction of thermal demand unmet (deficit drawn from
-    the ``heat_unmet`` / ``cool_unmet`` penalty sources).  Use this for
-    load-shedding studies.
+    Unmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` penalty
+    sources.  ``scenario.constraints.thermal_lpsp_max`` caps it only when
+    ``min_renewable_fraction`` is set.
     """
 
     model_config = ConfigDict(extra="forbid")

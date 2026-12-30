@@ -48,18 +48,24 @@ if TYPE_CHECKING:
 __all__ = ["compute_kpis"]
 
 
-def _electricity_demand_kwh(dispatch: pd.DataFrame) -> float:
-    """Return all electricity the site asked for: base load, heat pump and EV.
+def _electricity_served_kwh(result: DispatchResult, comps: Any) -> float:
+    """Return the electricity that served the site: base load, heat pump and driving.
 
-    Energy an EV gives back (V2G) is subtracted from its charging. It either
-    supplies the site, where it is already counted as the demand it covers, or is
-    exported. What remains is driving energy and charging losses.
+    EV use is the charging that driving needs, not the charging the solver chose: the
+    rest is given back by V2G or lost in the battery, as in a stationary battery. Heat
+    lost in thermal storage is subtracted too, at the lowest COP of the year.
     """
-    uses = ("eload", "hp_elec_heating_kw", "hp_elec_cooling_kw", "hp_standby_kw", "ev_charge_kw")
-    demand = sum(float(dispatch[col].sum()) for col in uses if col in dispatch)
-    if "ev_discharge_kw" in dispatch:
-        demand -= float(dispatch["ev_discharge_kw"].sum())
-    return demand
+    dispatch = result.dispatch
+    uses = ("eload", "hp_elec_heating_kw", "hp_elec_cooling_kw", "hp_standby_kw")
+    served = sum(float(dispatch[col].sum()) for col in uses if col in dispatch)
+    if comps.ev is not None and "ev_travel_kwh" in dispatch:
+        served += float(dispatch["ev_travel_kwh"].sum()) * comps.ev.charge_per_kwh_driven
+    for mode, cop in result.lowest_cops.items():
+        tank = f"thermal_storage_{mode}"
+        if f"{tank}_charge_kw" in dispatch:
+            lost = dispatch[f"{tank}_charge_kw"].sum() - dispatch[f"{tank}_discharge_kw"].sum()
+            served -= float(lost) / cop
+    return served - float(dispatch["unmet_load"].sum())
 
 
 def _ev_v2g_revenue(dispatch: pd.DataFrame, csell: np.ndarray) -> float:
@@ -382,7 +388,7 @@ def compute_kpis(
     thermal_lpsp_cooling = float(thermal_load_stats["thermal_lpsp_cooling"])
 
     # Must stay the same definition as constraints._inject_min_renewable_fraction.
-    electricity_served = _electricity_demand_kwh(dispatch) - total_unmet_load
+    electricity_served = _electricity_served_kwh(dispatch_result, comps)
     non_renewable = total_grid_bought + total_dg_generation
     renewable_fraction = _renewable_share(non_renewable, electricity_served)
     renewable_fraction_with_sales = _renewable_share(
