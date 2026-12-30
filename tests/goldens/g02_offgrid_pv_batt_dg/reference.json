@@ -1,30 +1,30 @@
 {
   "scenario": "g02_offgrid_pv_batt_dg",
   "description": "Off-grid PV + Battery (design variable) + Diesel Generator (10 kW fixed), San Francisco CA",
-  "source": "samba_lp",
-  "samba_version": "post-bugfix-ABC",
-  "run_date": "2026-03-03",
-  "notes": "Rebaselined to SAMBA LP output after Bug A/B/C fixes. No renewable limit is set. DG capex is NOT in LP objective, so the LP sizes PV against fuel cost alone and runs DG for the remaining load. Battery near-zero (too expensive vs DG fuel at $0.22/kWh). High annual_diesel_l=9041 L is LP-correct given model: DG is only fuel-cost in objective.",
+  "source": "samba_milp",
+  "samba_version": "6.0.0+unreleased",
+  "run_date": "2026-12-29",
+  "notes": "Since no-load fuel is part of the optimisation (#131), PV and a battery carry the load and the generator is a backup. Checked by hand: 7870 L/yr less fuel at 1.281 USD/L over 25 years at 2.45% real saves 187k; 5.3 kW more PV, 11.1 kWh of battery with two replacements and their O&M cost about 52k. The difference is the change in NPC, 227.9k to 93.1k. The solve stops within 2% of the lowest cost; other seeds and versions of the model gave 93.06k to 93.14k.",
   "kpis": {
-    "npc": 227928.6099,
-    "lcoe": 2.340521,
-    "pv_kw": 1.7532,
-    "battery_kwh": 0.0,
-    "inverter_kw": 0.7499,
-    "annual_pv_kwh": 2916.5068,
-    "renewable_fraction": 0.309539,
-    "annual_diesel_l": 8745.9704
+    "npc": 93143.7912,
+    "lcoe": 0.956462,
+    "pv_kw": 7.0764,
+    "battery_kwh": 11.0823,
+    "inverter_kw": 1.2568,
+    "annual_pv_kwh": 11771.97,
+    "renewable_fraction": 0.906135,
+    "annual_diesel_l": 875.78
   },
   "tolerances": {
     "npc": {
       "type": "relative",
       "value": 0.01,
-      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
+      "note": "\u00b11%"
     },
     "lcoe": {
       "type": "relative",
       "value": 0.01,
-      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
+      "note": "\u00b11%"
     },
     "pv_kw": {
       "type": "relative",

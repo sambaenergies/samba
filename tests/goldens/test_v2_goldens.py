@@ -7,7 +7,7 @@ Each test in this module covers one of the six v2 golden scenarios (g07–g12)
 and verifies **semantic invariants** that go beyond simple KPI-tolerance checks:
 
 * g07 — Multi-objective: emissions_weight=50 → near-zero diesel usage
-* g08 — DG economics: LP DG golden; DG is the dominant energy source
+* g08 — DG economics: PV and battery carry the load; the DG is a seldom-used backup
 * g09 — EV smart charge (no V2G): EV charges, zero V2G revenue
 * g10 — EV V2G enabled: positive V2G revenue, negative NPC (profit scenario)
 * g11 — KiBaM battery: correct chemistry sizing, off-grid feasibility
@@ -135,14 +135,14 @@ def test_g07_multi_objective_kpis_and_invariants() -> None:
 
 
 # ---------------------------------------------------------------------------
-# g08 — DG unit commitment (LP, economics golden)
+# g08 — DG economics (on/off generator with no-load fuel)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.benchmark
 @pytest.mark.slow
 def test_g08_dg_economics_kpis_and_invariants() -> None:
-    """g08: LP DG golden — diesel dominates, positive emissions, DG hours > 0."""
+    """g08: no-load fuel makes the DG a backup that runs a few hundred hours a year."""
     scenario_dir = _scenario_dir("g08_dg_unit_commitment")
     scenario = load_golden_scenario(scenario_dir)
     reference = load_reference(scenario_dir)
@@ -160,14 +160,11 @@ def test_g08_dg_economics_kpis_and_invariants() -> None:
     assert_within_tolerance(kpis, reference)
 
     # v2 invariants — DG feature sanity
-    assert kpis["annual_diesel_l"] > 1000, (
-        f"g08: DG should consume significant fuel; got {kpis['annual_diesel_l']:.1f} L"
-    )
-    assert kpis["total_emissions_kg"] > 1000, (
-        f"g08: DG emissions should be significant; got {kpis['total_emissions_kg']:.1f} kg"
-    )
-    assert kpis["dg_operating_hours"] > 0, (
-        f"g08: DG should be running; got dg_operating_hours={kpis['dg_operating_hours']}"
+    hours = kpis["dg_operating_hours"]
+    assert 0 < hours < 1000, f"g08: DG should be a backup; got dg_operating_hours={hours}"
+    # 10 kW x 0.1097 L/kW/h burned in every running hour, whatever the output
+    assert kpis["annual_diesel_l"] > 1.097 * hours, (
+        f"g08: fuel should exceed the no-load fuel; got {kpis['annual_diesel_l']:.1f} L"
     )
     assert kpis["lpsp"] < 0.01, f"g08: off-grid LPSP should be ~0; got lpsp={kpis['lpsp']:.4f}"
 

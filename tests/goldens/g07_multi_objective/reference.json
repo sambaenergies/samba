@@ -1,33 +1,33 @@
 {
   "scenario": "g07_multi_objective",
   "description": "Off-grid PV + Battery + DG: multi-objective cost+emissions optimisation (Phase 12). Demonstrates emissions_weight=50 producing a de-carbonised solution.",
-  "source": "samba_lp",
-  "samba_version": "2.0.0",
-  "run_date": "2026-03-03",
-  "notes": "LP multi-objective with emissions_weight=50. DG runs only 61 hours/yr (near-zero diesel). min_load_fraction=0.0 keeps the model LP-safe (no NonConvex).",
+  "source": "samba_milp",
+  "samba_version": "6.0.0+unreleased",
+  "run_date": "2026-12-29",
+  "notes": "Since no-load fuel is part of the optimisation (#131), its CO2 costs 50 USD/kg too, so the generator runs 3 hours a year instead of 35. NPC excludes the carbon price and rises by 21.7k, or 1.6k a year; 82 kg/yr less CO2 is worth 4.1k a year.",
   "kpis": {
-    "npc": 124970.5624,
-    "lcoe": 1.737405,
-    "pv_kw": 21.1798,
-    "battery_kwh": 23.1151,
+    "npc": 146671.7532,
+    "lcoe": 2.039107,
+    "pv_kw": 22.1939,
+    "battery_kwh": 30.7798,
     "inverter_kw": 1.2898,
-    "annual_pv_kwh": 35233.686,
-    "renewable_fraction": 0.995984,
-    "annual_diesel_l": 39.9778,
-    "total_emissions_kg": 91.5491,
+    "annual_pv_kwh": 36920.55,
+    "renewable_fraction": 0.999303,
+    "annual_diesel_l": 4.24,
+    "total_emissions_kg": 9.71,
     "total_grid_bought": 0.0,
-    "dg_operating_hours": 35.0
+    "dg_operating_hours": 3
   },
   "tolerances": {
     "npc": {
       "type": "relative",
       "value": 0.01,
-      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
+      "note": "\u00b11%"
     },
     "lcoe": {
       "type": "relative",
       "value": 0.01,
-      "note": "\u00b11% \u2014 solver settings move this by under 0.1%"
+      "note": "\u00b11%"
     },
     "pv_kw": {
       "type": "relative",
