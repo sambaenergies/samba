@@ -97,7 +97,7 @@ def test_surplus_cannot_meet_the_target(sell: float, tmp_path: Path) -> None:
         _run({"grid": grid, "pv": _PV_CHEAP}, tmp_path, target=0.6, sell=sell)
     message = str(error.value)
     assert "min_renewable_fraction = 0.6" in message
-    assert "storage" in message and "lower the target" in message
+    assert "storage" in message and "lower the renewable target" in message
 
 
 def test_dropping_load_cannot_meet_the_target(tmp_path: Path) -> None:

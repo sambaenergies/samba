@@ -126,6 +126,35 @@ class SolverTimeLimitError(SolverError):
 # ---------------------------------------------------------------------------
 
 
+def _infeasible_message(scenario: Scenario) -> str:
+    """List the limits that are set, because the solver does not say which one fails."""
+    limits = scenario.constraints
+    grid = scenario.components.grid
+    found: list[str] = []
+    hints = ["allow more generation or storage"]
+    if limits.min_renewable_fraction > 0.0:
+        found.append(f"constraints.min_renewable_fraction = {limits.min_renewable_fraction:g}")
+        if scenario.load.thermal is not None:
+            found.append(f"constraints.thermal_lpsp_max = {limits.thermal_lpsp_max:g}")
+        hints.append("lower the renewable target (sold and dumped energy do not count towards it)")
+    if scenario.project.budget is not None:
+        found.append(f"project.budget = {scenario.project.budget:g}")
+        hints.append("raise the budget")
+    if limits.max_total_emissions_kg is not None:
+        found.append(f"constraints.max_total_emissions_kg = {limits.max_total_emissions_kg:g}")
+        hints.append("raise the emissions limit")
+    if grid is not None and grid.enabled and not limits.force_grid_disconnect:
+        found.append(f"components.grid.capacity_kw = {grid.capacity_kw:g}")
+        hints.append("raise the grid capacity")
+    found.append(f"constraints.max_lpsp = {limits.max_lpsp:g}")
+    hints.append("raise max_lpsp to accept some unmet load")
+    return (
+        "Problem is infeasible: no design meets the demand within all limits. "
+        f"Limits set: {', '.join(found)}. Component sizes that are fixed or capped also "
+        f"limit the design. What can help: {'; '.join(hints)}."
+    )
+
+
 def solve(
     energy_system: Any,  # solph.EnergySystem
     scenario: Scenario,
@@ -319,20 +348,7 @@ def solve(
     log.info("Solver finished in %.1f s -- status=%r  tc=%r", build_time, status, tc)
 
     if "infeasible" in tc or "infeasible" in status:
-        min_renewable = scenario.constraints.min_renewable_fraction
-        if min_renewable > 0.0:
-            raise InfeasibleError(
-                f"No design meets constraints.min_renewable_fraction = {min_renewable:g} "
-                f"together with the other limits: PV and wind would have to supply "
-                f"{min_renewable:.0%} of the electricity used on site, and sold energy does "
-                "not count. Add or enlarge storage, or lower the target. If it stays "
-                "infeasible without this limit, check that there is sufficient generation "
-                "capacity to meet demand (or relax max_lpsp > 0)."
-            )
-        raise InfeasibleError(
-            "Problem is infeasible. Check that there is sufficient generation "
-            "capacity to meet demand (or relax max_lpsp > 0)."
-        )
+        raise InfeasibleError(_infeasible_message(scenario))
     if "unbounded" in tc:
         raise InfeasibleError(
             "Problem is unbounded: cost can fall without limit. Check for "
