@@ -111,6 +111,7 @@ def test_surplus_cannot_meet_the_target(sell: float, tmp_path: Path) -> None:
     message = str(error.value)
     assert "min_renewable_fraction = 0.6" in message
     assert "storage" in message and "lower the renewable target" in message
+    assert "grid capacity if it is too small for the load (this does not help" in message
 
 
 def test_diesel_cannot_meet_the_target(tmp_path: Path) -> None:
@@ -167,16 +168,24 @@ def test_wasting_pv_in_the_ev_cannot_meet_the_target(tmp_path: Path) -> None:
         _run(components, tmp_path, target=0.6)
 
 
-def test_wasting_pv_in_the_tank_cannot_meet_the_target(tmp_path: Path) -> None:
-    # The tank gives nothing back, so all it can do is lose heat made by day. As without
+@pytest.mark.parametrize("mode", ["heating_only", "both"])
+def test_wasting_pv_in_the_tank_cannot_meet_the_target(mode: str, tmp_path: Path) -> None:
+    # The tank gives nothing back, so all it can do is lose heat (or cold) made by day. As without
     # it, half of all use is PV; counting the losses as use would give more than 0.6.
     components = {
         "grid": _GRID,
         "pv": _PV_CHEAP,
-        "heat_pump": {"sizing": "fixed", "mode": "heating_only", "heating_capacity_kw": 20.0},
+        "heat_pump": {
+            "sizing": "fixed",
+            "mode": mode,
+            "heating_capacity_kw": 20.0,
+            "cooling_capacity_kw": 20.0,
+        },
         "thermal_storage": {
             "sizing": "fixed",
             "capacity_kwh_th": 100.0,
+            "include_cooling_storage": mode == "both",
+            "cooling_capacity_kwh_th": 100.0,
             "discharge_power_max_kw_th": 1e-6,
             "loss_rate_per_hour": 0.1,
         },
@@ -189,5 +198,6 @@ def test_error_names_every_limit_that_is_set(tmp_path: Path) -> None:
     with pytest.raises(InfeasibleError) as error:
         _run({"grid": {"capacity_kw": 1.0}, "pv": _PV_CHEAP}, tmp_path, target=0.0, budget=10.0)
     message = str(error.value)
+    assert "raise the grid capacity" in message
     assert "budget = 10" in message and "grid.capacity_kw = 1" in message
     assert "min_renewable_fraction" not in message

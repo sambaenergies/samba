@@ -136,6 +136,7 @@ def _infeasible_message(scenario: Scenario) -> str:
         found.append(f"constraints.min_renewable_fraction = {limits.min_renewable_fraction:g}")
         if scenario.load.thermal is not None:
             found.append(f"constraints.thermal_lpsp_max = {limits.thermal_lpsp_max:g}")
+            hints.append("raise thermal_lpsp_max to accept some unmet heating or cooling")
         hints.append("lower the renewable target (sold and dumped energy do not count towards it)")
     if scenario.project.budget is not None:
         found.append(f"project.budget = {scenario.project.budget:g}")
@@ -145,7 +146,13 @@ def _infeasible_message(scenario: Scenario) -> str:
         hints.append("raise the emissions limit")
     if grid is not None and grid.enabled and not limits.force_grid_disconnect:
         found.append(f"components.grid.capacity_kw = {grid.capacity_kw:g}")
-        hints.append("raise the grid capacity")
+        if limits.min_renewable_fraction > 0.0:
+            hints.append(
+                "raise the grid capacity if it is too small for the load "
+                "(this does not help to reach the renewable target)"
+            )
+        else:
+            hints.append("raise the grid capacity")
     found.append(f"constraints.max_lpsp = {limits.max_lpsp:g}")
     hints.append("raise max_lpsp to accept some unmet load")
     return (
