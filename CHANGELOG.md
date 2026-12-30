@@ -28,8 +28,20 @@ are listed for history without comparison links.
 - When no design fits, the error lists the limits that are set and what can help.
 - Sizing now counts the yearly O&M of PV, batteries and inverters, as the report
   already did. Designs that set these costs can get smaller, and their results change.
-  Reported NPC can rise where the optimiser still leaves out a cost, mainly the fuel a
-  diesel generator uses just by running (see the known limitations).
+  Reported NPC can rise where the optimiser still leaves out a cost (see the known
+  limitations).
+- Sizing now pays for the fuel a diesel generator uses just by running
+  (`intercept_l_per_kw_hr`), and counts its CO2 in the carbon price and in
+  `max_total_emissions_kg`. It was only added to the report, so designs had too little PV
+  and storage and ran the generator too much: `base_scenario.yaml` now costs a third.
+  Results change for every scenario with a generator, and solving one takes minutes
+  instead of seconds. Set the field to 0 for a fast model without no-load fuel.
+- When a scenario with a diesel generator runs out of time, HiGHS's best design so far is
+  returned with a warning instead of an error. It must be within 20% of the best possible
+  cost and meet `max_lpsp` and `thermal_lpsp_max`; otherwise the run still fails.
+- `metadata.json` gains `optimality_gap` and `warning`, and its `status` and
+  `solver_termination` now report what the solver did. The service adds `warning` and
+  `optimality_gap` to a job (API 1.1.0).
 - Sizing now accounts for `grid_escalation_rate`, as the report already did. Designs
   change, usually towards more PV and storage, in scenarios that set it. Nothing changes
   where it is 0, the default.
@@ -69,13 +81,17 @@ part of their input was ignored. Each error names the field and says what to cha
 - For a finished run whose scenario is now rejected, `load_result(...).scenario` raises a
   validation error. `scenario_raw` and the results still load.
 - `CONTRACT_VERSION` is now 2.0: `renewable_fraction` has a new meaning, the KPI summary
-  always has `renewable_fraction_with_sales`, and the scenario schema lists the allowed
-  `schema_version` and `template_name` values and the bundled turbines.
+  always has `renewable_fraction_with_sales`, a job has `warning` and `optimality_gap`,
+  and the scenario schema lists the allowed `schema_version` and `template_name` values
+  and the bundled turbines.
 
 ### Added
 
 - New KPI `renewable_fraction_with_sales`: the renewable share of all electricity
   delivered, sales included.
+- `samba pareto` marks the points whose solve ran out of time, in its table and with
+  `time_limit_reached` and `optimality_gap` in `pareto_front.csv` and `.json`. The
+  summary says how many points failed.
 - `samba validate` reports data files that a run needs and that do not exist.
 - The UI has inputs for every load source, and drops load fields that the source does not
   use when it imports a file.
