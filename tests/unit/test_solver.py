@@ -128,7 +128,7 @@ class TestTerminationMapping:
         )
         monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
-        monkeypatch.setattr(runner, "_check_fixed_purchases", lambda *_a: None)
+        monkeypatch.setattr(runner, "check_budget", lambda *_a: None)
 
         monkeypatch.setattr(runner, "_infeasible_message", lambda _scenario: "infeasible")
 
@@ -148,7 +148,7 @@ class TestTerminationMapping:
         )
         monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
-        monkeypatch.setattr(runner, "_check_fixed_purchases", lambda *_a: None)
+        monkeypatch.setattr(runner, "check_budget", lambda *_a: None)
 
         config = runner.SolverConfig(time_limit_s=7, mip_gap=0.03)
         assert runner.solve(MagicMock(), MagicMock(), config) is model.solve.return_value
@@ -201,7 +201,7 @@ class TestEffectiveLimits:
 
         monkeypatch.setattr(Highs, "solve", spy)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
-        monkeypatch.setattr(runner, "_check_fixed_purchases", lambda *_a: None)
+        monkeypatch.setattr(runner, "check_budget", lambda *_a: None)
 
         es = solph.EnergySystem(
             timeindex=pd.date_range("2023-01-01", periods=4, freq="h"), infer_last_interval=False
@@ -255,7 +255,7 @@ class TestOutOfTime:
         )
         monkeypatch.setattr(runner.solph, "Model", lambda _es: model)
         monkeypatch.setattr(runner, "inject_hard_constraints", lambda *_a: None)
-        monkeypatch.setattr(runner, "_check_fixed_purchases", lambda *_a: None)
+        monkeypatch.setattr(runner, "check_budget", lambda *_a: None)
         return runner.solve(MagicMock(), MagicMock(), runner.SolverConfig(solver_name=solver))
 
     @pytest.mark.parametrize(("termination", "gap"), [("maxTimeLimit", 0.2), ("optimal", None)])

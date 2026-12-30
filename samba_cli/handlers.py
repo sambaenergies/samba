@@ -365,7 +365,8 @@ def pareto_command(
 
     from samba.pareto import default_alpha_range, run_pareto_sweep, run_pareto_sweep_epsilon
     from samba.pareto.sweep import write_pareto_results
-    from samba.solver.runner import SolverConfig
+    from samba.scenario import ScenarioValidationError
+    from samba.solver.runner import InfeasibleError, SolverConfig
 
     config = SolverConfig(
         solver_name=solver,
@@ -444,6 +445,10 @@ def pareto_command(
             progress.update(task, completed=n_points, description="Done")
     except KeyboardInterrupt:
         _raise_cli_error("Interrupted", "Pareto sweep cancelled by user", exit_code=1)
+    except InfeasibleError as exc:
+        _raise_cli_error("Infeasible problem", str(exc), exit_code=2)
+    except ScenarioValidationError as exc:
+        _raise_cli_error("Scenario validation error", str(exc), exit_code=1)
     except Exception as exc:  # noqa: BLE001
         console.print_exception()
         _raise_cli_error("Sweep error", f"Unexpected exception: {exc}", exit_code=4)

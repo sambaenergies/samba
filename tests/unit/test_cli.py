@@ -570,8 +570,9 @@ class TestFormatting:
         )
         return str(path)
 
-    def test_run_blames_the_scenario_for_an_incentive_above_the_cost(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("command", ["run", "pareto"])
+    def test_incentive_above_the_cost_is_a_scenario_error(
+        self, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         path = self._base_scenario_with(
             tmp_path,
@@ -579,10 +580,28 @@ class TestFormatting:
             project={"re_incentive_rate": 0.5, "lifetime_years": 5},
             pv={"capex_per_kw": 1000.0, "lifetime_years": 40},
         )
-        result = runner.invoke(app, ["run", path, "-o", str(tmp_path / "out")])
+        result = runner.invoke(app, [command, path, "-o", str(tmp_path / "out")])
         assert result.exit_code == 1, result.output
-        assert "Scenario validation error" in result.output
+        assert result.output.count("Scenario validation error") == 1
         assert "re_incentive_rate" in result.output
+        assert "Traceback" not in result.output
+
+    @pytest.mark.parametrize("method", ["weighted_sum", "epsilon"])
+    def test_pareto_checks_the_budget_once(
+        self, method: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = self._base_scenario_with(
+            tmp_path,
+            monkeypatch,
+            project={"budget": 100.0},
+            pv={"capex_per_kw": 1000.0, "capacity_kw": 3.0},
+        )
+        monkeypatch.setattr("samba.run", lambda *_a, **_k: pytest.fail("a point was run"))
+        args = ["pareto", path, "-o", str(tmp_path / "out"), "-n", "3", "-m", method]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 2, result.output
+        assert result.output.count("project.budget = 100 does not cover") == 1
+        assert "Traceback" not in result.output
 
     @pytest.mark.parametrize("out_of_time", [True, False])
     def test_pareto_marks_points_that_ran_out_of_time(

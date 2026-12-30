@@ -45,6 +45,7 @@ __all__ = [
     "InfeasibleError",
     "SolverNotFoundError",
     "SolverTimeLimitError",
+    "check_budget",
     "check_unmet_demand",
     "solve",
 ]
@@ -226,7 +227,7 @@ def _infeasible_message(scenario: Scenario) -> str:
     )
 
 
-def _check_fixed_purchases(scenario: Scenario) -> None:
+def check_budget(scenario: Scenario) -> None:
     """Raise if the components that are not sized already cost more than the budget."""
     budget = scenario.project.budget
     if budget is None:
@@ -293,7 +294,7 @@ def solve(
     if config is None:
         config = SolverConfig()
 
-    _check_fixed_purchases(scenario)
+    check_budget(scenario)
 
     # ------------------------------------------------------------------
     # 1. Build Pyomo model
