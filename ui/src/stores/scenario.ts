@@ -154,7 +154,6 @@ function createDefaultDraft(): ScenarioDraft {
         enabled: false,
         capacity_kwh_th: null,
         capex_per_kwh_th: 30.0,
-        opex_per_year: 0.0,
         lifetime_years: 20,
         loss_rate_per_hour: 0.002,
         include_cooling_storage: false,
