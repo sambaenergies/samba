@@ -309,6 +309,17 @@ class TestOutOfTime:
         self._check("optimal", lpsp=0.5)
 
     @pytest.mark.parametrize(
+        ("status", "extra"),
+        [("time_limit", ", status='time_limit', optimality_gap=3.2%"), ("optimal", "")],
+    )
+    def test_repr_of_the_result_shows_it(self, status: str, extra: str) -> None:
+        from samba.run_result.reader import RunResult
+
+        metadata = {"status": status, "optimality_gap": 0.032}
+        result = RunResult(run_dir=Path("run"), metadata=metadata, kpis={"npc": 1.0, "lcoe": 0.5})
+        assert repr(result) == f"RunResult(run_dir='run', npc=1.0, lcoe=0.5{extra})"
+
+    @pytest.mark.parametrize(
         ("milp", "best", "solver"),
         [
             pytest.param(True, None, "appsi_highs", id="no_design_found"),
