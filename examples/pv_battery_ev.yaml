@@ -119,13 +119,14 @@ components:
     soc_max: 1.00                   # allow full charge at home
     soc_initial: 0.50               # initial SOC at hour 0
 
-    # Travel SOC: how full the car leaves / how depleted it returns
-    soc_departure: 0.80             # must leave with ≥ 80 % SOC
-    soc_arrival: 0.30               # returns with ~30 % (after commute)
+    # Energy per trip = (soc_departure - soc_arrival) x capacity_kwh. Only this energy
+    # is enforced: the car can leave below soc_departure if it holds enough for the trip.
+    soc_departure: 0.80
+    soc_arrival: 0.30
 
-    # Charging efficiency round-trip
+    # Efficiencies, each one-way
     charge_efficiency: 0.92
-    discharge_efficiency: 0.92      # used only when V2G is enabled
+    discharge_efficiency: 0.92      # applies to driving and V2G
     self_discharge_rate: 0.000      # EV traction battery: negligible
 
     # V2G — set to true to allow bidirectional discharge to the grid
@@ -177,6 +178,7 @@ components:
 #     replacement_cost: 8000.0
 #     lifetime_kwh: 150000.0
 #
-# V2G revenue is reported in the KPI output as ``ev_v2g_revenue``.
-# The LP will schedule V2G discharge whenever the sell tariff is high
-# enough to offset the round-trip efficiency loss.
+# V2G saves money by replacing expensive grid purchases, or earns it by exporting
+# (this needs `export_allowed: true` and an `export_capacity_kw` above 0 on the
+# grid). The solver discharges the EV when that is worth more than recharging it,
+# losses included. The export income is reported as ``ev_v2g_revenue``.

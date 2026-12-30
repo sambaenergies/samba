@@ -23,10 +23,11 @@ Node label conventions (set by builders in ``samba.compiler.builders``):
     - ``"unmet_load"``         -- Unmet-load penalty source (-> AC bus)
     - ``"dc_dump"``            -- DC curtailment sink (<- DC bus)
     - ``"ac_dump"``            -- AC curtailment sink (<- AC bus)
-    - ``"ev_charger"``         -- EV charger Converter (AC bus -> ev_bus, presence-gated)
-    - ``"ev_storage"``         -- EV GenericStorage (ev_bus <-> ev_bus)
+    - ``"ev_charger"``         -- EV charger Converter (AC bus -> ev_charge_bus, presence-gated)
+    - ``"ev_storage"``         -- EV GenericStorage (ev_charge_bus -> ev_bus)
     - ``"ev_v2g"``             -- V2G Converter (ev_bus -> AC bus, optional)
-    - ``"ev_bus"``             -- dedicated internal EV bus
+    - ``"ev_charge_bus"``      -- internal EV bus between charger and battery
+    - ``"ev_bus"``             -- internal EV bus fed by the battery only
     - ``"ev_travel"``          -- travel depletion Sink (<- ev_bus)
     - ``"heat_unmet"``         -- thermal unmet-demand penalty source (-> heat_bus)
     - ``"heat_load"``          -- thermal load sink (<- heat_bus)

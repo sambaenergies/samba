@@ -237,15 +237,17 @@ def test_g10_ev_v2g_kpis_and_invariants() -> None:
     assert_within_tolerance(kpis, reference)
 
     # v2 invariants — V2G feature sanity
-    assert kpis["ev_v2g_revenue"] > 5000, (
-        f"g10: V2G sell revenue should exceed £5000/yr; got {kpis['ev_v2g_revenue']:.2f}"
+    export_income = 0.22 * float(result.dispatch["grid_sell"].sum())
+    assert 1000 < kpis["ev_v2g_revenue"] < export_income, (
+        f"g10: V2G revenue should be part of the export income {export_income:.2f}; "
+        f"got {kpis['ev_v2g_revenue']:.2f}"
     )
     ev_dis_v2g = kpis["annual_ev_discharge_kwh"]
     assert ev_dis_v2g > 10000, (
         f"g10: EV must discharge substantial energy for V2G; got {ev_dis_v2g:.1f} kWh"
     )
     assert kpis["npc"] < 0, (
-        f"g10: V2G revenue should outweigh costs → NPC < 0; got npc={kpis['npc']:.2f}"
+        f"g10: export income should outweigh costs → NPC < 0; got npc={kpis['npc']:.2f}"
     )
     # V2G revenue must strictly exceed no-V2G case (g09 ev_v2g_revenue == 0)
     assert kpis["ev_v2g_revenue"] > 0, (

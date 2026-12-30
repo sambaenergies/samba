@@ -181,9 +181,7 @@ class TestEVBuilderChargeOnly:
         scenario = _make_scenario_with_ev(ev)
         if presence is None:
             presence = _make_presence_with_departures()
-        nodes = EVBuilder().build(
-            scenario, ac_bus, presence=presence, csell=None, timeindex=_make_timeindex()
-        )
+        nodes = EVBuilder().build(scenario, ac_bus, presence=presence, timeindex=_make_timeindex())
         return nodes, ac_bus
 
     def test_returns_list(self) -> None:
@@ -220,9 +218,7 @@ class TestEVBuilderChargeOnly:
         ev = _make_ev()
         scenario = _make_scenario_with_ev(ev)
         presence = _make_presence_with_departures()
-        nodes = EVBuilder().build(
-            scenario, ac_bus, presence=presence, csell=None, timeindex=_make_timeindex()
-        )
+        nodes = EVBuilder().build(scenario, ac_bus, presence=presence, timeindex=_make_timeindex())
         ev_charger = next(n for n in nodes if n.label == "ev_charger")
         charge_flow = ev_charger.inputs[ac_bus]
         # The flow's maximum should encode the presence (0 when away, 1 when home)
@@ -244,18 +240,12 @@ class TestEVBuilderChargeOnly:
 class TestEVBuilderV2G:
     """EV builder with V2G enabled."""
 
-    def _build_v2g(
-        self, csell: np.ndarray | None = None
-    ) -> tuple[list[solph.network.Node], solph.Bus]:
+    def _build_v2g(self) -> tuple[list[solph.network.Node], solph.Bus]:
         _, ac_bus = _buses()
         ev = _make_ev(v2g_enabled=True, max_discharge_kw=7.2)
         scenario = _make_scenario_with_ev(ev)
         presence = _make_presence_with_departures()
-        if csell is None:
-            csell = np.full(8760, 0.15)
-        nodes = EVBuilder().build(
-            scenario, ac_bus, presence=presence, csell=csell, timeindex=_make_timeindex()
-        )
+        nodes = EVBuilder().build(scenario, ac_bus, presence=presence, timeindex=_make_timeindex())
         return nodes, ac_bus
 
     def test_ac_output_present_with_v2g(self) -> None:
@@ -266,25 +256,18 @@ class TestEVBuilderV2G:
         ev_v2g = next(n for n in nodes if n.label == "ev_v2g")
         assert ac_bus in ev_v2g.outputs, "AC bus output should exist on ev_v2g Converter"
 
-    def test_v2g_variable_costs_negative(self) -> None:
-        """V2G flow should have negative variable costs (= revenue)."""
-        csell = np.full(8760, 0.20)
-        nodes, ac_bus = self._build_v2g(csell=csell)
+    def test_v2g_discharge_has_no_price(self) -> None:
+        """Exports are paid at the grid connection, so discharge itself earns nothing."""
+        nodes, ac_bus = self._build_v2g()
         ev_v2g = next(n for n in nodes if n.label == "ev_v2g")
-        v2g_flow = ev_v2g.outputs[ac_bus]
-        # Variable costs should be negative (revenue for discharging)
-        vc = v2g_flow.variable_costs
-        # Variable costs should be negative (revenue for discharging)
-        assert np.all(np.asarray(vc) <= 0.0)
+        assert np.allclose(np.asarray(ev_v2g.outputs[ac_bus].variable_costs), 0.0)
 
-    def test_v2g_zero_csell_zero_variable_costs(self) -> None:
-        """When sell rate is 0, variable costs on V2G should be 0."""
-        csell = np.zeros(8760)
-        nodes, ac_bus = self._build_v2g(csell=csell)
-        ev_v2g = next(n for n in nodes if n.label == "ev_v2g")
-        v2g_flow = ev_v2g.outputs[ac_bus]
-        vc = v2g_flow.variable_costs
-        assert np.allclose(np.asarray(vc), 0.0)
+    def test_v2g_is_fed_by_the_battery_only(self) -> None:
+        """The charger must not reach the bus that V2G draws from."""
+        nodes, _ = self._build_v2g()
+        by_label = {n.label: n for n in nodes}
+        assert list(by_label["ev_v2g"].inputs) == [by_label["ev_bus"]]
+        assert list(by_label["ev_bus"].inputs) == [by_label["ev_storage"]]
 
     def test_drain_bus_still_present_with_v2g(self) -> None:
         """ev_bus and ev_travel should exist even when V2G is enabled."""

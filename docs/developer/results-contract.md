@@ -95,6 +95,25 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
   but the denominator is electricity only. Where gas supplies much of the heat, `lcoe`
   is then not a price of electricity: compare `npc` between designs instead.
 
+### V2G revenue
+
+Discharging an EV earns nothing by itself. It saves the purchase it replaces, or it
+is exported. `ev_v2g_revenue` is the income from the exported part only, in currency
+per year:
+
+> sum over hours of `grid_sell` × sell rate × (`ev_discharge_kw` / AC supply)
+
+AC supply is everything that feeds the AC bus in that hour: EV discharge, inverter
+output (PV, wind and battery), diesel, grid imports and unmet load.
+
+- When PV and the EV export in the same hour, each gets the part of the export that
+  matches its part of the supply. This is an accounting rule: energy on a shared bus
+  cannot be traced.
+- The figure is already included in `npc` through the grid bill. Do not add it again.
+- Avoided purchases are not in it, so 0 does not mean that V2G has no value.
+- It uses the hourly sell rate. Under net metering the bill can pay less, because
+  monthly credits are settled afterwards.
+
 ---
 
 ## `sizing.csv`

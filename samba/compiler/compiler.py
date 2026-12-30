@@ -379,7 +379,6 @@ def _add_ac_side_components(
                 scenario,
                 bus_set.ac,
                 presence=presence,
-                csell=inputs.tariff_arrays.csell,
                 timeindex=timeindex,
             )
         )

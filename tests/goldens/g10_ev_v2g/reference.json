@@ -4,22 +4,22 @@
   "source": "samba_lp",
   "samba_version": "2.0.0",
   "run_date": "2026-03-03",
-  "notes": "V2G sell revenue (\u00a38001) dominates NPC yielding negative NPC (-\u00a312048). annual_ev_discharge_kwh >> annual_ev_charge_kwh relative to g09 because V2G cycles the battery aggressively during peak export windows. total_grid_bought is high because EV is charged heavily in off-peak to enable V2G discharge at peak.",
+  "notes": "Nearly all of the profit is grid resale: the sell rate (0.22) is above the off-peak buy rate (0.10), so in all 2920 off-peak hours the site imports and exports 10 kW at once, worth 3504 per year. Without it the yearly cost would be +846 instead of -2658. The EV charges off-peak and discharges at peak, 8150 kWh to the grid (ev_v2g_revenue) and 2174 kWh to the load.",
   "kpis": {
-    "npc": -12550.8602,
-    "lcoe": -0.108429,
+    "npc": -21643.7359,
+    "lcoe": -0.16521,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 1.0,
     "annual_pv_kwh": 0.0,
     "renewable_fraction": 0.0,
     "annual_diesel_l": 0.0,
-    "total_grid_bought": 43415.5009,
-    "annual_ev_charge_kwh": 45584.0,
-    "annual_ev_discharge_kwh": 36368.4991,
-    "ev_v2g_revenue": 8001.0698,
-    "total_grid_cost_net": -12550.8602,
-    "total_emissions_kg": 17366.2004
+    "total_grid_bought": 53439.0719,
+    "annual_ev_charge_kwh": 21412.6261,
+    "annual_ev_discharge_kwh": 10323.6467,
+    "ev_v2g_revenue": 1793.0203,
+    "total_grid_cost_net": -21643.7359,
+    "total_emissions_kg": 21375.6287
   },
   "tolerances": {
     "npc": {

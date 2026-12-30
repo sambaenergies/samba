@@ -342,7 +342,8 @@ class EV(BaseModel):
 
     The EV battery is modeled as a :class:'solph.components.GenericStorage' on
     the AC bus with time-varying charge/discharge bounds derived from a
-    presence schedule.  V2G discharge earns sell-tariff revenue when enabled.
+    presence schedule.  V2G discharge, when enabled, supplies the site or is
+    exported; only exported energy earns the sell rate.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -356,10 +357,10 @@ class EV(BaseModel):
     soc_min: float = 0.1
     soc_max: float = 1.0
     soc_initial: float = 0.5
-    soc_departure: float = 0.8  # required SOC at each departure
-    soc_arrival: float = 0.3  # assumed SOC on each return (after travel)
+    soc_departure: float = 0.8  # minus soc_arrival: energy per trip; not a floor (#150)
+    soc_arrival: float = 0.3
     charge_efficiency: float = 0.92
-    discharge_efficiency: float = 0.92  # V2G discharge round-trip efficiency
+    discharge_efficiency: float = 0.92  # one-way, battery to AC bus or driving
     self_discharge_rate: float = 0.0  # per hour; 0 = ideal
     v2g_enabled: bool = False
 

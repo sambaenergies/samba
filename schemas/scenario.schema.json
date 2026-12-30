@@ -567,7 +567,7 @@
     },
     "EV": {
       "additionalProperties": false,
-      "description": "Electric vehicle smart-charging / V2G component.\n\nThe EV battery is modeled as a :class:'solph.components.GenericStorage' on\nthe AC bus with time-varying charge/discharge bounds derived from a\npresence schedule.  V2G discharge earns sell-tariff revenue when enabled.",
+      "description": "Electric vehicle smart-charging / V2G component.\n\nThe EV battery is modeled as a :class:'solph.components.GenericStorage' on\nthe AC bus with time-varying charge/discharge bounds derived from a\npresence schedule.  V2G discharge, when enabled, supplies the site or is\nexported; only exported energy earns the sell rate.",
       "properties": {
         "arrival_hour": {
           "default": 18,
