@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>sambaenergies/renovate-config"],
+  "rebaseWhen": "conflicted",
   "pre-commit": {
     "description": "Renovate's pre-commit manager is disabled by default. Enable it so .pre-commit-config.yaml pins track the versions CI enforces; the ruff hook had drifted 13 minor versions behind uv.lock before this was turned on (#88).",
     "enabled": true
