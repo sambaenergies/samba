@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import oemof.solph as solph
 import pyomo.environ as pyo
 
-from samba.compiler.constraints import inject_hard_constraints
+from samba.compiler.constraints import fixed_purchases, inject_hard_constraints
 
 if TYPE_CHECKING:
     from samba.scenario.models import Scenario
@@ -226,6 +226,20 @@ def _infeasible_message(scenario: Scenario) -> str:
     )
 
 
+def _check_fixed_purchases(scenario: Scenario) -> None:
+    """Raise if the components that are not sized already cost more than the budget."""
+    budget = scenario.project.budget
+    if budget is None:
+        return
+    costs = fixed_purchases(scenario)
+    if sum(costs.values()) > budget:
+        listed = ", ".join(f"{name} {cost:,.0f}" for name, cost in costs.items())
+        raise InfeasibleError(
+            f"project.budget = {budget:,.0f} does not cover the components whose size is "
+            f"fixed: {listed}. Raise the budget, or remove or shrink a component."
+        )
+
+
 def solve(
     energy_system: Any,  # solph.EnergySystem
     scenario: Scenario,
@@ -267,7 +281,8 @@ def solve(
     SolverNotFoundError
         If the solver executable is not found on ''PATH''.
     InfeasibleError
-        If the problem is infeasible or unbounded.
+        If the problem is infeasible or unbounded, or the budget does not cover
+        the components whose size is fixed.
     SolverTimeLimitError
         If the solver hit the time limit without a design to return: no feasible
         design found, a gap that is unknown or above ''MAX_USABLE_GAP'', an LP, or
@@ -277,6 +292,8 @@ def solve(
     """
     if config is None:
         config = SolverConfig()
+
+    _check_fixed_purchases(scenario)
 
     # ------------------------------------------------------------------
     # 1. Build Pyomo model

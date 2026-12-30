@@ -975,6 +975,35 @@ class TestCashflowTableEqualsNpc:
 
         assert self._discounted(econ) == pytest.approx(econ["npc"], abs=0.01)
 
+    def test_fixed_purchases_are_those_in_the_report(self) -> None:
+        from samba.compiler.constraints import fixed_purchases
+        from samba.economics.cashflow import build_economics
+        from samba.scenario.models import ThermalStorage
+
+        blocks = self._blocks()
+        blocks["thermal_storage"] = ThermalStorage(
+            sizing="fixed",
+            capacity_kwh_th=40.0,
+            include_cooling_storage=True,
+            cooling_capacity_kwh_th=10.0,
+        )
+        blocks["gas_supply"] = blocks["gas_supply"].model_copy(update={"capex": 2_500.0})
+        blocks["heat_pump"] = blocks["heat_pump"].model_copy(update={"capex": 7_000.0})
+        blocks["ev"] = blocks["ev"].model_copy(update={"capex": 900.0})
+        blocks["grid"] = blocks["grid"].model_copy(update={"capex": 300.0})
+        base = _make_scenario()
+        inverter = base.components.inverter.model_copy(update={"capacity_kw": 5.0})
+        components = base.components.model_copy(update=blocks | {"inverter": inverter})
+        scenario = base.model_copy(update={"components": components})
+        tanks = {"thermal_storage_heating_kwh_th": 40.0, "thermal_storage_cooling_kwh_th": 10.0}
+        result = _dispatch_result(tanks, eload=np.full(8760, 5.0))
+        report = build_economics(scenario, result, _tariff_arrays())["investment"]
+
+        costs = fixed_purchases(scenario)
+        assert set(costs) == {"inverter", *_ALL_COMPONENTS}
+        costs["gas_boiler"] = costs.pop("gas_supply")
+        assert costs == {name: report[name] for name in costs}
+
     def test_turbine_the_solver_left_out_is_not_replaced(self) -> None:
         wind = {"wind_turbine": self._blocks()["wind_turbine"]}
         _, built = self._run(wind)
