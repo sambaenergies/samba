@@ -160,8 +160,8 @@ samba fetch-cop-data --from-file neep_export.csv -o cop_dataset.csv
 | `annual_heat_produced_kwh` | Total heating energy delivered [kWh_th] |
 | `annual_cool_produced_kwh` | Total cooling energy delivered [kWh_th] |
 | `annual_hp_elec_kwh` | Total HP electricity consumed [kWh_e] |
-| `thermal_lpsp_heating` | Fraction of heating hours with unmet demand |
-| `thermal_lpsp_cooling` | Fraction of cooling hours with unmet demand |
+| `thermal_lpsp_heating` | Fraction of heating demand that was not met |
+| `thermal_lpsp_cooling` | Fraction of cooling demand that was not met |
 
 ---
 

@@ -19,11 +19,18 @@ Version history
     ''peak_demand_kw_by_month'' (Phase 25); ''annual_throughput_cycles'',
     ''battery_eol_year'' (Phase 27 battery degradation).  Backwards-compatible —
     existing fields unchanged.
+''"3.0"''
+    Same fields, new meanings, so values are not comparable with 2.x.
+    ''total_load_served'' is all electricity served (base load, heat pump and net EV
+    charging, minus unmet load), and ''lcoe'' and ''lem'' divide by it.  ''lpsp'',
+    ''thermal_lpsp_heating'' and ''thermal_lpsp_cooling'' are unmet over demand.
+    ''total_emissions_kg'' and ''lem'' include gas boiler CO2.
 """
 
 from __future__ import annotations
 
 __all__ = ["KPI_CONTRACT_VERSION"]
 
-#: Bumped whenever the ''kpis.json'' schema changes (minor = additive).
-KPI_CONTRACT_VERSION: str = "2.1"
+#: Bumped whenever the ''kpis.json'' schema changes (minor = additive, major = a
+#: field is removed or redefined).
+KPI_CONTRACT_VERSION: str = "3.0"

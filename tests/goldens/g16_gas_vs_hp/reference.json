@@ -7,7 +7,7 @@
   "notes": "With electricity at $0.25/kWh and COP~4.5, HP heat costs ~$0.055/kWh_th. Gas at $0.04/kWh_th fuel + boiler efficiency 0.85 = ~$0.047/kWh_th heat. LP correctly selects gas. annual_heat_produced_kwh=0 (HP unused). annual_gas_consumption_kwh_th > 43800 due to boiler thermal losses.",
   "kpis": {
     "npc": 47556.9596,
-    "lcoe": 0.708983,
+    "lcoe": 0.6129,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,
@@ -19,7 +19,8 @@
     "annual_gas_co2_kg": 8390.5163,
     "gas_boiler_npc": 21140.1388,
     "annual_heating_demand_kwh_th": 43800.0,
-    "annual_heat_produced_kwh": 6145.0
+    "annual_heat_produced_kwh": 6145.0,
+    "total_emissions_kg": 11166.7593
   },
   "tolerances": {
     "npc": {
@@ -91,6 +92,11 @@
       "type": "absolute",
       "value": 100.0,
       "note": "near-zero \u2014 HP dispatch suppressed by merit order"
+    },
+    "total_emissions_kg": {
+      "type": "relative",
+      "value": 0.01,
+      "note": "\u00b11% \u2014 gas CO2 plus grid import at 0.4 kg/kWh"
     }
   }
 }

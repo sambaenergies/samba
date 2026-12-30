@@ -6,7 +6,7 @@
   "notes": "COP values come from SAMBA's physics-based Carnot-fraction model evaluated against the SF outdoor temperatures; the gate is a SAMBA-vs-SAMBA regression on the re-baselined KPIs.",
   "kpis": {
     "npc": 31514.2567,
-    "lcoe": 0.372772,
+    "lcoe": 0.204105,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,

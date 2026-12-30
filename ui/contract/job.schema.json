@@ -13,7 +13,7 @@
     },
     "KpiSummary": {
       "additionalProperties": false,
-      "description": "Mirrors ``kpis.json`` (the dict from :func:`samba.run_result.kpis.compute_kpis`).\n\nThe key set is fixed: heat-pump / thermal / gas KPIs default to zero (or an\nempty string) when those components are not modelled, rather than being\nomitted. ``renewable_fraction``, ``lpsp``, and ``lem`` are fractions in\n``[0, 1]`` (the UI renders the first two as percentages).",
+      "description": "Mirrors ``kpis.json`` (the dict from :func:`samba.run_result.kpis.compute_kpis`).\n\nThe key set is fixed: heat-pump / thermal / gas KPIs default to zero (or an\nempty string) when those components are not modelled, rather than being\nomitted. ``renewable_fraction`` and ``lpsp`` are fractions in ``[0, 1]`` (the\nUI renders them as percentages); ``lem`` is in kg CO2 per kWh served.",
       "properties": {
         "annual_cool_produced_kwh": {
           "title": "Annual Cool Produced Kwh",

@@ -287,11 +287,14 @@ def _inject_max_emissions(
 
        f_{grid} \\cdot \\sum_t P_{grid,t}
        + (\\sigma_{DG} \\cdot \\gamma_{DG}) \\cdot \\sum_t P_{DG,t}
+       + \\gamma_{gas} \\cdot \\sum_t Q_{gas,t}
        \\leq \\varepsilon
 
     where :math:`f_{grid}` = ``grid.emission_factor_kg_per_kwh``,
-    :math:`\\sigma_{DG}` = ``diesel.slope_l_per_kwh`` and
-    :math:`\\gamma_{DG}` = ``diesel.co2_per_liter_kg``.  This mirrors the
+    :math:`\\sigma_{DG}` = ``diesel.slope_l_per_kwh``,
+    :math:`\\gamma_{DG}` = ``diesel.co2_per_liter_kg``,
+    :math:`\\gamma_{gas}` = ``gas_supply.co2_per_kwh_th`` and :math:`Q_{gas,t}` is
+    the gas burned (boiler input).  This mirrors the
     LP-expressible part of ``total_emissions_kg`` (the no-load fuel *intercept*
     is post-processed only, exactly as for fuel cost).  Driving :math:`\\varepsilon`
     across a range traces the **true** Pareto frontier, including non-convex
@@ -318,7 +321,13 @@ def _inject_max_emissions(
         dg = comps.diesel_generator
         dg_factor = float(dg.slope_l_per_kwh) * float(dg.co2_per_liter_kg)
 
-    if ac_bus is None or (grid_factor == 0.0 and dg_factor == 0.0):
+    gas_source = groups.get("gas_supply")
+    gas_bus = groups.get("gas_bus")
+    gas_factor = 0.0
+    if gas_source is not None and comps.gas_supply is not None:
+        gas_factor = float(comps.gas_supply.co2_per_kwh_th)
+
+    if ac_bus is None or (grid_factor == 0.0 and dg_factor == 0.0 and gas_factor == 0.0):
         log.warning("Cannot inject max_total_emissions_kg: no emitting source found; skipping")
         return
 
@@ -329,6 +338,8 @@ def _inject_max_emissions(
             terms.append(grid_factor * pyo.quicksum(m.flow[grid_import, ac_bus, t] for t in T))
         if diesel is not None and dg_factor > 0.0:
             terms.append(dg_factor * pyo.quicksum(m.flow[diesel, ac_bus, t] for t in T))
+        if gas_factor > 0.0:
+            terms.append(gas_factor * pyo.quicksum(m.flow[gas_source, gas_bus, t] for t in T))
         return pyo.quicksum(terms) <= epsilon
 
     model.add_component("samba_max_emissions", pyo.Constraint(rule=_emissions_rule))

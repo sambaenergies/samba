@@ -66,6 +66,35 @@ characters replaced by underscores.
 
 All monetary values are in the scenario's `project.currency`.
 
+### Energy totals, LPSP, LCOE and LEM
+
+Energy is in kWh per year on the AC bus, emissions in kg per year:
+
+| Quantity | Definition |
+|---|---|
+| Electricity demand | base load + heat pump electricity (heating, cooling, standby) + EV charging − EV discharge |
+| `total_unmet_load` | electricity demand that was not supplied |
+| `total_load_served` | electricity demand − `total_unmet_load` |
+| `lpsp` | `total_unmet_load` / electricity demand |
+| `lcoe` | `npc` × `crf` / `total_load_served` |
+| `total_emissions_kg` | CO₂ from grid imports, diesel and gas |
+| `lem` | `total_emissions_kg` / `total_load_served` |
+| `renewable_fraction` | (PV + wind generation) × inverter efficiency / (the same + diesel generation + grid imports) |
+| `thermal_lpsp_heating`, `thermal_lpsp_cooling` | unmet heat (or cooling) / heating (or cooling) demand, in kWh_th |
+
+- EV charging counts with its losses. V2G discharge is subtracted because it either
+  covers demand that is already counted or is exported.
+- Curtailed energy and stationary battery losses are not load served. Neither is sold
+  energy: its revenue already lowers `npc`, so dividing by it as well would credit it twice.
+- `lem` gives no credit for sold energy: the emissions of electricity that is generated or
+  bought and then exported stay in the total.
+- `renewable_fraction` is a share of supply, not of load: renewable energy that is
+  exported or curtailed counts.
+- `lcoe` and `lem` are 0 when no electricity is served, which means undefined, not free.
+- On sites with heating or cooling, `npc` includes the thermal equipment and any gas,
+  but the denominator is electricity only. Where gas supplies much of the heat, `lcoe`
+  is then not a price of electricity: compare `npc` between designs instead.
+
 ---
 
 ## `sizing.csv`
@@ -155,4 +184,6 @@ diesel only.
 
 The results contract follows the scenario schema version. Breaking changes (new
 required fields, renamed fields, changed units) require a schema version bump. The
-`metadata.json` `samba_version` field allows consumers to detect version mismatches.
+`metadata.json` `samba_version` field allows consumers to detect version mismatches. The
+`kpi_contract_version` field in `kpis.json` changes its major number when a KPI is removed or
+redefined.

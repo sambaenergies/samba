@@ -343,11 +343,13 @@ Where:
 
 $$LCOE = \frac{CRF \cdot NPC}{E_{tot}}$$
 
-Where $CRF = \frac{ir \cdot (1+ir)^n}{(1+ir)^n - 1}$ and $E_{tot} = \sum(E_{load} - E_{ns} + P_{sell})$.
+Where $CRF = \frac{ir \cdot (1+ir)^n}{(1+ir)^n - 1}$ and $E_{tot} = \sum(E_{load} + E_{hp} + E_{ev,ch} - E_{ev,dch} - E_{ns})$ is all electricity served to the site. Sold energy is not included: its revenue already lowers $NPC$, so dividing by it as well would credit it twice.
 
 ### Levelized Emissions (LEM)
 
-$$LEM = \frac{DG_{emissions} + Grid_{emissions}}{\sum(E_{load} - E_{ns} + P_{sell})}$$
+$$LEM = \frac{DG_{emissions} + Grid_{emissions} + Gas_{emissions}}{E_{tot}}$$
+
+Exported energy earns no emissions credit: what was emitted to supply it stays in the total.
 
 ### Discount Rate
 

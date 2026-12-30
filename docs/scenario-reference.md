@@ -423,7 +423,8 @@ When `type: cost_and_emissions` the LP minimises:
 NPC  +  emissions_weight × total_emissions_kg
 ```
 
-where `total_emissions_kg` is computed from `diesel_generator.co2_per_liter_kg` (default 2.29 kg/L).
+where `total_emissions_kg` covers grid imports (`grid.emission_factor_kg_per_kwh`), diesel
+(`diesel_generator.co2_per_liter_kg`) and gas (`gas_supply.co2_per_kwh_th`).
 
 > **Pareto front caveat.** The `samba pareto` command sweeps `emissions_weight`
 > to trace a cost-vs-emissions front. This is the **weighted-sum** method: it
@@ -707,8 +708,8 @@ The following KPI fields are added to `kpis.json` when thermal components are pr
 | `annual_gas_co2_kg` | kg | Annual gas CO₂ emissions |
 | `gas_boiler_npc` | $ | Net present cost of gas boiler component |
 | `gas_boiler_capex` | $ | Capital cost of gas boiler installation |
-| `thermal_lpsp_heating` | fraction | Fraction of heating hours with unmet demand |
-| `thermal_lpsp_cooling` | fraction | Fraction of cooling hours with unmet demand |
+| `thermal_lpsp_heating` | fraction | Fraction of heating demand that was not met |
+| `thermal_lpsp_cooling` | fraction | Fraction of cooling demand that was not met |
 
 ---
 
@@ -804,7 +805,7 @@ KPIs: `annual_throughput_cycles`, `battery_eol_year`.
 ### `constraints.max_total_emissions_kg`
 
 Hard cap on annual CO₂ (the basis of the epsilon-constraint Pareto method). Caps
-the LP-expressible emissions (grid + diesel fuel slope). Sweep it with
+the LP-expressible emissions (grid + gas + diesel fuel slope). Sweep it with
 `samba pareto --method epsilon`.
 
 ```yaml

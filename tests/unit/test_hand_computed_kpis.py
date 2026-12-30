@@ -7,13 +7,9 @@ Nothing here is computed with ``samba.economics``: every expected value is built
 from the scenario's own numbers, so an error in the production formulas cannot
 cancel out. The dispatch is synthetic, so no solver is needed.
 
-LCOE and renewable fraction follow the definitions in the code today, which the
-docs do not match:
-
-* LCOE and LEM divide by the load. ``docs/developer/domain-model.md`` also adds the
-  energy sold to the denominator.
-* Renewable fraction is the renewable share of generation plus import, after the
-  inverter. ``docs/api-reference.md`` calls it the fraction of load met.
+The definitions are those in ``docs/developer/results-contract.md``. Load served is
+all electricity demand, including heat pumps and car charging less car discharging,
+minus what was not supplied. It does not include energy sold.
 
 The second case, further down, covers price escalation, wind, a gas boiler,
 battery degradation, a heat pump and a car that also feeds the grid. In the first, the
@@ -254,21 +250,14 @@ def test_cashflow_table_matches_hand_calculation(
 _OUTAGE = 4.0 * (_HOUR == 4)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#135: demand is counted as load served"
-)
 def test_lpsp_is_unmet_over_demand() -> None:
     assert _first_case(_OUTAGE)[0]["lpsp"] == pytest.approx(4 / 96, abs=1e-6)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#135: demand is counted as load served"
-)
 def test_lcoe_divides_by_load_served() -> None:
     kpis, _ = _first_case(_OUTAGE)
     npc = _NPC - 365 * 4 * 0.30 * _PWF
-    if kpis["npc"] != pytest.approx(npc, rel=1e-6):
-        pytest.fail("NPC is wrong, so this says nothing about the LCOE denominator")
+    assert kpis["npc"] == pytest.approx(npc, rel=1e-6)
     assert kpis["lcoe"] == pytest.approx(npc / _PWF / (365 * 92), rel=1e-5)
 
 
@@ -288,9 +277,6 @@ def test_lcoe_divides_by_load_served() -> None:
 # top of inflation, from the first year on. The monthly service charge does not.
 # The docs call the escalation rate nominal, which would be lower: #147 is to decide,
 # and may change the NPC and grid cost below.
-#
-# Left out because of known errors: total emissions and LEM (no gas CO2, #136), and
-# load served, LCOE and LPSP (no heat pump or car charging in the demand, #135).
 _WIND = _HOUR < 10
 _BATTERY = (_HOUR >= 10) & (_HOUR < 14)
 _GRID_HOURS = _HOUR >= 14
@@ -409,6 +395,14 @@ _GAS_BILL_A_YEAR = 365 * 48 * 0.04 + 12 * 5
 # Turbines, battery, boiler, car charger, heat pump.
 _SECOND_SALVAGE = 10_000 * 3 / 4 + 7_300 * 1 / 2 + 2_000 * 1 / 3 + 1_200 * 3 / 4 + 900 * 5 / 10
 
+# Per day: 96 kWh of load, 8 for the heat pump, 6 into the car and 4 out of it. The 4
+# kWh of load at hour 23 are not served.
+_DEMAND = 96 + 8 + 6 - 4
+_SERVED = _DEMAND - 4
+
+# Per year: grid import at 0.4 kg/kWh and 48 kWh of gas a day at 0.2.
+_SECOND_CO2 = 365 * (_IMPORT * 0.4 + 48 * 0.2)
+
 _EXPECTED_SECOND = {
     "npc": _SECOND_NPC,
     "gas_boiler_npc": _GAS_COST,
@@ -423,7 +417,12 @@ _EXPECTED_SECOND = {
     "total_grid_cost_net": _SECOND_GRID,
     # Level yearly payment for everything but capital, gas included.
     "operating_cost": _SECOND_OM_A_YEAR + _GAS_BILL_A_YEAR + _SECOND_GRID / _PWF,
+    "total_load_served": 365 * _SERVED,
+    "lcoe": _SECOND_NPC / _PWF / (365 * _SERVED),
+    "lpsp": 4 / _DEMAND,
     "annual_gas_co2_kg": 365 * 48 * 0.2,
+    "total_emissions_kg": _SECOND_CO2,
+    "lem": _SECOND_CO2 / (365 * _SERVED),
     "battery_eol_year": 2,
     "annual_throughput_cycles": 100.0,
     "ev_v2g_revenue": 365 * 4 * 0.25,

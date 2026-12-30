@@ -7,7 +7,7 @@
   "notes": "annual_heat_produced = 5 kW x 8760 h = 43800 kWh_th. mean_cop_heating is set by the SF-climate outdoor temperatures and the physics-based COP model. No PV/battery so pv_kw=battery_kwh=inverter_kw=0.",
   "kpis": {
     "npc": 32644.7029,
-    "lcoe": 0.48667,
+    "lcoe": 0.191082,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 0.0,

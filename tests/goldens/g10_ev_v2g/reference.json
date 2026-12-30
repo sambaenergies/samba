@@ -7,7 +7,7 @@
   "notes": "V2G sell revenue (\u00a38001) dominates NPC yielding negative NPC (-\u00a312048). annual_ev_discharge_kwh >> annual_ev_charge_kwh relative to g09 because V2G cycles the battery aggressively during peak export windows. total_grid_bought is high because EV is charged heavily in off-peak to enable V2G discharge at peak.",
   "kpis": {
     "npc": -12550.8602,
-    "lcoe": -0.308274,
+    "lcoe": -0.108429,
     "pv_kw": 0.0,
     "battery_kwh": 0.0,
     "inverter_kw": 1.0,

@@ -153,9 +153,9 @@ Returned by `samba.run()`. All result data available in memory.
 | Key | Unit | Description |
 |---|---|---|
 | `npc` | `$` | Net Present Cost |
-| `lcoe` | `$/kWh` | Levelised Cost of Energy |
-| `renewable_fraction` | `[0–1]` | Fraction of load met by renewable generation |
-| `lpsp` | `[0–1]` | Loss of Power Supply Probability |
+| `lcoe` | `$/kWh` | Levelised Cost of Energy, per kWh of all electricity served. See [definitions](developer/results-contract.md#energy-totals-lpsp-lcoe-and-lem). |
+| `renewable_fraction` | `[0–1]` | Renewable share of supply: renewable generation / (renewable + diesel generation + grid imports). Exported and curtailed energy counts |
+| `lpsp` | `[0–1]` | Loss of Power Supply Probability: unmet / demanded electricity |
 | `total_pv_generation` | `kWh` | Annual PV generation |
 | `dg_fuel_consumption_liters` | `L` | Annual diesel fuel consumption |
 | `grid_annual_bought_kwh` | `kWh` | Annual energy purchased from grid |

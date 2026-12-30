@@ -16,6 +16,8 @@ are listed for history without comparison links.
   `SolverConfig.milp_time_limit_s` and `milp_mip_gap` default to `None`, which means
   "use the general value". They now apply only to models with integer or binary
   variables: to limit any other model from Python, set `time_limit_s`.
+- The KPI contract version is now 3.0. The fields are the same, but LPSP, LCOE, LEM,
+  `total_load_served` and total emissions are not comparable with older runs.
 
 ### Fixed
 
@@ -55,6 +57,13 @@ are listed for history without comparison links.
 - The cashflow table and `operating_cost` now include gas, and the table follows grid
   price escalation, so the discounted table adds up to NPC.
 - The Pareto CSV has size columns for heat pumps, thermal storage and EV chargers.
+- LPSP, electrical and thermal, is now unmet demand divided by total demand. LCOE and
+  LEM now divide by all electricity served, including heat pumps and EVs, so they
+  change on sites with either, or with unmet load. NPC and component sizes do not change.
+- Gas boiler CO2 now counts in total emissions, LEM and `max_total_emissions_kg`. A
+  scenario with gas and an emissions cap can give a different design.
+- `samba pareto` ranks points on cost and total emissions, not emissions per kWh, and
+  no longer marks identical points as dominated.
 
 ## [6.0.1] - 2026-12-29
 
