@@ -1,7 +1,7 @@
 # API Reference
 
 This page documents the public Python API. All symbols listed here are part of the
-**stable public interface** (current release v5.3.0). Internal functions and classes
+**stable public interface** (current release v6.1.0). Internal functions and classes
 (those not listed here) may change without notice.
 
 ---
