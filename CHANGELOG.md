@@ -68,8 +68,9 @@ part of their input was ignored. Each error names the field and says what to cha
   `run_pareto_sweep_epsilon()`.
 - For a finished run whose scenario is now rejected, `load_result(...).scenario` raises a
   validation error. `scenario_raw` and the results still load.
-- `CONTRACT_VERSION` is now 1.1: the scenario schema lists the allowed `schema_version`
-  and `template_name` values and the bundled turbines.
+- `CONTRACT_VERSION` is now 2.0: `renewable_fraction` has a new meaning, the KPI summary
+  always has `renewable_fraction_with_sales`, and the scenario schema lists the allowed
+  `schema_version` and `template_name` values and the bundled turbines.
 
 ### Added
 

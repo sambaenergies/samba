@@ -130,7 +130,7 @@ Three independent versions, defined authoritatively in
 |---|---|---|
 | **samba-core** SemVer (e.g. `5.3.1`) | `samba/_version.py` | any released code change; display-only on `/health`, never key compatibility off it |
 | **API version** (`API_VERSION`, e.g. `1.0.0`) | `_contract.py` → FastAPI `info.version` | the HTTP surface changes (routes / request-response shapes / status codes); major matches the `/api/vN` namespace |
-| **Contract version** (`CONTRACT_VERSION`, e.g. `1.1`) | `_contract.py` | the published contract bundle (openapi + schemas) changes in a way consumers must track |
+| **Contract version** (`CONTRACT_VERSION`, e.g. `2.0`) | `_contract.py` | the published contract bundle (openapi + schemas) changes in a way consumers must track |
 | OpenAPI spec (`3.1.0`) | owned by FastAPI | — (not configured here) |
 
 ### Where the release version lives
