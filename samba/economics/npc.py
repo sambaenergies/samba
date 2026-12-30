@@ -20,13 +20,19 @@ formulas follow standard techno-economic conventions (e.g. HOMER Pro):
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    from samba.scenario.models import Project
 
 __all__ = [
     "real_discount_rate",
     "present_worth_factor",
     "single_payment_pv",
     "escalated_present_worth_factor",
+    "grid_price_factor",
 ]
 
 
@@ -124,8 +130,8 @@ def single_payment_pv(r: float, t: int) -> float:
 def escalated_present_worth_factor(r_real: float, escalation_rate: float, n: int) -> float:
     """Present-worth factor for a uniform series whose annual cost escalates.
 
-    Each year *t* the cost is multiplied by ''(1 + escalation_rate)^t'' relative
-    to year-1.  The series is then discounted at *r_real*.
+    In year *t* the cost is ``(1 + escalation_rate)^t`` times its value at today's
+    prices, so year 1 already carries one step.  The series is then discounted at *r_real*.
 
     When *escalation_rate* is 0 this reduces to :func:'present_worth_factor'.
 
@@ -134,7 +140,7 @@ def escalated_present_worth_factor(r_real: float, escalation_rate: float, n: int
     r_real:
         Real annual discount rate (decimal fraction).
     escalation_rate:
-        Annual price escalation rate (decimal fraction; e.g. 0.02 = 2 %/yr).
+        Annual price escalation above inflation (decimal fraction; e.g. 0.02 = 2 %/yr).
     n:
         Project lifetime in years.
 
@@ -149,3 +155,19 @@ def escalated_present_worth_factor(r_real: float, escalation_rate: float, n: int
         return present_worth_factor(r_real, n)
     t = np.arange(1, n + 1, dtype=np.float64)
     return float(np.sum((1.0 + escalation_rate) ** t / (1.0 + r_real) ** t))
+
+
+def grid_price_factor(project: Project) -> float:
+    """Return the factor that levels escalating grid prices for the optimiser.
+
+    The optimiser sees one representative year.  Multiplying today's grid prices by
+    the present worth of the escalating series over that of a flat one makes that
+    year carry the average weight the prices have in the NPC.  It is exactly 1 when
+    ``grid_escalation_rate`` is 0.
+    """
+    escalation = project.grid_escalation_rate
+    if escalation == 0.0:
+        return 1.0
+    r_real = real_discount_rate(project.discount_rate_nominal, project.inflation_rate)
+    n = project.lifetime_years
+    return escalated_present_worth_factor(r_real, escalation, n) / present_worth_factor(r_real, n)

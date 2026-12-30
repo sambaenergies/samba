@@ -23,6 +23,14 @@ are listed for history without comparison links.
   already did. Designs that set these costs can get smaller, and their results change.
   Reported NPC can rise where the optimiser still leaves out a cost, mainly the fuel a
   diesel generator uses just by running (see the known limitations).
+- Sizing now accounts for `grid_escalation_rate`, as the report already did. Designs
+  change, usually towards more PV and storage, in scenarios that set it. Nothing changes
+  where it is 0, the default.
+- `grid_escalation_rate` is documented as what it always was: the rise in grid prices
+  above inflation. The docs called it nominal. If you entered a market forecast, convert
+  it: `(1 + forecast) / (1 + inflation_rate) - 1`.
+- `grid_escalation_rate` must now be above -1 and below 0.5. `4`, meant as 4%, was
+  accepted; write `0.04`.
 
 Some scenarios that used to run are now rejected, because their results were wrong or
 part of their input was ignored. Each error names the field and says what to change.

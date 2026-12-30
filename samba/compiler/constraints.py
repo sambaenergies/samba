@@ -236,6 +236,7 @@ def _inject_demand_charge(
     """
     import pyomo.environ as pyo
 
+    from samba.economics.npc import grid_price_factor
     from samba.tariff.demand import hour_month_index
 
     dc = scenario.tariff.demand_charge
@@ -269,9 +270,10 @@ def _inject_demand_charge(
         pyo.Constraint(model.TIMESTEPS, rule=_peak_rule),
     )
 
-    rate = dc.rate_per_kw_month
+    # Level price escalation over the project life, as the report's NPC does.
+    rate = dc.rate_per_kw_month * grid_price_factor(scenario.project)
     model.objective.expr += rate * pyo.quicksum(peak_var[m] for m in range(12))
-    log.info("Injected demand charge: %.2f $/kW-month (LP peak-shaving)", rate)
+    log.info("Injected demand charge: %.2f $/kW-month (LP peak-shaving)", dc.rate_per_kw_month)
 
 
 def _inject_max_emissions(

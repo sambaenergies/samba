@@ -196,6 +196,14 @@ RECONCILED: dict[str, dict[str, Any]] = {
     ),
 }
 
+# Grid prices that rise by a rate above inflation, over the whole project life.
+ESCALATION_RATES = [-0.01, 0.0, 0.02, 0.04]
+ESCALATING: dict[str, dict[str, Any]] = {
+    "energy": _case({"grid": _GRID, "pv": _FIXED_PV, "battery": _FIXED_BATTERY}),
+    "demand_charge": RECONCILED["demand_charge"],
+    "sized_components": RECONCILED["sized_pv_battery_inverter"],
+}
+
 KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
     "sized_thermal_storage_opex": (
         "yearly O&M of a sized tank is reported but the solver does not weigh it",
@@ -219,10 +227,6 @@ KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
     "endogenous_tiers": (
         "the bill uses tiers from the base load, not from the solved imports",
         _case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED),
-    ),
-    "grid_price_escalation": (
-        "escalation is applied only in the report",
-        _case({"grid": _GRID}, project={"grid_escalation_rate": 0.03}),
     ),
 }
 
@@ -350,6 +354,26 @@ def test_wind_fleet_running_costs_are_counted_once(tmp_path: Path) -> None:
 @pytest.mark.parametrize("name", RECONCILED)
 def test_reported_cost_equals_objective(name: str, tmp_path: Path) -> None:
     _assert_reconciled(RECONCILED[name], tmp_path)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("rate", ESCALATION_RATES)
+@pytest.mark.parametrize("name", ESCALATING)
+def test_escalating_grid_prices_reconcile(name: str, rate: float, tmp_path: Path) -> None:
+    case = ESCALATING[name] | {"project": {"grid_escalation_rate": rate}}
+    _assert_reconciled(case, tmp_path)
+
+
+@skip_no_solver
+def test_tier_prices_escalate(tmp_path: Path) -> None:
+    # The report does not match the tiers even at a flat price (#132), so compare the
+    # solver's cost with itself: buying the same energy must cost k times as much.
+    flat, *_ = _solve(_case({"grid": _GRID}, _TIERED), tmp_path)
+    rising, *_ = _solve(_case({"grid": _GRID}, _TIERED, {"grid_escalation_rate": 0.04}), tmp_path)
+    discount = 1.02 / 1.08  # one year at 8% nominal and 2% inflation
+    years = range(1, _LIFETIME + 1)
+    k = sum((1.04 * discount) ** t for t in years) / sum(discount**t for t in years)
+    assert rising == pytest.approx(k * flat, rel=1e-6)
 
 
 @skip_no_solver

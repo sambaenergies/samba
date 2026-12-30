@@ -77,9 +77,9 @@ class Project(BaseModel):
     budget: float | None = None  # hard capital-budget limit; same currency as costs
     currency: str = "USD"  # display label only
     capex_year: int = 0  # year of initial investment
-    # annual rate at which grid electricity prices escalate
-    # (e.g. 0.02 = 2 %/yr); 0 = no escalation
-    grid_escalation_rate: float = 0.0
+    # annual rise in grid electricity prices above inflation
+    # (e.g. 0.02 = 2 %/yr); 0 = prices keep pace with inflation
+    grid_escalation_rate: float = 0.0  # > -1 and < 0.5
 
     @model_validator(mode="after")
     def _check_rates(self) -> Project:
@@ -89,6 +89,11 @@ class Project(BaseModel):
             raise ValueError("inflation_rate must be in [0, 1]")
         if not (0.0 <= self.re_incentive_rate < 1.0):
             raise ValueError("re_incentive_rate must be in [0, 1)")
+        if not (-1.0 < self.grid_escalation_rate < 0.5):
+            raise ValueError(
+                "grid_escalation_rate must be above -1 and below 0.5, got "
+                f"{self.grid_escalation_rate:g}. It is a fraction: write 4% as 0.04"
+            )
         if self.budget is not None and self.budget <= 0.0:
             raise ValueError("budget must be > 0 when specified")
         if self.lifetime_years < 1 or self.lifetime_years > 40:

@@ -54,7 +54,7 @@ project:
   discount_rate_nominal: 0.045  # float in [0, 1]; nominal annual discount rate
   inflation_rate: 0.02          # float in [0, 1]; annual inflation rate
   re_incentive_rate: 0.0        # float in [0, 1); ITC applied to PV + battery capex
-  grid_escalation_rate: 0.0     # float in [0, 1]; annual grid price escalation (0 = none)
+  grid_escalation_rate: 0.0     # float in (-1, 0.5); yearly rise in grid prices above inflation; 4% is 0.04
   budget: null                  # float > 0 or null; hard capital budget limit [$]
   currency: "USD"               # string; display label only
   capex_year: 0                 # int >= 0; year index when initial investment occurs
@@ -68,10 +68,26 @@ project:
 | `discount_rate_nominal` | 0.045 | Nominal (not real). Real rate ≈ nominal − inflation. |
 | `inflation_rate` | 0.02 | — |
 | `re_incentive_rate` | 0.0 | Applied to PV + battery capex at year 0. |
-| `grid_escalation_rate` | 0.0 | A typical value is 2%/yr (`0.02`). |
+| `grid_escalation_rate` | 0.0 | Yearly rise in buying prices, selling prices and demand charges **above inflation**. 0 = prices keep pace with inflation. The service charge does not escalate. See [below](#grid-price-escalation). |
 | `budget` | null | Null = unconstrained. |
 | `currency` | `"USD"` | Display only. |
 | `capex_year` | 0 | — |
+
+### Grid price escalation
+
+`grid_escalation_rate` comes on top of `inflation_rate`. Published forecasts usually
+include inflation, so convert them first:
+
+```text
+grid_escalation_rate = (1 + forecast) / (1 + inflation_rate) - 1
+```
+
+For example, a forecast of 4% a year with 2.5% inflation gives
+`1.04 / 1.025 - 1 = 0.0146`. Entering `0.04` instead would model prices that rise
+6.6% a year. A forecast below inflation gives a negative rate, which is allowed.
+
+The rate affects both the component sizes and the NPC. Selling prices rise with buying
+prices, so on sites that can export, a high rate can favour a large PV system built to sell.
 
 ---
 

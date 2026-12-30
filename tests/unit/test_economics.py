@@ -532,6 +532,50 @@ class TestComputeKpis:
             assert row["salvage"] == 0.0
         # year 25 may or may not have salvage depending on lifetime alignment
 
+    @pytest.mark.parametrize("rate", [-0.01, 0.0, 0.02, 0.04])
+    def test_discounted_cashflow_equals_npc(self, rate: float) -> None:
+        """With replacements, salvage, an incentive, diesel, grid and a demand charge."""
+        from samba.economics.cashflow import build_economics
+        from samba.scenario.models import DemandCharge, Grid
+
+        base = _make_scenario(re_incentive_rate=0.3, dg_capacity_kw=5.0)
+        scenario = base.model_copy(
+            update={
+                "project": base.project.model_copy(update={"grid_escalation_rate": rate}),
+                "components": base.components.model_copy(
+                    update={"grid": Grid(capacity_kw=20.0, capex=1000.0, opex_yr=50.0)}
+                ),
+                "tariff": base.tariff.model_copy(
+                    update={"demand_charge": DemandCharge(rate_per_kw_month=10.0)}
+                ),
+            }
+        )
+        tariff = _tariff_arrays()
+        tariff.service_charge = np.full(12, 20.0)
+        econ = build_economics(
+            scenario,
+            _dispatch_result(
+                {"pv_kw": 10.0, "battery_kwh": 20.0, "inverter_kw": 8.0},
+                grid_buy=np.full(8760, 3.0),
+                grid_sell=np.full(8760, 1.0),
+                dg_gen=np.full(8760, 0.5),
+            ),
+            tariff,
+        )
+        rows = econ["cashflow_annual"]
+        assert sum(row["replacement"] for row in rows) > 0
+        assert rows[-1]["salvage"] > 0
+        assert econ["investment"]["re_incentive_applied"] < 0
+
+        # 3 kWh/h at 0.15 bought and 1 at 0.05 sold, 3 kW peak at 10 a month, service 240.
+        grid_today = 8760 * (3 * 0.15 - 0.05) + 360
+        assert rows[2]["grid_net"] == pytest.approx(grid_today * (1 + rate) ** 2 + 240)
+
+        # The same sum as the UI's cumulative NPV chart; the stored rate has six decimals.
+        r = econ["discount_rate_real"]
+        discounted = sum(row["total"] / (1 + r) ** row["year"] for row in rows)
+        assert discounted == pytest.approx(econ["npc"], rel=2e-5)
+
 
 # ===========================================================================
 # Energy totals behind LPSP, LCOE and LEM
