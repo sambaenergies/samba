@@ -602,7 +602,8 @@ class TestFormatting:
             (
                 "epsilon",
                 0.0,
-                "1 of 2 points failed or had no usable design. 2 of 4 points were not run: the sweep needs both",
+                "1 of 2 points failed or had no usable design. "
+                "2 of 4 points were not run: the sweep needs both end points.",
             ),
             # equal end points: nothing in between to run
             ("epsilon", None, "2 of 4 points were not run: the cheapest design found already has"),
