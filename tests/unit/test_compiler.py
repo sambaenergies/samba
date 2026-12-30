@@ -25,6 +25,7 @@ from samba.compiler.builders import (
     calc_wind_power_kw,
     get_turbine_rated_kw,
 )
+from samba.scenario import ScenarioValidationError
 from samba.scenario.models import Project, Scenario
 from samba.tariff import TariffArrays
 from samba.weather import stub_weather as _stub_weather
@@ -132,7 +133,7 @@ class TestCrf:
         project = Project(
             name="t", lifetime_years=5, discount_rate_nominal=0.08, re_incentive_rate=0.5
         )
-        with pytest.raises(ValueError, match="re_incentive_rate = 0.5 pays more"):
+        with pytest.raises(ScenarioValidationError, match="re_incentive_rate = 0.5 pays more"):
             ep_costs_with_incentive(1_000, 0, 30, project)
 
     def test_ep_costs_zero_rate(self) -> None:

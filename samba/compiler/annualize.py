@@ -129,7 +129,7 @@ def ep_costs_with_incentive(
 
     Raises
     ------
-    ValueError
+    ScenarioValidationError
         If the incentive is worth more than the unit costs, so that the solver would
         build without limit.
     """
@@ -137,7 +137,9 @@ def ep_costs_with_incentive(
     incentive = capex * project.re_incentive_rate * crf(rate, project.lifetime_years)
     cost = ep_costs(capex, rate, lifetime_years) + opex_per_year - incentive
     if cost < 0.0:
-        raise ValueError(
+        from samba.scenario import ScenarioValidationError
+
+        raise ScenarioValidationError(
             f"project.re_incentive_rate = {project.re_incentive_rate:g} pays more than PV or "
             f"battery with a lifetime of {lifetime_years} years costs over a project of "
             f"{project.lifetime_years} years, so its size has no limit. Lower the incentive, "

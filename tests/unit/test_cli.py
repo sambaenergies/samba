@@ -18,6 +18,7 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import typer
 import yaml
@@ -552,6 +553,36 @@ class TestFormatting:
 
         print_success(RunResult(run_dir=Path("run"), metadata={"warning": warning}), Path("run"))
         assert ("reached its time limit" in capsys.readouterr().out) is (warning is not None)
+
+    @staticmethod
+    def _base_scenario_with(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **changes: dict[str, Any]
+    ) -> str:
+        """Write the base example with changed components or project; its data files stay put."""
+        data = yaml.safe_load(BASE_SCENARIO.read_text(encoding="utf-8"))
+        data["project"].update(changes.pop("project"))
+        data["components"].update(changes)
+        path = tmp_path / "scenario.yaml"
+        path.write_text(yaml.dump(data), encoding="utf-8")
+        ones = np.ones(8760)
+        monkeypatch.setattr(
+            "samba_cli.handlers._resolve_arrays_or_exit", lambda *_a: (ones, ones, None, None)
+        )
+        return str(path)
+
+    def test_run_blames_the_scenario_for_an_incentive_above_the_cost(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = self._base_scenario_with(
+            tmp_path,
+            monkeypatch,
+            project={"re_incentive_rate": 0.5, "lifetime_years": 5},
+            pv={"capex_per_kw": 1000.0, "lifetime_years": 40},
+        )
+        result = runner.invoke(app, ["run", path, "-o", str(tmp_path / "out")])
+        assert result.exit_code == 1, result.output
+        assert "Scenario validation error" in result.output
+        assert "re_incentive_rate" in result.output
 
     @pytest.mark.parametrize("out_of_time", [True, False])
     def test_pareto_marks_points_that_ran_out_of_time(

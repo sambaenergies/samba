@@ -119,6 +119,7 @@ def run_command(
     )
 
     import samba
+    from samba.scenario import ScenarioValidationError
 
     try:
         with Progress(
@@ -160,6 +161,8 @@ def run_command(
             f"{exc}\n\nIncrease --time-limit or simplify the scenario.",
             exit_code=2,
         )
+    except ScenarioValidationError as exc:
+        _raise_cli_error("Scenario validation error", str(exc), exit_code=1)
     except ValueError as exc:
         _raise_cli_error("Data pipeline error", str(exc), exit_code=3)
     except Exception as exc:  # noqa: BLE001
