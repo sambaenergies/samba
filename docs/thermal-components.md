@@ -358,7 +358,8 @@ $$
 
 and analogously for cooling.
 
-Set `constraints.thermal_lpsp_max` to enforce a hard reliability limit:
+`constraints.thermal_lpsp_max` is a hard limit when `min_renewable_fraction` is set. Without it
+the limit has no effect (#129):
 
 ```yaml
 constraints:

@@ -121,20 +121,24 @@ Yearly energy on the AC bus:
 | `renewable_fraction` | 1 − (grid imports + diesel generation) / electricity served |
 | `renewable_fraction_with_sales` | 1 − (grid imports + diesel generation) / (electricity served + energy sold) |
 
-Electricity served is the base load, heat pump electricity and EV charging, less EV
-discharge and unmet load. `constraints.min_renewable_fraction` limits the first KPI, by
-the same definition.
+Electricity served is the base load, heat pump electricity and the charging needed for
+driving, less thermal storage losses and unmet load.
+`constraints.min_renewable_fraction` limits the first KPI, by the same definition.
 
 - **Sold energy** does not raise `renewable_fraction`. It does raise the second KPI, which
   shows how renewable everything the site delivers is, whoever uses it.
 - **Dumped energy** raises neither.
-- **EV charging** counts as use, with its losses. V2G discharge is subtracted, because it
-  covers use that is already counted or is sold.
+- **EV driving** counts with one charge and one discharge loss: energy driven /
+  (`charge_efficiency` × `discharge_efficiency`). Other charging, for V2G or lost in the
+  EV battery, does not count, as with a stationary battery.
+- **Thermal storage losses** do not count either: the heat lost, divided by the heat
+  pump's lowest COP of the year, is subtracted from its electricity.
 - **Unmet load** is not served, so it counts neither for nor against renewables.
 - **Stored energy** is not traced to its origin. All grid and diesel energy counts as not
   renewable, including what is lost in a battery or sold again, so the share can be
   understated but not overstated. Both KPIs stop at 0.
-- **Gas** burned for heat is not electricity and does not count.
+- **Gas** burned for heat is not electricity and does not count, so heating with gas
+  instead of a heat pump can raise the share. See `annual_gas_co2_kg` for its emissions.
 
 Other tools define their renewable fraction in different ways, so check the formula before
 comparing. Runs with a `kpi_contract_version` below 3.0 reported the renewable share of
