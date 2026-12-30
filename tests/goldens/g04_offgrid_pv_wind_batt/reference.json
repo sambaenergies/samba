@@ -4,7 +4,7 @@
   "source": "samba_lp",
   "samba_version": "6.0.0",
   "run_date": "2026-12-29",
-  "notes": "The fixed 10 kW turbine supplies its full hourly profile. The LP sizes PV, battery and inverter around it.",
+  "notes": "The fixed 10 kW turbine supplies its full hourly profile. The LP sizes PV, battery and inverter around it. Rebaselined because the old solve built only 5.18 kW of the 10 kW turbine.",
   "kpis": {
     "npc": 152012.3447,
     "lcoe": 1.560963,
