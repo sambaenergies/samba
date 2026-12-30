@@ -87,7 +87,7 @@ samba validate SCENARIO
 Checks schema compliance, required fields, cross-field constraints, and that the data
 files a run would read exist (load, weather, thermal load, heat pump COP and EV
 presence files). It does not read the files. The weather file is only checked when PV,
-wind, a heat pump or a degree-day thermal load needs it.
+wind, a heat pump without a fixed COP or a degree-day thermal load needs it.
 
 ### Arguments
 

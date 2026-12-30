@@ -548,7 +548,8 @@ battery shifts consumption across tier boundaries.
 ### `load.thermal` — building thermal loads
 
 Specifies hourly heating and cooling demand. Requires a `weather` file for the
-degree-day model (and always for heat-pump COP curves).
+degree-day model and for heat-pump COP curves (`cop_source: "catalog"` or `"dataset"`).
+A run stops with an error if that weather cannot be read.
 
 ```yaml
 load:

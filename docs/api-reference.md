@@ -18,6 +18,8 @@ samba.run(
     pv_per_kwp: np.ndarray | None = None,
     tariff_arrays: TariffArrays | None = None,
     wind_power_kw: np.ndarray | None = None,
+    weather: WeatherData | None = None,
+    scenario_dir: Path | str | None = None,
 ) -> RunResult
 ```
 
@@ -45,6 +47,11 @@ Run the full SAMBA pipeline and return a `RunResult`.
 | `pv_per_kwp` | `np.ndarray \| None` shape `(8760,)` | Normalised PV output [0–1 per kWp]. Required if scenario has PV. |
 | `tariff_arrays` | `TariffArrays \| None` | Pre-resolved tariff arrays. Derived from `scenario.tariff` when `None`. |
 | `wind_power_kw` | `np.ndarray \| None` shape `(8760,)` | Per-turbine hourly wind power [kW]. Required if scenario has a wind turbine. |
+| `weather` | `WeatherData \| None` | Outdoor temperatures for a heat pump without a fixed COP or a degree-day thermal load. Read from `scenario.weather` when `None` and one of them needs it. |
+| `scenario_dir` | `Path \| str \| None` | Directory that relative paths in the scenario start from. Defaults to the directory of the YAML file, or to the working directory for a `Scenario` object. |
+
+`weather` is a `samba.weather.WeatherData`, for example from
+`samba.weather.read_nsrdb_csv(path)`. It does not replace `pv_per_kwp` or `wind_power_kw`.
 
 **Returns:** `RunResult`
 
@@ -52,8 +59,10 @@ Run the full SAMBA pipeline and return a `RunResult`.
 
 | Exception | Condition |
 |---|---|
-| `FileNotFoundError` | `scenario_or_path` does not exist |
+| `FileNotFoundError` | `scenario_or_path` does not exist, or a data file that the run reads does not |
 | `ScenarioValidationError` | YAML fails schema validation |
+| `ValueError` | The weather file, or another data file that the run reads, is malformed |
+| `samba.weather.fetch.WeatherFetchError` | `weather.source` is `nsrdb` and the download fails, for example without an API key |
 | `SolverNotFoundError` | Configured solver is not installed |
 | `InfeasibleError` | Problem is infeasible or unbounded |
 | `SolverTimeLimitError` | Solver hit the time limit before proving an optimal solution. A feasible solution found by then is discarded. |

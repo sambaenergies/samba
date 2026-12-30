@@ -107,7 +107,7 @@ def fetch_weather(
     cache_file = nsrdb_cache_file(latitude, longitude, year, cdir)
 
     if cache_file.exists():
-        log.info("Weather cache hit: %s", cache_file)
+        log.info("Weather for %d read from the cache in %s", year, cdir)
         return read_nsrdb_csv(cache_file)
 
     key = api_key or os.getenv("NREL_API_KEY")
@@ -136,5 +136,5 @@ def fetch_weather(
 
     cdir.mkdir(parents=True, exist_ok=True)
     cache_file.write_text(body, encoding="utf-8")
-    log.info("Cached fetched weather to %s", cache_file)
+    log.info("Weather for %d saved to the cache in %s", year, cdir)
     return read_nsrdb_csv(cache_file)

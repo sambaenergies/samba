@@ -205,8 +205,7 @@ def _solve(request: SolveRequest) -> dict[str, Any]:
         wind_power_kw=wind_power_kw,
         output_dir=request.output_dir,
         config=SolverConfig(solver_name=request.solver, time_limit_s=request.time_limit_s),
-        # Resolve weather + thermal/HP CSV paths relative to the data dir so
-        # degree-day thermal demand is computed (not stubbed to zero).
+        # Relative data file paths start from the data dir.
         scenario_dir=request.data_dir,
     )
 

@@ -42,6 +42,10 @@ part of their input was ignored. Each error names the field and says what to cha
 - Scenario files and API requests must state a known `schema_version`. The API accepted
   others, and the job then failed.
 - An enabled wind turbine must name a bundled model. The error lists them.
+- A heat pump or degree-day load whose weather cannot be read is rejected, and the error
+  names the file or setting. It ran on a constant 20 °C. Python callers without a weather
+  file can pass `weather=` to `samba.run()`, `run_pareto_sweep()` and
+  `run_pareto_sweep_epsilon()`.
 - For a finished run whose scenario is now rejected, `load_result(...).scenario` raises a
   validation error. `scenario_raw` and the results still load.
 - `CONTRACT_VERSION` is now 1.1: the scenario schema lists the allowed `schema_version`
@@ -107,6 +111,9 @@ part of their input was ignored. Each error names the field and says what to cha
   empty. The first value is now used.
 - `load_result(...).scenario` works for a run whose gas tariff has an infinite limit.
   `scenario.json` holds `null` for it, which was refused.
+- Heat pumps and degree-day loads used a constant 20 °C with `weather.source: nsrdb`, and
+  with a `Scenario` object passed without `scenario_dir`. They now use the scenario's
+  weather. Heating, cooling and heat pump results change for these runs.
 
 ## [6.0.1] - 2026-12-29
 
