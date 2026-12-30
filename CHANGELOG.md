@@ -30,6 +30,12 @@ are listed for history without comparison links.
   request fails, and never shows one run's data under another.
 - The UI offers the bundled wind turbines as a list; its old default did not exist.
   A thermal storage capacity entered in the UI is now used.
+- The service no longer reads files outside `SAMBA_DATA_DIR` or writes results outside
+  `SAMBA_RUN_DIR` when a request asks for it. `SAMBA_ALLOW_ANY_PATH` turns the first
+  check off; the desktop app sets it so users can open files from any folder.
+- A relative `ev.presence_csv_path` starts from the scenario file's directory, or from
+  `SAMBA_DATA_DIR` in the service, like every other data file. It started from the
+  working directory.
 
 ## [6.0.1] - 2026-12-29
 

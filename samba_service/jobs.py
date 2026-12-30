@@ -454,7 +454,8 @@ def _run_job(
                 output_dir=(
                     config.run_base_dir / run_dir_name if run_dir_name else config.run_base_dir
                 ),
-                data_dir=config.data_dir,
+                # Absolute, so no path in a request can be taken for a URL or "~".
+                data_dir=config.data_dir.resolve(),
                 solver=config.solver,
                 time_limit_s=config.time_limit_s,
             ),

@@ -52,6 +52,8 @@ impl SambaProcess {
             )
             .env("SAMBA_RUN_DIR", &run_dir)
             .env("SAMBA_DATA_DIR", &data_dir)
+            // The user opens their own files, from any folder.
+            .env("SAMBA_ALLOW_ANY_PATH", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
