@@ -23,8 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import oemof.solph as solph
 
-from samba.compiler.annualize import ep_costs as _ep_costs
-from samba.compiler.annualize import real_discount_rate as _real_rate
+from samba.compiler.annualize import annual_unit_cost
 
 if TYPE_CHECKING:
     from samba.compiler.buses import BusSet
@@ -75,9 +74,8 @@ class ThermalStorageBuilder:
             )
 
         proj = scenario.project
-        r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-        annual_cost = (
-            _ep_costs(ts.capex_per_kwh_th, r_real, ts.lifetime_years) + ts.opex_per_kwh_th_yr
+        annual_cost = annual_unit_cost(
+            ts.capex_per_kwh_th, ts.opex_per_kwh_th_yr, ts.lifetime_years, proj
         )
 
         nodes: list[Any] = []

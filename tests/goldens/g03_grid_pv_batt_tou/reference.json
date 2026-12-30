@@ -6,12 +6,12 @@
   "run_date": "2026-03-03",
   "notes": "Pure-SAMBA LP baseline. min_renewable_fraction=0.50 binds: at most half of the electricity used may come from the grid (2628 of 5256 kWh). Grid power is cheap, so the LP builds the least-cost PV and battery that meet it and no more.",
   "kpis": {
-    "npc": 25434.8177,
+    "npc": 25434.6491,
     "lcoe": 0.261181,
-    "pv_kw": 3.2143,
-    "battery_kwh": 2.6779,
-    "inverter_kw": 1.8883,
-    "annual_pv_kwh": 5347.0622,
+    "pv_kw": 3.2297,
+    "battery_kwh": 2.6687,
+    "inverter_kw": 1.8998,
+    "annual_pv_kwh": 5372.7127,
     "renewable_fraction": 0.5,
     "annual_diesel_l": 0.0,
     "total_emissions_kg": 1051.2

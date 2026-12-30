@@ -3,13 +3,12 @@
 # https://mozilla.org/MPL/2.0/.
 """Public API for the samba.compiler package."""
 
-from samba.compiler.annualize import crf, ep_costs, real_discount_rate
+from samba.compiler.annualize import crf, real_discount_rate
 from samba.compiler.compiler import CompilerInputs, ConfigurationError, compile_energy_system
 from samba.compiler.constraints import ConstraintViolationError, inject_hard_constraints
 
 __all__ = [
     "crf",
-    "ep_costs",
     "real_discount_rate",
     "CompilerInputs",
     "ConfigurationError",

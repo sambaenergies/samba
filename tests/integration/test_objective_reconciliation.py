@@ -10,9 +10,7 @@ for a bill the user never sees. Each case below solves a small system and checks
     objective [$/yr]  ==  NPC x CRF
 
 Costs that are constants to the solver (fixed-capacity capex, fixed O&M, monthly
-service charges) are left at zero or subtracted explicitly. Sized components
-live as long as the project or a whole fraction of it, so annuity-versus-salvage
-differences do not enter.
+service charges) are left at zero or subtracted explicitly.
 
 ``KNOWN_MISMATCHES`` lists features that are priced differently today. They are
 strict expected failures: fixing one makes its test fail until it is moved to
@@ -208,6 +206,9 @@ RECONCILED: dict[str, dict[str, Any]] = {
     ),
 }
 
+# Project and component lifetimes [years] that leave some of the component's life unused.
+LIFETIMES = [(10, 25), (20, 25), (20, 7), (25, 10)]
+
 # Grid prices that rise by a rate above inflation, over the whole project life.
 ESCALATION_RATES = [-0.01, 0.0, 0.02, 0.04]
 ESCALATING: dict[str, dict[str, Any]] = {
@@ -279,11 +280,13 @@ def _solve(
     return float(results.solver.objective), kpis, economics, sizing
 
 
-def _assert_reconciled(case: dict[str, Any], tmp_path: Path) -> None:
+def _assert_reconciled(case: dict[str, Any], tmp_path: Path, built: tuple[str, ...] = ()) -> None:
     from samba.compiler.annualize import crf, real_discount_rate
 
-    objective, _, economics, _ = _solve(case, tmp_path)
-    reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
+    objective, _, economics, sizing = _solve(case, tmp_path)
+    assert set(built) <= set(sizing["component"])
+    years = case["project"].get("lifetime_years", _LIFETIME)
+    reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), years)
     assert reported == pytest.approx(objective, rel=1e-5, abs=0.01)
 
 
@@ -359,6 +362,38 @@ def test_reported_cost_equals_objective(name: str, tmp_path: Path) -> None:
 def test_escalating_grid_prices_reconcile(name: str, rate: float, tmp_path: Path) -> None:
     case = ESCALATING[name] | {"project": {"grid_escalation_rate": rate}}
     _assert_reconciled(case, tmp_path)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("incentive", [0.0, 0.3])
+@pytest.mark.parametrize(("project", "component"), LIFETIMES)
+def test_any_lifetime_reconciles(
+    project: int, component: int, incentive: float, tmp_path: Path
+) -> None:
+    life = {"lifetime_years": component}
+    components = {
+        "grid": _GRID,
+        "pv": _SIZED_PV | life,
+        "battery": _SIZED_BATTERY | life,
+        "inverter": _SIZED_INVERTER | life,
+        "heat_pump": _HEAT_PUMP,
+        "thermal_storage": _SIZED_TANK | life,
+    }
+    terms = {"lifetime_years": project, "re_incentive_rate": incentive}
+    case = _case(components, _NIGHT_RATE, terms)
+    _assert_reconciled(case, tmp_path, built=("pv", "battery_energy", "thermal_storage_heating"))
+
+
+@skip_no_solver
+def test_mixed_lifetimes_reconcile(tmp_path: Path) -> None:
+    components = {
+        "grid": _GRID,
+        "pv": _SIZED_PV | {"lifetime_years": 25},
+        "battery": _SIZED_BATTERY | {"lifetime_years": 7},
+        "inverter": _SIZED_INVERTER | {"lifetime_years": 15},
+    }
+    case = _case(components, _NIGHT_RATE, {"re_incentive_rate": 0.3})
+    _assert_reconciled(case, tmp_path, built=("pv", "battery_energy", "inverter"))
 
 
 @skip_no_solver

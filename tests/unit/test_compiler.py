@@ -14,9 +14,8 @@ from samba.compiler import (
     ConfigurationError,
     compile_energy_system,
     crf,
-    ep_costs,
 )
-from samba.compiler.annualize import ep_costs_with_incentive
+from samba.compiler.annualize import annual_unit_cost
 from samba.compiler.builders import (
     BatteryBuilder,
     GridBuilder,
@@ -116,28 +115,52 @@ class TestCrf:
         for n in [1, 5, 20, 40]:
             assert crf(0.0, n) == pytest.approx(1.0 / n)
 
-    def test_ep_costs_equals_capex_times_crf(self) -> None:
-        assert ep_costs(10_000, 0.08, 25) == pytest.approx(10_000 * crf(0.08, 25))
 
-    @pytest.mark.parametrize("lifetime", [5, 10, 15, 20, 30])
-    def test_incentive_is_paid_once(self, lifetime: int) -> None:
-        """30% of 1,000 now, whatever the lifetime, and O&M in full."""
-        project = Project(name="t", lifetime_years=20, discount_rate_nominal=0.08)
-        with_incentive = project.model_copy(update={"re_incentive_rate": 0.3})
-        full = ep_costs_with_incentive(1_000, 7, lifetime, project)
-        assert full == pytest.approx(1_000 * crf(0.08, lifetime) + 7)
-        saved = full - ep_costs_with_incentive(1_000, 7, lifetime, with_incentive)
-        assert saved * sum(1 / 1.08**t for t in range(1, 21)) == pytest.approx(300)
+class TestAnnualUnitCost:
+    # 1,000 a unit and 7 of O&M a year, over 20 years at 8%
+    @pytest.mark.parametrize(
+        ("lifetime", "npv"),
+        [
+            (20, 1_000),
+            (10, 1_000 + 1_000 / 1.08**10),
+            # the third battery has 1 of its 7 years left
+            (7, 1_000 + 1_000 / 1.08**7 + 1_000 / 1.08**14 - 1_000 / 7 / 1.08**20),
+            (25, 1_000 - 200 / 1.08**20),
+        ],
+    )
+    def test_equals_what_the_report_charges(self, lifetime: int, npv: float) -> None:
+        project = Project(
+            name="t", lifetime_years=20, discount_rate_nominal=0.08, re_incentive_rate=0.3
+        )
+        years = sum(1 / 1.08**t for t in range(1, 21))
+        assert annual_unit_cost(1_000, 7, lifetime, project) == pytest.approx(npv / years + 7)
+        with_incentive = annual_unit_cost(1_000, 7, lifetime, project, incentive=True)
+        assert with_incentive == pytest.approx((npv - 300) / years + 7)
+
+    def test_no_discounting(self) -> None:
+        project = Project(name="t", lifetime_years=10, discount_rate_nominal=0.0)
+        assert annual_unit_cost(5_000, 0, 10, project) == pytest.approx(500)
 
     def test_incentive_above_the_cost_is_an_error(self) -> None:
         project = Project(
             name="t", lifetime_years=5, discount_rate_nominal=0.08, re_incentive_rate=0.5
         )
-        with pytest.raises(ScenarioValidationError, match="re_incentive_rate = 0.5 pays more"):
-            ep_costs_with_incentive(1_000, 0, 30, project)
+        with pytest.raises(ScenarioValidationError, match="re_incentive_rate = 0.5, plus"):
+            annual_unit_cost(1_000, 0, 30, project, incentive=True)
 
-    def test_ep_costs_zero_rate(self) -> None:
-        assert ep_costs(5000, 0.0, 10) == pytest.approx(500.0)
+    # With inflation above the discount rate, lowering the incentive would not help.
+    @pytest.mark.parametrize("incentive_rate", [0.0, 0.3])
+    def test_inflation_above_the_discount_rate_is_named(self, incentive_rate: float) -> None:
+        project = Project(
+            name="t",
+            lifetime_years=1,
+            discount_rate_nominal=0.0,
+            inflation_rate=0.10,
+            re_incentive_rate=incentive_rate,
+        )
+        with pytest.raises(ScenarioValidationError, match="inflation is above") as error:
+            annual_unit_cost(1_000, 0, 25, project, incentive=True)
+        assert "incentive" not in str(error.value)
 
 
 # ---------------------------------------------------------------------------

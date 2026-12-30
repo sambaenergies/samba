@@ -3,13 +3,12 @@
 # https://mozilla.org/MPL/2.0/.
 """Annualized capital cost helpers.
 
-These helpers convert a one-time capital expenditure (CAPEX) into an annual
-equivalent cost using the Capital Recovery Factor (CRF) formula -- the standard
-economic formulation used by HOMER Pro and most techno-economic microgrid tools.
+These helpers convert what a component costs over the project into an equal amount
+per year, using the Capital Recovery Factor (CRF).
 
 The annualized cost is then passed to oemof-solph as ''ep_costs'' on
-''solph.Investment'' objects so that the LP/MILP objective reflects the true
-lifetime-discounted cost of each investment decision.
+''solph.Investment'' objects, so that the objective charges a sized component what
+the report charges for it.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from samba.scenario.models import Project
 
-__all__ = ["crf", "ep_costs", "ep_costs_with_incentive", "real_discount_rate"]
+__all__ = ["annual_unit_cost", "crf", "real_discount_rate"]
 
 
 def real_discount_rate(nominal: float, inflation: float) -> float:
@@ -93,56 +92,55 @@ def crf(rate: float, lifetime_years: int) -> float:
     return (r * factor) / (factor - 1.0)
 
 
-def ep_costs(capex: float, rate: float, lifetime_years: int) -> float:
-    """Annualized capital cost suitable for use as ''ep_costs'' in oemof.
-
-    Parameters
-    ----------
-    capex:
-        Total capital expenditure in the project currency (e.g. USD).
-    rate:
-        Annual discount rate as a decimal fraction.
-    lifetime_years:
-        Component economic lifetime in years.
-
-    Returns
-    -------
-    float
-        Annual equivalent cost = ''capex * CRF(rate, lifetime_years)''.
-
-    Examples
-    --------
-    >>> round(ep_costs(10_000, 0.08, 25), 2)
-    937.0
-    """
-    return capex * crf(rate, lifetime_years)
-
-
-def ep_costs_with_incentive(
-    capex: float, opex_per_year: float, lifetime_years: int, project: Project
+def annual_unit_cost(
+    capex: float,
+    opex_per_year: float,
+    lifetime_years: int,
+    project: Project,
+    *,
+    incentive: bool = False,
 ) -> float:
-    """Yearly cost of one unit of PV or battery, O&M included.
+    """Yearly cost of one unit (kW or kWh) of a sized component, O&M included.
 
-    The incentive is paid once, on the first purchase, as in the report. It is
-    therefore spread over the project and not over the component's lifetime, and
-    replacements are at full price.
+    This is what the report charges for the unit over the project, spread evenly over
+    the project years: the purchase, less the incentive for PV and batteries, plus
+    every replacement, less the value left at the end.
 
     Raises
     ------
     ScenarioValidationError
-        If the incentive is worth more than the unit costs, so that the solver would
-        build without limit.
+        If the unit costs less than nothing, so that the solver would build without
+        limit. The cause is the incentive, or inflation above the discount rate.
     """
+    # Imported here because samba.economics imports crf from this module.
+    from samba.economics.replacement import replacement_npv
+    from samba.economics.salvage import salvage_npv
+
+    years = project.lifetime_years
     rate = real_discount_rate(project.discount_rate_nominal, project.inflation_rate)
-    incentive = capex * project.re_incentive_rate * crf(rate, project.lifetime_years)
-    cost = ep_costs(capex, rate, lifetime_years) + opex_per_year - incentive
+    incentive_rate = project.re_incentive_rate if incentive else 0.0
+    npv = (
+        capex * (1.0 - incentive_rate)
+        + replacement_npv(capex, years, lifetime_years, rate)
+        - salvage_npv(capex, years, lifetime_years, rate)
+    )
+    cost = npv * crf(rate, years) + opex_per_year
     if cost < 0.0:
         from samba.scenario import ScenarioValidationError
 
+        if cost + capex * incentive_rate * crf(rate, years) < 0.0:
+            # Below zero before any incentive.
+            raise ScenarioValidationError(
+                f"A component with a {lifetime_years}-year lifetime is worth more at the end of "
+                f"the {years}-year project than it costs, because inflation is above the discount "
+                "rate, so its size has no limit. Raise project.discount_rate_nominal, lower "
+                "project.inflation_rate, raise project.lifetime_years, or set the component's "
+                "capacity."
+            )
         raise ScenarioValidationError(
-            f"project.re_incentive_rate = {project.re_incentive_rate:g} pays more than PV or "
-            f"battery with a lifetime of {lifetime_years} years costs over a project of "
-            f"{project.lifetime_years} years, so its size has no limit. Lower the incentive, "
-            "raise project.lifetime_years, or set the component's capacity."
+            f"project.re_incentive_rate = {project.re_incentive_rate:g}, plus the value left at "
+            f"the end, pays more than a component with a {lifetime_years}-year lifetime costs "
+            f"over the {years}-year project, so its size has no limit. Lower the incentive, raise "
+            "project.lifetime_years, or set the component's capacity."
         )
     return cost

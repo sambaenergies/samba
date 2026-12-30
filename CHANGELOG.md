@@ -30,10 +30,13 @@ are listed for history without comparison links.
   already did. Designs that set these costs can get smaller, and their results change.
   Reported NPC can rise where the optimiser still leaves out a cost (see the known
   limitations).
-- `re_incentive_rate` now lowers only the first purchase of PV and battery when they are
-  sized, as in the report. It also lowered replacements, so a battery that is replaced
-  during the project looked cheaper than it is. Designs that combine an incentive with
-  replacements get less of it.
+- Sizing now charges PV, batteries, inverters and storage tanks what the report charges
+  for them over the project: the purchase less `re_incentive_rate`, every replacement at
+  full price, less the value left at the end. The incentive also lowered replacements,
+  and components that outlive the project, or are not at the end of their life when it
+  ends, looked cheaper than they are. Sizes change in most scenarios, usually by a few
+  percent. A component that costs less than nothing, because of the incentive or of
+  inflation above the discount rate, is an error.
 - `thermal_storage.opex_per_year` is replaced by `opex_per_kwh_th_yr`, a yearly cost per
   installed kWh_th, and sizing now counts it. The yearly amount was only in the report.
   Remove the old field from scenario files, 6.0 UI exports included.
