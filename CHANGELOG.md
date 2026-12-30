@@ -96,6 +96,7 @@ part of their input was ignored. Each error names the field and says what to cha
 
 ### Added
 
+- `sizing.csv` has a `gas_boiler` row, so its capital costs add up to the investment.
 - New KPI `renewable_fraction_with_sales`: the renewable share of all electricity
   delivered, sales included.
 - `samba pareto` marks the points whose solve ran out of time, in its table and with

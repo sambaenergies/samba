@@ -977,7 +977,7 @@ class TestCashflowTableEqualsNpc:
 
     def test_fixed_purchases_are_those_in_the_report(self) -> None:
         from samba.compiler.constraints import fixed_purchases
-        from samba.economics.cashflow import build_economics
+        from samba.run_result.kpis import compute_kpis
         from samba.scenario.models import ThermalStorage
 
         blocks = self._blocks()
@@ -997,12 +997,14 @@ class TestCashflowTableEqualsNpc:
         scenario = base.model_copy(update={"components": components})
         tanks = {"thermal_storage_heating_kwh_th": 40.0, "thermal_storage_cooling_kwh_th": 10.0}
         result = _dispatch_result(tanks, eload=np.full(8760, 5.0))
-        report = build_economics(scenario, result, _tariff_arrays())["investment"]
+        _, economics, sizing = compute_kpis(scenario, result, _tariff_arrays())
+        report = economics["investment"]
 
         costs = fixed_purchases(scenario)
         assert set(costs) == {"inverter", *_ALL_COMPONENTS}
         costs["gas_boiler"] = costs.pop("gas_supply")
         assert costs == {name: report[name] for name in costs}
+        assert sizing["capital_cost"].sum() == pytest.approx(sum(costs.values()))
 
     def test_turbine_the_solver_left_out_is_not_replaced(self) -> None:
         wind = {"wind_turbine": self._blocks()["wind_turbine"]}
