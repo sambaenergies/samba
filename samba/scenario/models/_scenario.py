@@ -10,15 +10,19 @@ respective sub-modules.
 
 from __future__ import annotations
 
+import logging
 import zoneinfo
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from samba.scenario.models._components import Components
-from samba.scenario.models._tariff import Tariff
+from samba.scenario.models._tariff import BuyRate, SellRate, Tariff, check_coverage_at
+
+log = logging.getLogger(__name__)
 
 __all__ = [
+    "SchemaVersion",
     "Project",
     "Location",
     "Weather",
@@ -29,16 +33,28 @@ __all__ = [
     "Scenario",
 ]
 
+#: Schema versions this build of SAMBA can load. Add one when the schema gains
+#: a breaking change; update the golden YAML files in the same PR.
+SchemaVersion = Literal["1.0", "1.1", "2.0", "3.0", "4.0"]
+
 # ---------------------------------------------------------------------------
-# Load source constants (used in Load.source validator)
+# Which fields each Load.source uses (checked in the Load validator)
 # ---------------------------------------------------------------------------
 
-_LOAD_CSV_SOURCES = {
-    "hourly_csv",
-    "daily_csv",
-    "monthly_hourly_average",
-    "annual_hourly_average",
-    "annual_daily_average",
+LoadTemplate = Literal["residential", "commercial", "industrial"]
+
+_LOAD_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "hourly_csv": ("csv_path",),
+    "daily_csv": ("csv_path",),
+    "monthly_total": ("monthly_peak",),
+    "monthly_hourly_average": ("csv_path",),
+    "annual_hourly_average": ("csv_path",),
+    "annual_daily_average": ("csv_path",),
+    "generic_monthly": ("monthly_peak",),
+    "generic_annual": (),
+    "generic_annual_total": ("annual_kwh",),
+    "generic": (),
+    "template": ("template_name", "annual_kwh"),
 }
 
 
@@ -229,27 +245,23 @@ class Load(BaseModel):
     source: Literal[
         "hourly_csv",  # 8 760-row CSV, one kW value per hour
         "daily_csv",  # 24-row CSV; repeated for all 365 days
-        "monthly_total",  # 12 monthly kWh totals; expanded via daily distribution
-        "monthly_hourly_average",  # 12x24 matrix CSV; expanded to 8 760 h
-        "annual_hourly_average",  # 8 760-row annual average profile; scaled to annual total
-        "annual_daily_average",  # 24-row daily average; repeated to 8 760 h
-        "generic_monthly",  # monthly peak (kW) drives generic_load algorithm
-        "generic_annual",  # annual kWh + monthly_peak list drives generic_load
-        "generic_annual_total",  # single annual kWh total; generic_load flat profile
-        "generic",  # fully parameterised generic_load call
+        "monthly_total",  # 12 monthly kWh totals; constant power within each month
+        "monthly_hourly_average",  # CSV with 12 monthly kW values, or 288 (12 months x 24 hours)
+        "annual_hourly_average",  # 8 760-row CSV, one kW value per hour
+        "annual_daily_average",  # 24-row daily average CSV; repeated to 8 760 h
+        "generic_monthly",  # generic shape scaled to 12 monthly kWh totals
+        "generic_annual",  # generic shape averaging 1 kW (8 760 kWh/yr); use scale_factor
+        "generic_annual_total",  # generic shape scaled to annual_kwh
+        "generic",  # same as generic_annual
         "template",  # built-in residential/commercial/industrial shape scaled to annual_kwh
     ]
-    csv_path: str | None = None
-    template_name: str | None = None  # required when source='template'
-    daily_profile: list[float] | None = None  # 24 hourly kWh values
-    monthly_peak: list[float] | None = None  # 12 monthly peak kW values
+    csv_path: str | None = None  # required by the CSV sources
+    template_name: LoadTemplate | None = None  # required when source='template'
+    daily_profile: list[float] | None = None  # not used by any source
+    monthly_peak: list[float] | None = None  # 12 monthly totals [kWh], despite the name
     scale_factor: float = 1.0
-    annual_kwh: float | None = (
-        None  # target annual energy [kWh]; used when source='generic_annual_total'
-    )
-    peak_month: str = (
-        "January"  # peak demand month for generic load profiles (e.g. 'July' for summer climates)
-    )
+    annual_kwh: float | None = None  # target annual energy [kWh]
+    peak_month: str = "January"  # generic sources: "July" = summer peak, "January" = winter peak
     # Thermal load configuration (Phase 19+)
     thermal: ThermalLoad | None = None
 
@@ -267,13 +279,66 @@ class Load(BaseModel):
             raise ValueError(f"monthly_peak must have exactly 12 elements, got {len(v)}")
         return v
 
+    @field_validator("peak_month")
+    @classmethod
+    def _peak_month(cls, v: str) -> str:
+        month = v.strip().capitalize()
+        if month not in ("January", "July"):
+            raise ValueError(
+                f"unknown value {v!r}. Use 'January' for a winter peak or 'July' for a summer peak"
+            )
+        return month
+
     @model_validator(mode="after")
     def _check_source_fields(self) -> Load:
-        if self.source in _LOAD_CSV_SOURCES and self.csv_path is None:
-            raise ValueError(f"csv_path is required when load.source='{self.source}'")
-        if self.source == "generic_annual_total" and self.annual_kwh is None:
-            raise ValueError("annual_kwh is required when load.source='generic_annual_total'")
+        required = _LOAD_REQUIRED_FIELDS[self.source]
+        for name in required:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} is required when load.source='{self.source}'")
+
+        # A value equal to the default cannot be told from an omitted one: the UI
+        # and dump_scenario write every field out.
+        unused = [
+            name
+            for name in ("template_name", "daily_profile", "monthly_peak", "annual_kwh")
+            if name not in required and getattr(self, name) is not None
+        ]
+        if not self.source.startswith("generic") and self.peak_month != "January":
+            unused.append("peak_month")
+        if self.csv_path is not None and not self.reads_csv:
+            # Accepted: the 6.0.0 UI exports a leftover csv_path with every source, and a
+            # path cannot be mistaken for a setting that changes the load.
+            log.warning(
+                "load.csv_path is not used when load.source='%s'; ignoring '%s'.",
+                self.source,
+                self.csv_path,
+            )
+        if unused:
+            raise ValueError(
+                "; ".join(
+                    f"{name} is not used when load.source='{self.source}'. "
+                    f"Remove it, or {self._alternative(name)}"
+                    for name in unused
+                )
+            )
         return self
+
+    @property
+    def reads_csv(self) -> bool:
+        """Whether the source reads ''csv_path''."""
+        return "csv_path" in _LOAD_REQUIRED_FIELDS[self.source]
+
+    @staticmethod
+    def _alternative(name: str) -> str:
+        """Say how to make the load use the field *name*."""
+        if name == "daily_profile":
+            return "put the 24 values in a CSV file and use source 'daily_csv'"
+        users = [
+            source
+            for source, required in _LOAD_REQUIRED_FIELDS.items()
+            if name in required or (name == "peak_month" and source.startswith("generic"))
+        ]
+        return "use source " + " or ".join(repr(source) for source in users)
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +413,8 @@ class Scenario(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str = "1.1"  # 1.0 also accepted (backward compatible)
+    # Optional in Python; scenario files and API requests must state it (see parse_scenario)
+    schema_version: SchemaVersion = "1.1"
     project: Project
     location: Location
     weather: Weather
@@ -363,4 +429,18 @@ class Scenario(BaseModel):
         grid = self.components.grid
         if grid is not None and grid.export_allowed and self.tariff.sell is None:
             raise ValueError("tariff.sell is required when components.grid.export_allowed is True")
+        return self
+
+    @model_validator(mode="after")
+    def _check_tariff_coverage(self) -> Scenario:
+        grid, ev = self.components.grid, self.components.ev
+        grid_on = grid is not None and grid.enabled and not self.constraints.force_grid_disconnect
+        used: dict[tuple[str, ...], BuyRate | SellRate] = {}
+        if grid_on:
+            used["tariff", "buy"] = self.tariff.buy
+        # Vehicle-to-grid discharge earns the sell rate even without a grid
+        v2g_on = ev is not None and ev.enabled and ev.v2g_enabled
+        if self.tariff.sell is not None and (grid_on or v2g_on):
+            used["tariff", "sell"] = self.tariff.sell
+        check_coverage_at("Scenario", used)
         return self

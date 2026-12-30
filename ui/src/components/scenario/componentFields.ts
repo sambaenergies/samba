@@ -4,6 +4,8 @@
 // is a one-line, type-checked change. Not every schema field is exposed — the
 // default draft carries valid values for the rest.
 
+import scenarioSchema from "../../../contract/scenario.schema.json";
+
 export type FieldKind = "number" | "text" | "select" | "bool";
 
 export interface FieldSpec {
@@ -15,9 +17,9 @@ export interface FieldSpec {
   placeholder?: string;
 }
 
-// The backend's bundled turbines (`_TURBINE_SPECS` in samba/compiler/builders/wind.py).
-// The schema only says "string", so this is a copy; componentCard.test.ts fails if it drifts.
-export const TURBINE_MODELS = ["generic_1kw", "generic_10kw", "generic_100kw", "v80_2000"] as const;
+// The backend's bundled turbines, as listed in its schema.
+export const TURBINE_MODELS: readonly string[] =
+  scenarioSchema.$defs.WindTurbine.properties.turbine_model.examples;
 
 export const COMPONENT_FIELDS: Record<string, readonly FieldSpec[]> = {
   pv: [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import textwrap
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,9 @@ from samba.scenario.models import (
 # ---------------------------------------------------------------------------
 
 EXAMPLES_DIR: Path = Path(__file__).parent.parent.parent / "examples"
+
+#: The default scenario as the 6.0.0 UI exports it
+UI_6_0_0_EXPORT = Path(__file__).parents[1] / "fixtures" / "ui_export_6_0_0.yaml"
 
 
 def _minimal_scenario_dict() -> dict[str, Any]:
@@ -152,11 +156,11 @@ class TestHappyPath:
         # flat
         BuyRate(type="flat", rate_per_kwh=0.10)
         # tiered
-        BuyRate(type="tiered", tiers=[TierLevel(limit_kwh=300.0, rate_per_kwh=0.10)])
+        BuyRate(type="tiered", tiers=[TierLevel(rate_per_kwh=0.10)])
         # tou
         BuyRate(
             type="tou",
-            tou_schedule=[TouPeriod(name="peak", hours=[8, 9, 10], rate_per_kwh=0.20)],
+            tou_schedule=[TouPeriod(name="all_day", hours=list(range(24)), rate_per_kwh=0.20)],
         )
         # ul_tou
         BuyRate(
@@ -168,7 +172,9 @@ class TestHappyPath:
 
         BuyRate(
             type="seasonal",
-            seasonal_schedule=[SeasonalRate(name="summer", months=[6, 7, 8], rate_per_kwh=0.15)],
+            seasonal_schedule=[
+                SeasonalRate(name="all_year", months=list(range(1, 13)), rate_per_kwh=0.15)
+            ],
         )
         # seasonal_tiered
         from samba.scenario.models import SeasonalTiers
@@ -177,8 +183,8 @@ class TestHappyPath:
             type="seasonal_tiered",
             seasonal_tiers=[
                 SeasonalTiers(
-                    name="winter",
-                    months=[12, 1, 2],
+                    name="all_year",
+                    months=list(range(1, 13)),
                     tiers=[TierLevel(limit_kwh=500.0, rate_per_kwh=0.09)],
                 )
             ],
@@ -279,6 +285,150 @@ class TestValidationErrors:
         # No tariff.sell key
         with pytest.raises(ValidationError, match="sell"):
             Scenario.model_validate(d)
+
+    @pytest.mark.parametrize(
+        ("source", "missing"),
+        [
+            ("hourly_csv", "csv_path"),
+            ("daily_csv", "csv_path"),
+            ("monthly_hourly_average", "csv_path"),
+            ("annual_hourly_average", "csv_path"),
+            ("annual_daily_average", "csv_path"),
+            ("monthly_total", "monthly_peak"),
+            ("generic_monthly", "monthly_peak"),
+            ("generic_annual_total", "annual_kwh"),
+            ("template", "template_name"),
+        ],
+    )
+    def test_load_source_requires_its_field(self, source: str, missing: str) -> None:
+        with pytest.raises(ValueError, match=f"{missing} is required when load.source='{source}'"):
+            Load.model_validate({"source": source})
+
+    def test_template_load_requires_annual_kwh(self) -> None:
+        with pytest.raises(ValueError, match="annual_kwh is required when load.source='template'"):
+            Load(source="template", template_name="residential")
+
+    @pytest.mark.parametrize(
+        ("load", "message"),
+        [
+            (
+                {"source": "generic_annual", "annual_kwh": 5000.0},
+                "annual_kwh is not used when load.source='generic_annual'. "
+                "Remove it, or use source 'generic_annual_total' or 'template'",
+            ),
+            (
+                {"source": "generic", "monthly_peak": [1.0] * 12},
+                "monthly_peak is not used when load.source='generic'. "
+                "Remove it, or use source 'monthly_total' or 'generic_monthly'",
+            ),
+            (
+                {"source": "generic", "daily_profile": [1.0] * 24},
+                "daily_profile is not used when load.source='generic'. "
+                "Remove it, or put the 24 values in a CSV file and use source 'daily_csv'",
+            ),
+            (
+                {"source": "hourly_csv", "csv_path": "l.csv", "peak_month": "July"},
+                "peak_month is not used when load.source='hourly_csv'. Remove it, or use source "
+                "'generic_monthly' or 'generic_annual' or 'generic_annual_total' or 'generic'",
+            ),
+            (
+                {"source": "hourly_csv", "csv_path": "l.csv", "template_name": "residential"},
+                "template_name is not used when load.source='hourly_csv'. "
+                "Remove it, or use source 'template'",
+            ),
+        ],
+    )
+    def test_load_field_the_source_ignores_is_rejected(
+        self, load: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(ValueError) as exc:
+            Load.model_validate(load)
+        assert message in str(exc.value)
+
+    def test_every_unused_load_field_is_reported(self) -> None:
+        with pytest.raises(ValueError, match="template_name is not used.*; annual_kwh is not used"):
+            Load(source="generic", template_name="residential", annual_kwh=1.0)
+
+    def test_unused_csv_path_is_accepted_with_a_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        Load(source="hourly_csv", csv_path="l.csv")
+        assert caplog.messages == []
+        Load(source="generic", csv_path="l.csv")
+        assert caplog.messages == [
+            "load.csv_path is not used when load.source='generic'; ignoring 'l.csv'."
+        ]
+
+    @pytest.mark.parametrize(
+        ("source", "needs"),
+        [
+            ("hourly_csv", {}),
+            ("daily_csv", {}),
+            ("monthly_total", {"monthly_peak": [300.0] * 12}),
+            ("monthly_hourly_average", {}),
+            ("annual_hourly_average", {}),
+            ("annual_daily_average", {}),
+            ("generic_monthly", {"monthly_peak": [300.0] * 12}),
+            ("generic_annual", {}),
+            ("generic_annual_total", {"annual_kwh": 4000.0}),
+            ("generic", {}),
+            ("template", {"template_name": "residential", "annual_kwh": 4000.0}),
+        ],
+    )
+    def test_ui_6_0_0_export_loads_with_every_source(
+        self, tmp_path: Path, source: str, needs: dict[str, Any]
+    ) -> None:
+        """The 6.0.0 UI keeps the default csv_path whatever the source is."""
+        data = yaml.safe_load(UI_6_0_0_EXPORT.read_text(encoding="utf-8"))
+        data["load"].update(source=source, **needs)
+        path = tmp_path / "scenario.yaml"
+        path.write_text(yaml.dump(data), encoding="utf-8")
+        load = load_scenario(path).load
+        assert (load.source, load.csv_path) == (source, "content/load_residential_8760.csv")
+
+    @pytest.mark.parametrize("month", ["January", "July", " july ", "JANUARY"])
+    def test_peak_month_ignores_case(self, month: str) -> None:
+        load = Load(source="generic", peak_month=month)
+        assert load.peak_month == month.strip().capitalize()
+
+    @pytest.mark.parametrize("month", ["August", "Jul", "7", ""])
+    def test_unknown_peak_month_is_rejected(self, month: str) -> None:
+        """Every value but July used to mean a winter peak."""
+        with pytest.raises(ValueError, match="'January' for a winter peak or 'July' for a summer"):
+            Load(source="generic", peak_month=month)
+
+    def test_load_fields_written_out_with_their_defaults_are_accepted(self) -> None:
+        """The UI and dump_scenario write every field, used or not."""
+        load = Load(source="hourly_csv", csv_path="l.csv")
+        assert Load.model_validate(load.model_dump()) == load
+
+    def test_unknown_turbine_model_lists_the_known_ones(self) -> None:
+        from pydantic import ValidationError
+
+        d = _minimal_scenario_dict()
+        d["components"]["wind_turbine"] = {
+            "turbine_model": "Enercon_E33_330kW",
+            "capex_per_unit": 450000.0,
+        }
+        with pytest.raises(
+            ValidationError,
+            match="turbine_model: Unknown turbine model 'Enercon_E33_330kW'. "
+            "Available models: generic_100kw, generic_10kw, generic_1kw, v80_2000",
+        ):
+            Scenario.model_validate(d)
+
+        # A turbine that is off is never looked up
+        d["components"]["wind_turbine"]["enabled"] = False
+        Scenario.model_validate(d)
+
+    def test_commented_wind_example_is_valid(self) -> None:
+        """Uncommenting the wind turbine in the annotated example gives a valid scenario."""
+        text = (EXAMPLES_DIR / "base_scenario.yaml").read_text(encoding="utf-8")
+        block = re.search(r"^  # wind_turbine:\n(  #   .*\n)+", text, re.M)
+        assert block is not None
+        uncommented = re.sub(r"^  # ", "  ", block.group(), flags=re.M)
+        scenario = Scenario.model_validate(yaml.safe_load(text.replace(block.group(), uncommented)))
+        assert scenario.components.wind_turbine is not None
 
     def test_extra_field_on_pv_raises(self) -> None:
         """An unknown field on components.pv raises due to extra='forbid'."""

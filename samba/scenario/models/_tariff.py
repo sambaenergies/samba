@@ -9,9 +9,19 @@ Defines the leaf TOU/tier/seasonal structures and the top-level
 
 from __future__ import annotations
 
-from typing import Literal
+import math
+from collections.abc import Iterable, Mapping
+from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 __all__ = [
     "TouPeriod",
@@ -35,7 +45,7 @@ __all__ = [
 class TouPeriod(BaseModel):
     """A single time-of-use pricing period."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name: str
     months: list[int] = list(range(1, 13))  # 1-12; default all months
@@ -62,16 +72,24 @@ class TouPeriod(BaseModel):
 class TierLevel(BaseModel):
     """A single consumption tier (for tiered electricity rates)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    limit_kwh: float | None = None  # None = unlimited (final / top tier)
+    # None = unlimited (final / top tier); infinity means the same and becomes None
+    limit_kwh: float | None = Field(default=None, allow_inf_nan=True)
     rate_per_kwh: float
+
+    @field_validator("limit_kwh")
+    @classmethod
+    def _validate_limit(cls, v: float | None) -> float | None:
+        if v is not None and (math.isnan(v) or v == -math.inf):
+            raise ValueError("limit_kwh must be a number, or .inf or null for no limit")
+        return None if v == math.inf else v
 
 
 class SeasonalRate(BaseModel):
     """A flat rate that applies during a specific set of months (season)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name: str
     months: list[int]  # 1-12
@@ -88,7 +106,7 @@ class SeasonalRate(BaseModel):
 class SeasonalTiers(BaseModel):
     """A tiered rate that applies during a specific set of months (season)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name: str
     months: list[int]  # 1-12
@@ -103,6 +121,78 @@ class SeasonalTiers(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Coverage checks: an hour or month without a rate would be priced at 0. GasSupply and
+# Scenario run them only for a tariff that is used, so a switched-off one may have gaps.
+# ---------------------------------------------------------------------------
+
+
+def _ranges(values: Iterable[int]) -> str:
+    """Format integers compactly, e.g. {0, 1, 2, 5} as ''"0-2, 5"''."""
+    runs: list[list[int]] = []
+    for v in sorted(values):
+        if runs and v == runs[-1][1] + 1:
+            runs[-1][1] = v
+        else:
+            runs.append([v, v])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
+def _check_tou_coverage(periods: list[TouPeriod]) -> None:
+    """Raise ''ValueError'' naming the hours that no period covers."""
+    missing: dict[tuple[str, frozenset[int]], list[int]] = {}
+    for month in range(1, 13):
+        in_month = [p for p in periods if month in p.months]
+        weekday = frozenset(range(24)).difference(*(p.hours for p in in_month if p.weekday))
+        weekend = frozenset(range(24)).difference(*(p.hours for p in in_month if p.weekend))
+        if weekday == weekend:
+            gaps = {"weekdays and weekends": weekday}
+        else:
+            gaps = {"weekdays": weekday, "weekends": weekend}
+        for days, hours in gaps.items():
+            if hours:
+                missing.setdefault((days, hours), []).append(month)
+    if missing:
+        gaps_text = "; ".join(
+            f"hours {_ranges(hours)} on {days} in months {_ranges(months)}"
+            for (days, hours), months in missing.items()
+        )
+        raise ValueError(
+            f"tou_schedule has no rate for {gaps_text}. Add periods that cover them, "
+            "with rate_per_kwh: 0 if the rate really is zero"
+        )
+
+
+class _Rate(Protocol):
+    def check_coverage(self) -> None: ...
+
+
+def check_coverage_at(title: str, rates: Mapping[tuple[str, ...], _Rate]) -> None:
+    """Check each rate, and report its error at its location, relative to the model *title*.
+
+    A plain ''ValueError'' from the model's validator would be located at the model itself.
+    """
+    errors: list[InitErrorDetails] = []
+    for loc, rate in rates.items():
+        try:
+            rate.check_coverage()
+        except ValueError as exc:
+            error = PydanticCustomError("value_error", "Value error, {error}", {"error": str(exc)})
+            errors.append({"type": error, "loc": loc, "input": rate})
+    if errors:
+        raise ValidationError.from_exception_data(title, errors)
+
+
+def check_month_coverage(field: str, covered: Iterable[int], rate_field: str) -> None:
+    """Raise ''ValueError'' naming the months (1-12) of *field* that have no rate."""
+    missing = set(range(1, 13)).difference(covered)
+    if missing:
+        raise ValueError(
+            f"{field} has no rate for months {_ranges(missing)}. Add entries that cover them, "
+            f"with {rate_field}: 0 if the rate really is zero"
+        )
+
+
+# ---------------------------------------------------------------------------
 # BuyRate
 # ---------------------------------------------------------------------------
 
@@ -110,7 +200,7 @@ class SeasonalTiers(BaseModel):
 class BuyRate(BaseModel):
     """Electricity purchase rate from the grid (or notional off-grid price signal)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     type: Literal[
         "flat",
@@ -140,9 +230,16 @@ class BuyRate(BaseModel):
         elif t in ("tou", "ul_tou"):
             if not self.tou_schedule:
                 raise ValueError(f"tou_schedule is required when buy.type='{t}'")
+            if t == "ul_tou":  # a run fails on a gap, even without a grid
+                _check_tou_coverage(self.tou_schedule)
         elif t == "tiered":
             if not self.tiers:
                 raise ValueError("tiers is required when buy.type='tiered'")
+            if self.tiers[-1].limit_kwh is not None:  # a run fails on this, even without a grid
+                raise ValueError(
+                    "the last entry of tiers must have no limit. "
+                    "Remove its limit_kwh, or add a last tier without one"
+                )
         elif t == "seasonal":
             if not self.seasonal_schedule:
                 raise ValueError("seasonal_schedule is required when buy.type='seasonal'")
@@ -154,12 +251,16 @@ class BuyRate(BaseModel):
                 raise ValueError(
                     "monthly_rates must be a list of exactly 12 values when buy.type='monthly'"
                 )
-        elif t == "monthly_tiered" and (
-            self.monthly_tiers is None or len(self.monthly_tiers) != 12
-        ):
-            raise ValueError(
-                "monthly_tiers must be a list of exactly 12 tier lists "
-                "when buy.type='monthly_tiered'"
+        elif t == "monthly_tiered":
+            if self.monthly_tiers is None or len(self.monthly_tiers) != 12:
+                raise ValueError(
+                    "monthly_tiers must be a list of exactly 12 tier lists "
+                    "when buy.type='monthly_tiered'"
+                )
+            check_month_coverage(  # a run fails on a gap, even without a grid
+                "monthly_tiers",
+                (m for m, tiers in enumerate(self.monthly_tiers, start=1) if tiers),
+                "rate_per_kwh",
             )
         if self.endogenous_tiering and t not in ("tiered", "seasonal_tiered", "monthly_tiered"):
             raise ValueError(
@@ -167,6 +268,27 @@ class BuyRate(BaseModel):
                 f"(tiered, seasonal_tiered, monthly_tiered); got type={t!r}"
             )
         return self
+
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if an hour or month has no rate."""
+        if self.type == "tou" and self.tou_schedule:
+            _check_tou_coverage(self.tou_schedule)
+        elif self.type == "seasonal" and self.seasonal_schedule:
+            check_month_coverage(
+                "seasonal_schedule",
+                (m for season in self.seasonal_schedule for m in season.months),
+                "rate_per_kwh",
+            )
+        elif self.type == "seasonal_tiered" and self.seasonal_tiers:
+            # As when pricing: the last entry for a month wins, so an empty one leaves it unpriced
+            tiers_by_month = {
+                m: season.tiers for season in self.seasonal_tiers for m in season.months
+            }
+            check_month_coverage(
+                "seasonal_tiers",
+                (m for m, tiers in tiers_by_month.items() if tiers),
+                "rate_per_kwh",
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +299,7 @@ class BuyRate(BaseModel):
 class SellRate(BaseModel):
     """Electricity export / sell rate to the grid (feed-in tariff)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     type: Literal["flat", "tou", "monthly"]
     rate_per_kwh: float | None = None  # flat
@@ -196,6 +318,11 @@ class SellRate(BaseModel):
             )
         return self
 
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if an hour has no rate."""
+        if self.type == "tou" and self.tou_schedule:
+            _check_tou_coverage(self.tou_schedule)
+
 
 # ---------------------------------------------------------------------------
 # ServiceCharge
@@ -209,7 +336,7 @@ class ServiceCharge(BaseModel):
     and are deferred to v3+.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     type: Literal["flat", "tiered_kwh"]
     monthly_flat: float | None = None  # $/month; required when type="flat"
@@ -238,7 +365,7 @@ class DemandCharge(BaseModel):
     peaks (e.g. by discharging storage) rather than merely being billed for them.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     rate_per_kw_month: float  # $/kW of monthly peak grid import
     # restrict the peak window to these hours-of-day (0-23); None = all hours
@@ -285,7 +412,7 @@ class NEM(BaseModel):
     default; 1 = full cash-out).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     mode: Literal["net_metering", "net_billing"] = "net_metering"
     carryover: bool = True  # roll monthly export credit forward to later months
@@ -307,7 +434,7 @@ class NEM(BaseModel):
 class Tariff(BaseModel):
     """Electricity tariff definition."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     buy: BuyRate
     sell: SellRate | None = None  # required when grid.export_allowed; checked at Scenario level

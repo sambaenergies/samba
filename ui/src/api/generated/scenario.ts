@@ -77,7 +77,7 @@ export type RateType = "flat" | "seasonal" | "tiered";
 export type SeasonalSchedule = GasSeasonalRate[] | null;
 export type Months = number[];
 export type Rate = number;
-export type TieredLimitsKwhTh = number[] | null;
+export type TieredLimitsKwhTh = (number | null)[] | null;
 export type TieredRates = number[] | null;
 export type Unit = "per_kwh_th" | "per_gj" | "per_mcf" | "per_therm";
 export type CapacityKw1 = number;
@@ -170,7 +170,7 @@ export type Source =
   | "generic_annual_total"
   | "generic"
   | "template";
-export type TemplateName = string | null;
+export type TemplateName = ("residential" | "commercial" | "industrial") | null;
 export type BuildingUaCoolKwPerK = number | null;
 export type BuildingUaKwPerK = number | null;
 export type CoolingCsvPath = string | null;
@@ -196,7 +196,7 @@ export type LifetimeYears9 = number;
 export type Name = string;
 export type ReIncentiveRate = number;
 export type Year = number;
-export type SchemaVersion = string;
+export type SchemaVersion = "1.0" | "1.1" | "2.0" | "3.0" | "4.0";
 export type EndogenousTiering = boolean;
 export type MonthlyRates = number[] | null;
 export type MonthlyTiers = TierLevel[][] | null;

@@ -183,27 +183,6 @@ class TestBuildTierSpecsSeasonalTiered:
         assert specs[3].boundaries[0] == pytest.approx(350.0)
         assert specs[0].boundaries[0] == pytest.approx(600.0)
 
-    def test_uncovered_month_gets_zero_tier(self) -> None:
-        """If a month is not covered by any season, a zero-rate fallback is used."""
-        # Only define one season, leaving some months uncovered
-        buy = BuyRate(
-            type="seasonal_tiered",
-            seasonal_tiers=[
-                SeasonalTiers(
-                    name="summer",
-                    months=[6, 7, 8],
-                    tiers=[
-                        TierLevel(limit_kwh=500, rate_per_kwh=0.15),
-                        TierLevel(rate_per_kwh=0.22),
-                    ],
-                )
-            ],
-        )
-        specs = build_tier_specs(buy)
-        # January (index 0) is not covered
-        assert specs[0].rates == [0.0]
-        assert math.isinf(specs[0].boundaries[0])
-
     def test_unsupported_type_raises(self) -> None:
         buy = BuyRate(type="flat", rate_per_kwh=0.15)
         with pytest.raises(ValueError, match="unsupported tariff type"):

@@ -13,7 +13,7 @@ compatibility off the right one:
   surface (routes, request/response shapes, status codes). This is the FastAPI
   ``info.version`` and the value an external client should check for
   compatibility.
-- **Contract version** (:data:`CONTRACT_VERSION`, e.g. ``1.0``) — the version of
+- **Contract version** (:data:`CONTRACT_VERSION`, e.g. ``1.1``) — the version of
   the published data/schema contract (OpenAPI document + companion JSON Schemas)
   that consumers generate types from. Mirrors the precedent
   :data:`samba._kpi_contract.KPI_CONTRACT_VERSION`.
@@ -36,7 +36,7 @@ from __future__ import annotations
 API_VERSION = "1.0.0"
 
 #: Version of the published data/schema contract (OpenAPI + companion schemas).
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 
 #: Stable, advertised feature flags an external client can branch on. Keep this
 #: a small fixed list; add entries only when a genuinely new capability ships.

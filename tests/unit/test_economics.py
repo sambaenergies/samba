@@ -641,7 +641,10 @@ class TestDisabledComponents:
                 capacity_kwh=20.0, power_kw=10.0, capex_per_kwh=400.0, opex_per_kwh_yr=5.0
             ),
             "wind_turbine": WindTurbine(
-                turbine_model="any", count=2, capex_per_unit=450_000.0, opex_per_unit_yr=10_000.0
+                turbine_model="generic_100kw",
+                count=2,
+                capex_per_unit=450_000.0,
+                opex_per_unit_yr=10_000.0,
             ),
             "diesel_generator": DieselGenerator(
                 capacity_kw=8.0, capex_per_kw=500.0, opex_per_kw_yr=50.0, fuel_price_per_l=0.9

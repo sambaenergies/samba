@@ -28,7 +28,9 @@ objective:  { ... }
 
 ## `schema_version`
 
-Must be one of `"1.0"`, `"1.1"`, `"2.0"`, `"3.0"`, or `"4.0"`. SAMBA rejects files with an unknown or missing version.
+Must be one of `"1.0"`, `"1.1"`, `"2.0"`, `"3.0"`, or `"4.0"`. Keep the quotes. SAMBA rejects
+files and API requests with an unknown or missing version. A `Scenario` built in Python
+may leave it out (it defaults to `"1.1"`), but cannot name an unknown one.
 
 | Version | Features |
 |---|---|
@@ -110,6 +112,25 @@ additions below.
 
 Electrical load specification.
 
+Each `source` needs certain fields and rejects the ones it does not use. A leftover
+`csv_path` is ignored with a warning:
+
+| `source` | Needs | Load |
+|---|---|---|
+| `hourly_csv`, `annual_hourly_average` | `csv_path` | 8760 rows, one kW value per hour |
+| `daily_csv`, `annual_daily_average` | `csv_path` | 24 rows, one kW value per hour, repeated every day |
+| `monthly_hourly_average` | `csv_path` | 12 rows, one average kW value per month, or 288 rows: 24 hourly kW values for January, then February, and so on |
+| `monthly_total` | `monthly_peak` | 12 monthly totals, spread evenly over each month |
+| `generic_monthly` | `monthly_peak` | Generic shape, scaled to 12 monthly totals |
+| `generic_annual_total` | `annual_kwh` | Generic shape, scaled to an annual total |
+| `generic_annual`, `generic` | — | Generic shape averaging 1 kW (8760 kWh a year) |
+| `template` | `template_name`, `annual_kwh` | [Built-in building shape](#loadsource-template) |
+
+- `scale_factor` (default 1.0) multiplies the load from any source.
+- `peak_month` applies to the generic sources: `"January"` (the default) peaks in
+  winter and `"July"` in summer. Other months are rejected.
+- `monthly_peak` holds 12 monthly totals in **kWh**, despite its name.
+
 ### `source: "hourly_csv"`
 
 ```yaml
@@ -119,30 +140,23 @@ load:
   scale_factor: 1.0            # optional multiplier applied after loading
 ```
 
-### `source: "daily_profile"`
+Load files have one column and no header row. SAMBA rejects a file with more columns,
+such as an hour number or a timestamp next to the load, or with a value that is missing
+or not a number. An empty second column, from a comma at the end of every row, is ignored. Row
+numbers in errors count data rows, without a header or blank lines.
+
+### `source: "monthly_total"`
 
 ```yaml
 load:
-  source: "daily_profile"
-  daily_profile: [0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.6, 1.0, 1.0, 0.9,
-                  0.8, 0.8, 0.7, 0.7, 0.7, 0.8, 1.0, 1.0, 0.9, 0.8,
-                  0.7, 0.6, 0.5, 0.4]   # 24 values, relative shape
-  scale_factor: 2.5   # kW at peak; scales the normalised profile
-```
-
-### `source: "monthly_peak"`
-
-```yaml
-load:
-  source: "monthly_peak"
-  monthly_peak: [2.0, 2.1, 2.3, 2.5, 2.8, 3.2,
-                 3.4, 3.2, 2.8, 2.5, 2.2, 2.0]   # 12 monthly peak values [kW]
+  source: "monthly_total"
+  monthly_peak: [620, 560, 540, 480, 450, 470,
+                 520, 530, 470, 480, 540, 610]   # 12 monthly totals [kWh]
 ```
 
 ### `source: "generic_annual_total"`
 
-Generates a generic load shape (summer peak) and scales it to a specified annual
-total.
+Generates a generic load shape and scales it to a specified annual total.
 
 ```yaml
 load:
@@ -153,7 +167,8 @@ load:
 
 ### `source: "generic_annual"`
 
-Normalised generic shape; `scale_factor` controls absolute output.
+Generic shape averaging 1 kW, or 8760 kWh a year; `scale_factor` controls the total.
+To set the total in kWh, use `generic_annual_total`.
 
 ```yaml
 load:
@@ -225,17 +240,22 @@ components:
   wind_turbine:
     enabled: true
     count: 1                   # number of identical units (integer)
-    rated_power_kw: 1.0        # rated power per turbine [kW]
-    hub_height_m: 17.0
-    anemometer_height_m: 43.6  # height at which wind speed is measured
-    friction_coefficient: 0.14 # Hellman exponent for wind shear
-    cut_in_speed_ms: 2.5       # [m/s]
-    cut_out_speed_ms: 25.0
-    rated_speed_ms: 9.5
+    turbine_model: "generic_1kw"  # required; see the table below
+    hub_height_m: 17.0         # wind speed is scaled from 10 m to this height
     capex_per_unit: 1200.0     # $ per turbine
     opex_per_unit_yr: 48.0
     lifetime_years: 20
 ```
+
+`turbine_model` must be one of the bundled models. SAMBA rejects any other name when
+the turbine is enabled.
+
+| `turbine_model` | Rated power | Cut-in | Rated speed | Cut-out |
+|---|---|---|---|---|
+| `generic_1kw` | 1 kW | 2.5 m/s | 12 m/s | 25 m/s |
+| `generic_10kw` | 10 kW | 2.5 m/s | 12 m/s | 25 m/s |
+| `generic_100kw` | 100 kW | 3 m/s | 13 m/s | 25 m/s |
+| `v80_2000` | 2000 kW | 4 m/s | 15 m/s | 25 m/s |
 
 ### `diesel_generator`
 
@@ -272,7 +292,16 @@ components:
 ### `buy` — Buy Rate
 
 Supported types: `flat`, `seasonal`, `monthly`, `tiered`, `seasonal_tiered`,
-`monthly_tiered`, `tou`, `ultra_low_tou`.
+`monthly_tiered`, `tou`, `ul_tou`.
+
+Every hour of the year needs a rate. SAMBA rejects a schedule that leaves hours or
+months uncovered, and names them. If a rate really is zero, say so with
+`rate_per_kwh: 0`. The same applies to `sell` and to seasonal gas tariffs. A tariff that
+is not used, because its grid connection or gas supply is off, may have gaps, except in
+`ul_tou` and `monthly_tiered` rates.
+
+Rates must be finite numbers. A tier without an upper limit has `limit_kwh: null` or
+`.inf`, or leaves it out. The last tier of a `tiered` rate must have no limit.
 
 #### Flat
 
@@ -305,8 +334,9 @@ tariff:
       # ... additional periods covering all 8760 hours
 ```
 
-Each `TouPeriod` must cover `months` × (`weekday`/`weekend`) × `hours`.
-Together all periods must cover all 8760 hours of the year.
+Each period covers `months` × (`weekday`/`weekend`) × `hours`. Together the periods
+must cover all 8760 hours of the year. Periods may overlap: the later one in the
+list wins, so you can start with an all-day base rate and add the exceptions after it.
 
 #### Tiered
 
@@ -365,7 +395,7 @@ tariff:
         weekend: true
         hours: [16,17,18,19,20]
         rate_per_kwh: 0.08
-      # ...
+      # ... additional periods covering all 8760 hours
 ```
 
 ### `service_charge`
@@ -526,23 +556,23 @@ load:
     source: "degree_day"            # "csv" | "degree_day"
 
     # --- degree_day source ---
-    ua_kw_per_degC: 0.5             # building UA value [kW/°C]; required for degree_day
+    building_ua_kw_per_k: 0.5       # building UA value [kW/°C]; required for degree_day
     heating_setpoint_c: 20.0        # indoor heating setpoint [°C]
     cooling_setpoint_c: 26.0        # indoor cooling setpoint [°C]
 
     # --- csv source ---
-    heating_csv: "heating.csv"      # path to 1-column CSV (header + 8760 rows) [kW_th]
-    cooling_csv: "cooling.csv"      # optional; omit for heating-only scenarios
+    heating_csv_path: "heating.csv" # path to 1-column CSV (header + 8760 rows) [kW_th]
+    cooling_csv_path: "cooling.csv" # optional; omit for heating-only scenarios
 ```
 
 | Field | Default | Notes |
 |---|---|---|
-| `source` | — | Required. `"csv"` or `"degree_day"`. |
-| `ua_kw_per_degC` | — | Required for `degree_day`. Building fabric conductance. |
+| `source` | `"csv"` | `"csv"` or `"degree_day"`. |
+| `building_ua_kw_per_k` | — | Required for `degree_day`. Building fabric conductance. |
 | `heating_setpoint_c` | `20.0` | Indoor heating setpoint [°C]. |
-| `cooling_setpoint_c` | `26.0` | Indoor cooling setpoint [°C]. |
-| `heating_csv` | — | Required for `csv` source. Relative to scenario YAML location. |
-| `cooling_csv` | `null` | Optional. Omit for heating-only. |
+| `cooling_setpoint_c` | `24.0` | Indoor cooling setpoint [°C]. |
+| `heating_csv_path` | `null` | The `csv` source needs this, `cooling_csv_path` or both. Relative to scenario YAML location. |
+| `cooling_csv_path` | `null` | Omit for heating-only. |
 
 ---
 
@@ -637,35 +667,35 @@ components:
     capex: 2000.0                   # $/unit installation cost
     opex_per_year: 50.0             # $/yr fixed O&M
     lifetime_years: 20
-    co2_per_kwh_th_gas: 0.205       # kg CO2 / kWh_th gas (LHV basis)
-    rate:
-      type: "flat"                  # "flat" | "seasonal" | "tiered"
-      rate_per_kwh_th: 0.04
+    co2_per_kwh_th: 0.205           # kg CO2 / kWh_th gas (LHV basis)
+    tariff:
+      rate_type: "flat"             # "flat" | "seasonal" | "tiered"
+      unit: "per_kwh_th"            # "per_kwh_th" | "per_gj" | "per_mcf" | "per_therm"
+      flat_rate: 0.04               # $/unit
 ```
 
-**`rate.type` options:**
+**`tariff.rate_type` options:**
 
 ```yaml
 # flat
-rate:
-  type: "flat"
-  rate_per_kwh_th: 0.04
+tariff:
+  rate_type: "flat"
+  flat_rate: 0.04
 
-# seasonal
-rate:
-  type: "seasonal"
-  summer_rate_per_kwh_th: 0.035
-  winter_rate_per_kwh_th: 0.050
-  summer_months: [5, 6, 7, 8, 9, 10]
+# seasonal: every month needs a rate
+tariff:
+  rate_type: "seasonal"
+  seasonal_schedule:
+    - months: [5, 6, 7, 8, 9, 10]
+      rate: 0.035
+    - months: [11, 12, 1, 2, 3, 4]
+      rate: 0.050
 
-# tiered (monthly blocks)
-rate:
-  type: "tiered"
-  tiers:
-    - limit_kwh_th: 500
-      rate_per_kwh_th: 0.03
-    - limit_kwh_th: null
-      rate_per_kwh_th: 0.045
+# tiered: monthly blocks; the solver prices all gas at the first rate
+tariff:
+  rate_type: "tiered"
+  tiered_limits_kwh_th: [500, .inf]   # .inf: no upper limit
+  tiered_rates: [0.03, 0.045]
 ```
 
 **Added KPIs:** `annual_gas_consumption_kwh_th`, `annual_gas_cost_usd`,

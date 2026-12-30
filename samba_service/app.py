@@ -342,13 +342,11 @@ def validate(request: ValidateRequest) -> ValidateResponse:
 
     Always returns HTTP 200; check the ''valid'' field in the response.
     """
-    from samba.scenario.loader import ScenarioValidationError
-    from samba.scenario.models import Scenario
+    from samba.scenario import ScenarioValidationError, parse_scenario
 
     try:
-        scenario = Scenario.model_validate(request.scenario)
-    except ValidationError as exc:
-        err = ScenarioValidationError(exc)
+        scenario = parse_scenario(request.scenario)
+    except ScenarioValidationError as err:
         return ValidateResponse(valid=False, errors=err.format_errors().splitlines())
     errors = path_errors(scenario, _data_dir_limit())
     return ValidateResponse(valid=not errors, errors=errors)
@@ -374,16 +372,14 @@ def submit(request: JobSubmitRequest) -> JobSubmitResponse:
     Returns HTTP 202 with ''run_id'' immediately.  Poll
     ''GET /api/v1/jobs/{run_id}'' for status.
     """
-    from samba.scenario.loader import ScenarioValidationError
-    from samba.scenario.models import Scenario
+    from samba.scenario import ScenarioValidationError, parse_scenario
 
     # Validate scenario before queuing -- fail fast with a 422 whose errors[]
     # is byte-identical to what POST /api/v1/validate returns for the same input.
     try:
-        scenario = Scenario.model_validate(request.scenario)
-    except ValidationError as exc:
-        err = ScenarioValidationError(exc)
-        raise ScenarioInvalidError(err.format_errors().splitlines()) from exc
+        scenario = parse_scenario(request.scenario)
+    except ScenarioValidationError as err:
+        raise ScenarioInvalidError(err.format_errors().splitlines()) from err
     if errors := path_errors(scenario, _data_dir_limit(), request.run_dir_name):
         raise ScenarioInvalidError(errors)
 

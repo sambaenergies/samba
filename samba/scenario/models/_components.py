@@ -9,9 +9,12 @@ Grid, EV, and the top-level ''Components'' container.
 
 from __future__ import annotations
 
-from typing import Literal
+import math
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from samba.scenario.models._tariff import check_coverage_at, check_month_coverage
 
 __all__ = [
     "PV",
@@ -185,18 +188,41 @@ class Battery(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _add_turbine_examples(schema: dict[str, Any]) -> None:
+    """List the bundled turbines in the JSON schema, where the UI reads them."""
+    from samba.compiler.builders.wind import _TURBINE_SPECS
+
+    schema["properties"]["turbine_model"]["examples"] = sorted(_TURBINE_SPECS)
+
+
 class WindTurbine(BaseModel):
     """Wind turbine configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    # On the model, because pydantic 2.0 does not take a function on a field
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_add_turbine_examples)
 
     enabled: bool = True
     count: int = 1  # fixed unit count in v1
-    turbine_model: str  # looked up in internal power-curve table
+    # looked up in the power-curve table, samba/compiler/builders/wind.py
+    turbine_model: str
     hub_height_m: float = 50.0
     capex_per_unit: float
     opex_per_unit_yr: float = 0.0
     lifetime_years: int = 20
+
+    @model_validator(mode="after")
+    def _check_turbine_model(self) -> WindTurbine:
+        # Only when enabled: scenarios exported by the 6.0 UI carry an unknown
+        # model in a turbine that is switched off, and a run never looks it up.
+        if self.enabled:
+            # Imported here because the compiler imports the scenario models.
+            from samba.compiler.builders.wind import get_turbine_rated_kw
+
+            try:
+                get_turbine_rated_kw(self.turbine_model)
+            except KeyError as exc:
+                raise ValueError(f"turbine_model: {exc.args[0]}") from exc
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -588,7 +614,7 @@ class ThermalStorage(BaseModel):
 class GasSeasonalRate(BaseModel):
     """A gas rate band that applies to a fixed set of calendar months."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     months: list[int]  # 1-12 inclusive
     rate: float  # $/unit (same unit as parent GasTariff.unit)
@@ -613,7 +639,7 @@ class GasSeasonalRate(BaseModel):
 class GasTariff(BaseModel):
     """Gas tariff structure -- supports flat, seasonal, and tiered pricing."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     rate_type: Literal["flat", "seasonal", "tiered"] = "flat"
     unit: Literal["per_kwh_th", "per_gj", "per_mcf", "per_therm"] = "per_kwh_th"
@@ -622,11 +648,22 @@ class GasTariff(BaseModel):
     seasonal_schedule: list[GasSeasonalRate] | None = None
 
     # Tiered: parallel lists of monthly cumulative thresholds and $/unit rates.
-    tiered_limits_kwh_th: list[float] | None = None  # monthly upper limits in kWh_th
+    # Monthly upper limits in kWh_th; infinity (null in JSON, which has none) = no limit
+    tiered_limits_kwh_th: list[Annotated[float, Field(allow_inf_nan=True)] | None] | None = None
     tiered_rates: list[float] | None = None  # $/unit per tier (same unit as .unit)
 
     monthly_service_charge: float = 0.0  # $/month fixed charge
     min_charge_per_month: float = 0.0  # $/month minimum monthly charge
+
+    @field_validator("tiered_limits_kwh_th")
+    @classmethod
+    def _validate_limits(cls, v: list[float | None] | None) -> list[float | None] | None:
+        if v is None:
+            return None
+        limits = [math.inf if limit is None else limit for limit in v]
+        if any(math.isnan(limit) or limit == -math.inf for limit in limits):
+            raise ValueError("tiered_limits_kwh_th must be numbers, or .inf or null for no limit")
+        return [*limits]
 
     @model_validator(mode="after")
     def _validate_tariff(self) -> GasTariff:
@@ -658,6 +695,13 @@ class GasTariff(BaseModel):
             raise ValueError("GasTariff: min_charge_per_month must be >= 0")
         return self
 
+    def check_coverage(self) -> None:
+        """Raise ''ValueError'' if a month has no rate."""
+        if self.rate_type == "seasonal" and self.seasonal_schedule:
+            check_month_coverage(
+                "seasonal_schedule", (m for s in self.seasonal_schedule for m in s.months), "rate"
+            )
+
 
 class GasSupply(BaseModel):
     """Natural gas supply configuration (Phase 23).
@@ -681,6 +725,8 @@ class GasSupply(BaseModel):
 
     @model_validator(mode="after")
     def _validate_gas_supply(self) -> GasSupply:
+        if self.enabled:
+            check_coverage_at("GasSupply", {("tariff",): self.tariff})
         if not (0.0 < self.boiler_efficiency <= 1.0):
             raise ValueError("GasSupply: boiler_efficiency must be in (0, 1]")
         if self.max_output_kw_th is not None and self.max_output_kw_th <= 0:

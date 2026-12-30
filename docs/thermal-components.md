@@ -175,12 +175,15 @@ Building heating and cooling demand can be specified as:
 load:
   thermal:
     source: "csv"
-    heating_csv: "heating_demand.csv"   # 1-column CSV, header + 8760 rows [kW_th]
-    cooling_csv: "cooling_demand.csv"   # optional; omit for heating-only
+    heating_csv_path: "heating_demand.csv"   # 1-column CSV, header + 8760 rows [kW_th]
+    cooling_csv_path: "cooling_demand.csv"   # optional; omit for heating-only
 ```
 
 CSV files must have exactly one header row (column name) followed by 8760 data
-rows (one per hour). Relative paths are resolved relative to the scenario YAML
+rows (one per hour). SAMBA rejects a file with a second value in its rows. The exception
+is a file with one header name whose first values are row labels, such as an hour index
+that counts up evenly. Depending on the pandas version, SAMBA accepts it and reads the
+second value as the load. Relative paths are resolved relative to the scenario YAML
 file location.
 
 ### Option 2: Degree-Day Model
@@ -189,7 +192,7 @@ file location.
 load:
   thermal:
     source: "degree_day"
-    ua_kw_per_degC: 0.5          # building UA value [kW/°C]
+    building_ua_kw_per_k: 0.5    # building UA value [kW/°C]
     heating_setpoint_c: 20.0     # indoor heating setpoint [°C]
     cooling_setpoint_c: 26.0     # indoor cooling setpoint [°C]
 ```
@@ -267,10 +270,11 @@ components:
     capex: 2000.0                # $/unit installed cost
     opex_per_year: 50.0          # $/yr fixed O&M
     lifetime_years: 20
-    co2_per_kwh_th_gas: 0.205    # kg CO2 per kWh_th gas consumed (LHV basis)
-    rate:
-      type: "flat"               # "flat" | "seasonal" | "tiered"
-      rate_per_kwh_th: 0.04      # $/kWh_th gas for flat rate
+    co2_per_kwh_th: 0.205           # kg CO2 / kWh_th gas (LHV basis)
+    tariff:
+      rate_type: "flat"             # "flat" | "seasonal" | "tiered"
+      unit: "per_kwh_th"            # "per_kwh_th" | "per_gj" | "per_mcf" | "per_therm"
+      flat_rate: 0.04               # $/unit
 ```
 
 ### Unit Conversions
@@ -293,26 +297,25 @@ Common conversions:
 ### Gas Rate Structures
 
 ```yaml
-# Flat rate
-rate:
-  type: "flat"
-  rate_per_kwh_th: 0.04
+# flat
+tariff:
+  rate_type: "flat"
+  flat_rate: 0.04
 
-# Seasonal rate (winter/summer)
-rate:
-  type: "seasonal"
-  summer_rate_per_kwh_th: 0.035
-  winter_rate_per_kwh_th: 0.050
-  summer_months: [5, 6, 7, 8, 9, 10]
+# seasonal: every month needs a rate
+tariff:
+  rate_type: "seasonal"
+  seasonal_schedule:
+    - months: [5, 6, 7, 8, 9, 10]
+      rate: 0.035
+    - months: [11, 12, 1, 2, 3, 4]
+      rate: 0.050
 
-# Tiered rate (monthly blocks)
-rate:
-  type: "tiered"
-  tiers:
-    - limit_kwh_th: 500
-      rate_per_kwh_th: 0.03
-    - limit_kwh_th: null
-      rate_per_kwh_th: 0.045
+# tiered: monthly blocks; the solver prices all gas at the first rate
+tariff:
+  rate_type: "tiered"
+  tiered_limits_kwh_th: [500, .inf]   # .inf: no upper limit
+  tiered_rates: [0.03, 0.045]
 ```
 
 ### HP vs Gas Merit Order

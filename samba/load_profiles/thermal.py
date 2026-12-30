@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
+
+from samba.load_profiles.expander import read_single_column
 
 if TYPE_CHECKING:
     from samba.scenario.models import ThermalLoad
@@ -83,29 +84,29 @@ class ThermalLoads:
 # ---------------------------------------------------------------------------
 
 
-def _read_single_csv(path: str | Path) -> np.ndarray:
-    """Load the first column of *path* as a float64 array of length 8760.
+def _read_single_csv(path: str | Path, field: str) -> np.ndarray:
+    """Load the single column of *path* as a float64 array of length 8760.
 
     The CSV must have exactly one header row followed by 8760 rows of numeric
     data (same convention as test helpers and documentation examples).
     """
-    arr: np.ndarray = pd.read_csv(path).iloc[:, 0].to_numpy(dtype=float)
+    arr = read_single_column(path, field, header=True)
     if len(arr) != _HOURS_PER_YEAR:
-        raise ValueError(f"Thermal CSV '{path}' must have {_HOURS_PER_YEAR} rows; got {len(arr)}.")
+        raise ValueError(f"{field}: '{path}' must have {_HOURS_PER_YEAR} rows; got {len(arr)}.")
     if np.any(arr < 0.0):
-        raise ValueError(f"Thermal CSV '{path}' contains negative values.")
+        raise ValueError(f"{field}: '{path}' contains negative values.")
     return arr
 
 
 def _load_csv(heating_path: str | None, cooling_path: str | None) -> ThermalLoads:
     """Load heating and/or cooling profiles from CSV files."""
     heating = (
-        _read_single_csv(heating_path)
+        _read_single_csv(heating_path, "load.thermal.heating_csv_path")
         if heating_path is not None
         else np.zeros(_HOURS_PER_YEAR, dtype=float)
     )
     cooling = (
-        _read_single_csv(cooling_path)
+        _read_single_csv(cooling_path, "load.thermal.cooling_csv_path")
         if cooling_path is not None
         else np.zeros(_HOURS_PER_YEAR, dtype=float)
     )

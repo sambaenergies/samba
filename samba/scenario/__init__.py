@@ -4,12 +4,18 @@
 
 """Scenario schema, validation, and YAML I/O."""
 
-from samba.scenario.loader import ScenarioValidationError, dump_scenario, load_scenario
+from samba.scenario.loader import (
+    ScenarioValidationError,
+    dump_scenario,
+    load_scenario,
+    parse_scenario,
+)
 from samba.scenario.models import Scenario
 
 __all__ = [
     "Scenario",
     "load_scenario",
+    "parse_scenario",
     "dump_scenario",
     "ScenarioValidationError",
 ]

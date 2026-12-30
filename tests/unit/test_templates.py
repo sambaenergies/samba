@@ -63,9 +63,7 @@ class TestExpandLoadTemplate:
         assert arr.sum() == pytest.approx(50000.0, rel=1e-9)
 
     def test_missing_template_name_raises(self) -> None:
-        from samba.load_profiles.expander import expand_load
         from samba.scenario.models import Load
 
-        load = Load(source="template", annual_kwh=1000.0)
         with pytest.raises(ValueError, match="template_name is required"):
-            expand_load(load, base_dir=None, peak_month="January")
+            Load(source="template", annual_kwh=1000.0)

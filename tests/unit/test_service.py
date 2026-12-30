@@ -15,6 +15,7 @@ Run all service tests (including solver):
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 from collections.abc import Generator
 from pathlib import Path
@@ -208,8 +209,48 @@ class TestValidate:
         assert data["valid"] is False
 
 
+def _with_gap(field: str) -> dict[str, Any]:
+    """Return the minimal scenario with hours or months that have no rate in *field*."""
+    scenario = copy.deepcopy(_MINIMAL_VALID)
+    period = {"name": "p", "hours": [0], "rate_per_kwh": 0.2}
+    if field == "components.gas_supply.tariff":
+        gas = {"rate_type": "seasonal", "seasonal_schedule": [{"months": [1], "rate": 0.05}]}
+        scenario["components"]["gas_supply"] = {"tariff": gas}
+    else:
+        side = field.removeprefix("tariff.")
+        scenario["tariff"][side] = {"type": "tou", "tou_schedule": [period]}
+    return scenario
+
+
+@pytest.mark.parametrize("field", ["tariff.buy", "tariff.sell", "components.gas_supply.tariff"])
+def test_tariff_gap_error_names_the_field(client: TestClient, field: str) -> None:
+    """The UI finds the section to mark and to jump to from this prefix."""
+    scenario = _with_gap(field)
+    validated = client.post("/api/v1/validate", json={"scenario": scenario}).json()
+    assert [e.split(": ")[0] for e in validated["errors"]] == [field]
+    resp = client.post("/api/v1/jobs", json={"scenario": scenario})
+    assert resp.status_code == 422
+    assert resp.json()["errors"] == validated["errors"]
+
+
 class TestJobSchemaValidation:
     """Fast tests that exercise the 422 path on POST /api/v1/jobs."""
+
+    @pytest.mark.parametrize("version", ["9.9", None])
+    def test_bad_schema_version_is_rejected_before_queuing(
+        self, client: TestClient, version: str | None
+    ) -> None:
+        """These used to be accepted, and the job then failed when it loaded the scenario."""
+        bad = {k: v for k, v in _MINIMAL_VALID.items() if k != "schema_version"}
+        if version is not None:
+            bad["schema_version"] = version
+        validated = client.post("/api/v1/validate", json={"scenario": bad}).json()
+        assert validated["valid"] is False
+        assert [e.split(":")[0] for e in validated["errors"]] == ["schema_version"]
+
+        resp = client.post("/api/v1/jobs", json={"scenario": bad})
+        assert resp.status_code == 422
+        assert resp.json()["errors"] == validated["errors"]
 
     def test_missing_required_fields_returns_422(self, client: TestClient) -> None:
         resp = client.post("/api/v1/jobs", json={"scenario": {"schema_version": "1.0"}})

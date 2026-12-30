@@ -842,7 +842,14 @@
           "anyOf": [
             {
               "items": {
-                "type": "number"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "type": "array"
             },
@@ -1240,6 +1247,11 @@
         "template_name": {
           "anyOf": [
             {
+              "enum": [
+                "residential",
+                "commercial",
+                "industrial"
+              ],
               "type": "string"
             },
             {
@@ -2104,6 +2116,12 @@
           "type": "number"
         },
         "turbine_model": {
+          "examples": [
+            "generic_100kw",
+            "generic_10kw",
+            "generic_1kw",
+            "v80_2000"
+          ],
           "title": "Turbine Model",
           "type": "string"
         }
@@ -2152,6 +2170,13 @@
     },
     "schema_version": {
       "default": "1.1",
+      "enum": [
+        "1.0",
+        "1.1",
+        "2.0",
+        "3.0",
+        "4.0"
+      ],
       "title": "Schema Version",
       "type": "string"
     },

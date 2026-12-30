@@ -1,27 +1,25 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import type { ScenarioDraft } from "@/api/types";
 import { useScenarioStore } from "@/stores/scenario";
 import { toNumberOrNull } from "@/utils/forms";
+import { clearUnusedLoadFields, SOURCE_FIELDS, type SourceField } from "@/utils/loadSources";
 
 const scenario = useScenarioStore();
 
-const LOAD_SOURCES = [
-  "hourly_csv",
-  "daily_csv",
-  "monthly_total",
-  "monthly_hourly_average",
-  "annual_hourly_average",
-  "annual_daily_average",
-  "generic_monthly",
-  "generic_annual",
-  "generic_annual_total",
-  "generic",
-  "template",
-] as const;
+type Load = ScenarioDraft["load"];
+const TEMPLATES: readonly NonNullable<Load["template_name"]>[] = ["residential", "commercial", "industrial"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const needsCsv = computed(() => (scenario.draft.load.source ?? "").includes("csv"));
-const needsAnnualKwh = computed(() => (scenario.draft.load.source ?? "").startsWith("generic_annual"));
+const uses = (field: SourceField) => SOURCE_FIELDS[scenario.draft.load.source]?.includes(field) ?? false;
+
+function setMonth(index: number, event: Event) {
+  // A month left blank stays null, which the backend reports as missing.
+  const months: (number | null)[] = scenario.draft.load.monthly_peak ?? MONTHS.map(() => null);
+  scenario.draft.load.monthly_peak = months.map((kwh, i) => (i === index ? toNumberOrNull(event) : kwh)) as number[];
+}
+
 const thermalEnabled = computed({
   get: () => scenario.draft.load.thermal?.enabled ?? false,
   set: (v: boolean) => {
@@ -52,8 +50,9 @@ const thermalEnabled = computed({
           id="load-source"
           v-model="scenario.draft.load.source"
           class="w-full rounded-md border border-slate-300 px-3 py-2"
+          @change="clearUnusedLoadFields(scenario.draft.load)"
         >
-          <option v-for="src in LOAD_SOURCES" :key="src" :value="src">{{ src }}</option>
+          <option v-for="(_, src) in SOURCE_FIELDS" :key="src" :value="src">{{ src }}</option>
         </select>
       </div>
       <div>
@@ -67,7 +66,7 @@ const thermalEnabled = computed({
           class="w-full rounded-md border border-slate-300 px-3 py-2"
         />
       </div>
-      <div v-if="needsCsv" class="col-span-2">
+      <div v-if="uses('csv_path')" class="col-span-2">
         <label class="mb-1 block text-sm font-medium" for="load-csv">CSV path</label>
         <input
           id="load-csv"
@@ -76,7 +75,7 @@ const thermalEnabled = computed({
           placeholder="content/load_residential_8760.csv"
         />
       </div>
-      <div v-if="needsAnnualKwh">
+      <div v-if="uses('annual_kwh')">
         <label class="mb-1 block text-sm font-medium" for="load-annual">Annual energy (kWh)</label>
         <input
           id="load-annual"
@@ -87,6 +86,42 @@ const thermalEnabled = computed({
           @input="scenario.draft.load.annual_kwh = toNumberOrNull($event)"
         />
       </div>
+      <div v-if="uses('template_name')">
+        <label class="mb-1 block text-sm font-medium" for="load-template">Template</label>
+        <select
+          id="load-template"
+          v-model="scenario.draft.load.template_name"
+          class="w-full rounded-md border border-slate-300 px-3 py-2"
+        >
+          <option v-for="name in TEMPLATES" :key="name" :value="name">{{ name }}</option>
+        </select>
+      </div>
+      <div v-if="uses('peak_month')">
+        <label class="mb-1 block text-sm font-medium" for="load-peak-month">Seasonal peak</label>
+        <select
+          id="load-peak-month"
+          v-model="scenario.draft.load.peak_month"
+          class="w-full rounded-md border border-slate-300 px-3 py-2"
+        >
+          <option value="January">January (winter)</option>
+          <option value="July">July (summer)</option>
+        </select>
+      </div>
+      <fieldset v-if="uses('monthly_peak')" class="col-span-2">
+        <legend class="mb-1 text-sm font-medium">Monthly energy (kWh)</legend>
+        <div class="grid grid-cols-6 gap-2">
+          <label v-for="(month, index) in MONTHS" :key="month" class="text-xs">
+            {{ month }}
+            <input
+              :value="scenario.draft.load.monthly_peak?.[index]"
+              type="number"
+              min="0"
+              class="w-full rounded border border-slate-300 px-2 py-1"
+              @input="setMonth(index, $event)"
+            />
+          </label>
+        </div>
+      </fieldset>
     </div>
 
     <div class="rounded-md border border-slate-200 p-3">

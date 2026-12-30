@@ -84,8 +84,10 @@ Validate a scenario YAML file without running a solve.
 samba validate SCENARIO
 ```
 
-Checks schema compliance, required fields, cross-field constraints, and file path
-references (weather CSV, load CSV).
+Checks schema compliance, required fields, cross-field constraints, and that the data
+files a run would read exist (load, weather, thermal load, heat pump COP and EV
+presence files). It does not read the files. The weather file is only checked when PV,
+wind, a heat pump or a degree-day thermal load needs it.
 
 ### Arguments
 
@@ -98,7 +100,7 @@ references (weather CSV, load CSV).
 | Code | Meaning |
 |---|---|
 | `0` | Scenario is valid |
-| `1` | Validation error or file not found |
+| `1` | Validation error, or the scenario or a data file is not found |
 
 ### Example
 

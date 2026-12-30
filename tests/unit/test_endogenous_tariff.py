@@ -77,7 +77,7 @@ class TestEndogenousTieringSchema:
         with pytest.raises(ValueError, match="endogenous_tiering only applicable"):
             BuyRate(
                 type="tou",
-                tou_schedule=[TouPeriod(name="peak", hours=list(range(8, 21)), rate_per_kwh=0.25)],
+                tou_schedule=[TouPeriod(name="all_day", hours=list(range(24)), rate_per_kwh=0.25)],
                 endogenous_tiering=True,
             )
 
