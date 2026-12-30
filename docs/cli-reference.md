@@ -29,7 +29,7 @@ samba run SCENARIO [OPTIONS]
 |---|---|---|---|
 | `--output-dir PATH` | `-o` | `results` | Base directory for run artifacts. A timestamped sub-directory is created inside. |
 | `--solver NAME` | `-s` | `appsi_highs` | LP solver name. `appsi_highs` (HiGHS, default) or `cbc`. |
-| `--time-limit SECS` | | `600` | Maximum solver wall-clock time in seconds. |
+| `--time-limit SECS` | | `1200` | Maximum solver wall-clock time in seconds, for LP and MILP models alike. `0` means no limit. |
 | `--verbose` | `-v` | `False` | Print solver output to terminal. |
 
 ### Exit Codes
@@ -52,7 +52,7 @@ samba run my_scenario.yaml
 samba run my_scenario.yaml -o outputs/feasibility_study/
 
 # Use CBC solver with longer time limit
-samba run my_scenario.yaml --solver cbc --time-limit 1200
+samba run my_scenario.yaml --solver cbc --time-limit 3600
 
 # Print solver log for debugging
 samba run my_scenario.yaml --verbose
@@ -158,7 +158,7 @@ samba pareto SCENARIO [OPTIONS]
 | `-n`, `--n-points` | `10` | Number of points on the front |
 | `-m`, `--method` | `weighted_sum` | `weighted_sum` (fast, convex hull only) or `epsilon` (captures non-convex regions) |
 | `-s`, `--solver` | `appsi_highs` | LP solver |
-| `--time-limit` | `600` | Solver time limit per point (s) |
+| `--time-limit` | `1200` | Solver time limit per point (s), for LP and MILP models alike. `0` means no limit. |
 
 The **epsilon-constraint** method (`--method epsilon`) caps emissions at a series
 of thresholds and minimises cost, recovering non-convex frontier regions that the

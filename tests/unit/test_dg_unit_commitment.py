@@ -312,23 +312,12 @@ class TestDieselBuilderMILP:
 class TestSolverConfigMILP:
     """SolverConfig includes milp_time_limit_s and milp_mip_gap fields."""
 
-    def test_default_milp_time_limit(self) -> None:
+    def test_milp_fields_default_to_the_general_ones(self) -> None:
         from samba.solver.runner import SolverConfig
 
         cfg = SolverConfig()
-        assert cfg.milp_time_limit_s == 1200
-
-    def test_default_milp_mip_gap(self) -> None:
-        from samba.solver.runner import SolverConfig
-
-        cfg = SolverConfig()
-        assert cfg.milp_mip_gap == pytest.approx(0.02)
-
-    def test_milp_time_limit_greater_than_lp(self) -> None:
-        from samba.solver.runner import SolverConfig
-
-        cfg = SolverConfig()
-        assert cfg.milp_time_limit_s > cfg.time_limit_s
+        assert cfg.milp_time_limit_s is None
+        assert cfg.milp_mip_gap is None
 
     def test_custom_milp_fields(self) -> None:
         from samba.solver.runner import SolverConfig

@@ -27,7 +27,7 @@ _SETTINGS = [
     ("--run-dir", "SAMBA_RUN_DIR", "run_base_dir", Path("cli"), Path("env"), Path("results")),
     ("--data-dir", "SAMBA_DATA_DIR", "data_dir", Path("cli"), Path("env"), Path.cwd()),
     ("--solver", "SAMBA_SOLVER", "solver", "cbc", "glpk", "appsi_highs"),
-    ("--time-limit", "SAMBA_TIME_LIMIT", "time_limit_s", 11, 12, 600),
+    ("--time-limit", "SAMBA_TIME_LIMIT", "time_limit_s", 11, 12, 1200),
     ("--max-concurrent", "SAMBA_MAX_CONCURRENT", "max_concurrent", 2, 3, 4),
     ("--api-key", "SAMBA_API_KEY", "api_key", "cli-key", "env-key", None),
     ("--cors-origins", "SAMBA_CORS_ORIGINS", "cors_origins", ["http://a"], ["http://b"], ["*"]),
@@ -86,6 +86,16 @@ def test_precedence(
     assert getattr(config, field) == default
     config, _ = _serve(monkeypatch, [], {})
     assert getattr(config, field) == default
+
+
+def test_defaults_without_the_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docker and the desktop app start the service without ``samba serve``."""
+    for _, variable, *_rest in _SETTINGS:
+        monkeypatch.delenv(variable, raising=False)
+    config = service_config.ServiceConfig()
+    assert {row[2]: getattr(config, row[2]) for row in _SETTINGS} == {
+        row[2]: row[5] for row in _SETTINGS
+    }
 
 
 def test_option_set_to_its_default_still_wins(monkeypatch: pytest.MonkeyPatch) -> None:

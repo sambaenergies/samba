@@ -12,6 +12,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Generator
 from pathlib import Path
@@ -281,3 +282,27 @@ class TestFailureIsRecordedFirst:
 
         job = store.get(run_id)
         assert job is not None and job.error == "boom"
+
+
+def test_time_limit_and_solver_reach_the_solve(
+    store: JobStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From the service settings, through the job, to the solver configuration."""
+    seen: dict[str, Any] = {}
+
+    def run(_scenario: Any, **kwargs: Any) -> Any:
+        seen["config"] = kwargs["config"]
+        raise RuntimeError("stop here")
+
+    def run_here(request: worker.SolveRequest, _cancelled: Any) -> dict[str, Any]:
+        return worker._solve(request)
+
+    monkeypatch.setattr("samba.run", run)
+    monkeypatch.setattr(worker, "run_in_process", run_here)
+    monkeypatch.setattr(config, "time_limit_s", 7)
+    monkeypatch.setattr(config, "solver", "cbc")
+
+    run_id = "time-limit"
+    store.create(run_id)
+    jobs._run_job(run_id, copy.deepcopy(_SCENARIO), None, threading.Event())
+    assert (seen["config"].time_limit_s, seen["config"].solver_name) == (7, "cbc")
