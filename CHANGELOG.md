@@ -81,6 +81,8 @@ part of their input was ignored. Each error names the field and says what to cha
 - Scenario files and API requests must state a known `schema_version`. The API accepted
   others, and the job then failed.
 - An enabled wind turbine must name a bundled model. The error lists them.
+- An enabled wind turbine must have a `count` of at least 1. For none, set
+  `enabled: false`.
 - A heat pump or degree-day load whose weather cannot be read is rejected, and the error
   names the file or setting. It ran on a constant 20 °C. Python callers without a weather
   file can pass `weather=` to `samba.run()`, `run_pareto_sweep()` and
@@ -107,6 +109,10 @@ part of their input was ignored. Each error names the field and says what to cha
 
 ### Fixed
 
+- `project.budget` now covers every component. It counted only PV, batteries and
+  inverters that are sized, so wind turbines, a storage tank or a fixed-size component
+  could be bought on top. If the fixed components alone cost more than the budget, the
+  error lists them. A budget with nothing to size no longer crashes.
 - The solver uses the full wind turbine count billed in the report. Wind can
   also supply the inverter when neither PV nor a battery is enabled.
   Results can change for scenarios with wind.
