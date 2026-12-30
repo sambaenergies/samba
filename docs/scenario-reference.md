@@ -452,8 +452,8 @@ constraints:
 ```
 
 `min_renewable_fraction`, `force_grid_disconnect`, `max_total_emissions_kg` and
-`project.budget` are hard limits in the optimisation. `max_annual_diesel_l` and `max_battery_cycles_yr` are not
-enforced yet.
+`project.budget` are hard limits in the optimisation. `max_annual_diesel_l` and
+`max_battery_cycles_yr` are not enforced yet.
 
 `min_renewable_fraction` limits the reported
 [`renewable_fraction`](developer/results-contract.md#renewable-fraction): the share of the
