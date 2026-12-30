@@ -169,7 +169,8 @@ weighted-sum method silently omits. See [Known Limitations](known-limitations.md
 Points whose solve ran out of time are marked in the table, and in the files by
 `time_limit_reached` and `optimality_gap`. Points without a
 [usable design](api-reference.md#time-limit) are left out, and the summary says how
-many. The exit code is 0 as long as one point is usable.
+many. An epsilon sweep runs only its two end points when one of them fails, or when the
+cheapest design found already has the lowest emissions; the summary says that too. The exit code is 0 as long as one point is usable.
 
 ```bash
 samba pareto my_scenario.yaml -n 12 --method epsilon -o results/pareto/

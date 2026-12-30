@@ -597,13 +597,18 @@ class TestFormatting:
     @pytest.mark.parametrize(
         ("method", "fails", "message"),
         [
-            ("weighted_sum", 0.0, "1 of 3 points failed"),
+            ("weighted_sum", 0.0, "1 of 4 points failed"),
             ("weighted_sum", None, None),
-            ("epsilon", 0.0, "1 of 2 points failed or had no usable design. 1 more were not run."),
-            ("epsilon", None, None),  # equal end points: nothing in between to run
+            (
+                "epsilon",
+                0.0,
+                "1 of 2 points failed or had no usable design. 2 of 4 points were not run: the sweep needs both",
+            ),
+            # equal end points: nothing in between to run
+            ("epsilon", None, "2 of 4 points were not run: the cheapest design found already has"),
         ],
     )
-    def test_pareto_says_how_many_points_failed(
+    def test_pareto_says_how_many_points_are_missing(
         self,
         method: str,
         fails: float | None,
@@ -621,7 +626,7 @@ class TestFormatting:
             return RunResult(run_dir=tmp_path, metadata=metadata, kpis={"npc": 1.0})
 
         monkeypatch.setattr("samba.run", fake_run)
-        args = ["pareto", str(BASE_SCENARIO), "-o", str(tmp_path), "-n", "3", "-m", method]
+        args = ["pareto", str(BASE_SCENARIO), "-o", str(tmp_path), "-n", "4", "-m", method]
         result = runner.invoke(app, args)
 
         assert result.exit_code == 0, result.output
@@ -630,6 +635,7 @@ class TestFormatting:
             assert "failed" not in summary and "not run" not in summary
         else:
             assert message in summary
+            assert ("failed" in summary) is (fails is not None)
 
     def test_print_validation_errors_does_not_raise(self) -> None:
         from samba_cli.formatting import print_validation_errors

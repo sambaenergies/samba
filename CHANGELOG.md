@@ -91,7 +91,7 @@ part of their input was ignored. Each error names the field and says what to cha
   delivered, sales included.
 - `samba pareto` marks the points whose solve ran out of time, in its table and with
   `time_limit_reached` and `optimality_gap` in `pareto_front.csv` and `.json`. The
-  summary says how many points failed.
+  summary says how many points failed or were not run.
 - `samba validate` reports data files that a run needs and that do not exist.
 - The UI has inputs for every load source, and drops load fields that the source does not
   use when it imports a file.

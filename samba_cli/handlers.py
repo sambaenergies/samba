@@ -494,8 +494,13 @@ def pareto_command(
     lost = ""
     if failed := started - len(points):
         lost = f" [red]{failed} of {started} points failed or had no usable design.[/red]"
-        if started < n_points:  # an epsilon sweep needs both end points to go on
-            lost += f" {n_points - started} more were not run."
+    if started < n_points:  # only an epsilon sweep, which starts with its two end points
+        reason = (
+            "the sweep needs both end points"
+            if failed
+            else "the cheapest design found already has the lowest emissions"
+        )
+        lost += f" {n_points - started} of {n_points} points were not run: {reason}."
     non_dominated_count = sum(1 for point in points if not point.dominated)
     console.print(
         f"\n[green]\u2713[/green] {len(points)} points computed "
