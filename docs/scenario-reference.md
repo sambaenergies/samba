@@ -675,8 +675,10 @@ Hot-water buffer tank for thermal energy time-shifting.
 ```yaml
 components:
   thermal_storage:
-    capacity_kwh_th: null           # null = LP investment variable; float = fixed [kWh_th]
-    capex_per_kwh_th: 20.0          # $/kWh_th installed
+    sizing: "investment"            # "investment" (optimised) | "fixed"
+    # capacity_kwh_th: 50.0         # [kWh_th], required when sizing: "fixed"
+    capacity_max_kwh_th: 200.0      # largest tank the optimiser may choose [kWh_th]
+    capex_per_kwh_th: 15.0          # $/kWh_th installed
     opex_per_kwh_th_yr: 0.0         # $/kWh_th/yr
     loss_rate_per_hour: 0.002       # fractional standby heat loss per hour
     lifetime_years: 20
@@ -684,8 +686,9 @@ components:
 
 | Field | Default | Notes |
 |---|---|---|
-| `capacity_kwh_th` | `null` | `null` triggers investment optimisation. |
-| `capex_per_kwh_th` | `20.0` | Capital cost per installed kWh_th. |
+| `sizing` | `"investment"` | `investment` optimises the size; `fixed` uses `capacity_kwh_th`. |
+| `capacity_kwh_th` | `null` | Size with `sizing: fixed`, and required there. Ignored with `investment`. |
+| `capex_per_kwh_th` | `15.0` | Capital cost per installed kWh_th. |
 | `opex_per_kwh_th_yr` | `0.0` | O&M per year for each installed kWh_th, heating and cooling tanks alike. |
 | `loss_rate_per_hour` | `0.002` | 0.2% → well-insulated tank. |
 | `lifetime_years` | `20` | Used for replacement scheduling and salvage. |
