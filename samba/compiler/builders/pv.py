@@ -66,7 +66,9 @@ class PVBuilder:
         if pv.capacity_kw is None:
             # ------- Investment mode -------
             r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = _ep_costs(effective_capex_per_kw, r_real, pv.lifetime_years)
+            annual_cost = (
+                _ep_costs(effective_capex_per_kw, r_real, pv.lifetime_years) + pv.opex_per_kw_yr
+            )
             flow = solph.Flow(
                 fix=profile,
                 nominal_capacity=solph.Investment(ep_costs=annual_cost),

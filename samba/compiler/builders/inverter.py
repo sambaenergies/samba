@@ -65,7 +65,9 @@ class InverterBuilder:
         if inv.capacity_kw is None:
             # ------- Investment mode -------
             r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = _ep_costs(inv.capex_per_kw, r_real, inv.lifetime_years)
+            annual_cost = (
+                _ep_costs(inv.capex_per_kw, r_real, inv.lifetime_years) + inv.opex_per_kw_yr
+            )
             inverter: solph.network.Node = solph.components.Converter(
                 label="inverter",
                 inputs={

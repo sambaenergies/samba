@@ -143,6 +143,27 @@ RECONCILED: dict[str, dict[str, Any]] = {
     "ev_charging_energy": _case(
         {"grid": _GRID, "ev": {"capacity_kwh": 60.0, "max_charge_kw": 7.0}}, _NIGHT_RATE
     ),
+    "sized_component_opex": _case({"grid": _GRID, "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0}}),
+    # The incentive must not reduce O&M, and O&M is paid every project year even when
+    # the component is replaced. The two do not meet in one component because the
+    # solver applies the incentive to replacements and the report does not.
+    "sized_opex_with_incentive": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0},
+            "battery": _SIZED_BATTERY | {"opex_per_kwh_yr": 2.0},
+            "inverter": _SIZED_INVERTER | {"lifetime_years": 10, "opex_per_kw_yr": 5.0},
+        },
+        project={"re_incentive_rate": 0.3},
+    ),
+    "sized_kibam_opex": _case(
+        {
+            "diesel_generator": _DIESEL | {"intercept_l_per_kw_hr": 0.0},
+            "pv": _FIXED_PV | {"capacity_kw": 30.0},
+            "battery": _SIZED_BATTERY
+            | {"chemistry": "kibam", "lifetime_years": 10, "opex_per_kwh_yr": 5.0},
+        }
+    ),
     "disabled_components": _case(
         {
             "grid": _GRID,
@@ -160,10 +181,6 @@ RECONCILED: dict[str, dict[str, Any]] = {
 }
 
 KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
-    "sized_component_opex": (
-        "O&M per installed kW is reported but left out of the investment cost",
-        _case({"grid": _GRID, "pv": _SIZED_PV | {"opex_per_kw_yr": 30.0}}),
-    ),
     "sized_thermal_storage_opex": (
         "yearly O&M of a sized tank is reported but the solver does not weigh it",
         _case(

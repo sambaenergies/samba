@@ -6,14 +6,14 @@
   "run_date": "2026-03-03",
   "notes": "Rebaselined to SAMBA LP output after Bug A/B/C fixes. DG capex is NOT in LP objective so LP installs minimum PV to satisfy min_renewable_fraction=0.50 (2.9 kW) and runs DG for remaining load. Battery near-zero (too expensive vs DG fuel at $0.22/kWh). High annual_diesel_l=9041 L is LP-correct given model: DG is only fuel-cost in objective.",
   "kpis": {
-    "npc": 223498.3048,
-    "lcoe": 2.295028,
-    "pv_kw": 2.1219,
+    "npc": 227928.6099,
+    "lcoe": 2.340521,
+    "pv_kw": 1.7532,
     "battery_kwh": 0.0,
-    "inverter_kw": 0.7914,
-    "annual_pv_kwh": 3529.9405,
-    "renewable_fraction": 0.489533,
-    "annual_diesel_l": 8513.2305
+    "inverter_kw": 0.7499,
+    "annual_pv_kwh": 2916.5068,
+    "renewable_fraction": 0.435509,
+    "annual_diesel_l": 8745.9704
   },
   "tolerances": {
     "npc": {

@@ -18,6 +18,10 @@ are listed for history without comparison links.
   variables: to limit any other model from Python, set `time_limit_s`.
 - The KPI contract version is now 3.0. The fields are the same, but LPSP, LCOE, LEM,
   `total_load_served` and total emissions are not comparable with older runs.
+- Sizing now counts the yearly O&M of PV, batteries and inverters, as the report
+  already did. Designs that set these costs can get smaller, and their results change.
+  Reported NPC can rise where the optimiser still leaves out a cost, mainly the fuel a
+  diesel generator uses just by running (see the known limitations).
 
 Some scenarios that used to run are now rejected, because their results were wrong or
 part of their input was ignored. Each error names the field and says what to change.

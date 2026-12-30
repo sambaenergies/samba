@@ -4,17 +4,17 @@
   "source": "samba_lp",
   "samba_version": "post-bugfix-ABC",
   "run_date": "2026-03-03",
-  "notes": "Pure-SAMBA LP baseline. The LP installs the minimum PV needed to satisfy the 50% renewable-fraction constraint and no battery (too expensive vs grid), so NPC sits above the grid-only case because the RE constraint is binding.",
+  "notes": "Pure-SAMBA LP baseline. The LP installs the cheapest PV size and no battery (too expensive vs grid). min_renewable_fraction is 0.50 but does not bind: it compares PV output with the load, exports included, and so differs from the reported renewable_fraction (#140).",
   "kpis": {
-    "npc": 35109.2645,
-    "lcoe": 0.360525,
-    "pv_kw": 2.3783,
+    "npc": 34907.6814,
+    "lcoe": 0.358455,
+    "pv_kw": 1.7094,
     "battery_kwh": 0.0,
-    "inverter_kw": 1.7922,
-    "annual_pv_kwh": 3956.4366,
-    "renewable_fraction": 0.522035,
+    "inverter_kw": 1.2881,
+    "annual_pv_kwh": 2843.6201,
+    "renewable_fraction": 0.428508,
     "annual_diesel_l": 0.0,
-    "total_emissions_kg": 1391.0169
+    "total_emissions_kg": 1456.3121
   },
   "tolerances": {
     "npc": {

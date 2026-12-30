@@ -65,7 +65,9 @@ class BatteryBuilder:
         if bat.capacity_kwh is None:
             # ------- Investment mode -------
             r_real = _real_rate(proj.discount_rate_nominal, proj.inflation_rate)
-            annual_cost = _ep_costs(effective_capex, r_real, bat.lifetime_years)
+            annual_cost = (
+                _ep_costs(effective_capex, r_real, bat.lifetime_years) + bat.opex_per_kwh_yr
+            )
             batt: solph.network.Node = solph.components.GenericStorage(
                 label="battery",
                 inputs={
