@@ -175,9 +175,10 @@ It is also raised when no design was found, for an LP, and with CBC or GLPK.
 
 ### Solve time
 
-An LP takes seconds. A scenario with a diesel generator typically takes 1 to 7
-minutes at the default 2% gap on one core, whatever the size of the site. A Pareto
-sweep solves one such model per point.
+An LP takes seconds. A scenario with a diesel generator typically takes 1 to 10
+minutes at the default 2% gap on one core. With `max_total_emissions_kg` it can use
+the whole 20-minute limit and stop at a gap of 2 to 4%. A Pareto sweep solves one
+model per point, so allow hours for `--method epsilon` with a generator.
 
 ---
 

@@ -875,7 +875,8 @@ KPIs: `annual_throughput_cycles`, `battery_eol_year`.
 
 Hard cap on annual CO₂ (the basis of the epsilon-constraint Pareto method). Caps
 the emissions of grid imports, gas and diesel fuel, no-load fuel included. Sweep it with
-`samba pareto --method epsilon`.
+`samba pareto --method epsilon`. With a diesel generator, a solve with a cap can use
+the [whole time limit](api-reference.md#solve-time).
 
 ```yaml
 constraints:

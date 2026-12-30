@@ -129,7 +129,7 @@ def calc_diesel_co2_var_cost(
 ) -> float:
     """Return the CO2 variable cost to add to the diesel ''fuel_source'' flow [$/kWh_e].
 
-    This is the **slope** component only (no-load intercept is post-processed):
+    This is the **slope** component only; the no-load fuel is charged per running hour:
 
     .. math::
 

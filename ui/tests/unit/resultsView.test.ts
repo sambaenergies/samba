@@ -38,6 +38,22 @@ describe("ResultsView", () => {
     wrapper.unmount();
   });
 
+  it("shows the warning of a run that ran out of time, and none otherwise", async () => {
+    getJobMock.mockImplementation(async (runId: string) => ({
+      run_id: runId,
+      status: "completed",
+      warning: runId === "r1" ? "The solver reached its time limit." : null,
+    }));
+    const wrapper = mountView("r1");
+    await flushPromises();
+    expect(wrapper.find(".bg-amber-50").text()).toBe("The solver reached its time limit.");
+
+    await wrapper.setProps({ runId: "r2" });
+    await flushPromises();
+    expect(wrapper.find(".bg-amber-50").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("loads the new run when the route changes to another run id", async () => {
     getJobMock.mockImplementation(async (runId: string) => ({ run_id: runId, status: "failed", error: `${runId} broke` }));
     const wrapper = mountView("r1");
