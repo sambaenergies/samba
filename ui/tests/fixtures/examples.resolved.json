@@ -108,8 +108,7 @@
     "seasonal_schedule": null,
     "seasonal_tiers": null,
     "monthly_rates": null,
-    "monthly_tiers": null,
-    "endogenous_tiering": false
+    "monthly_tiers": null
    },
    "sell": null,
    "service_charge": null,
@@ -236,8 +235,7 @@
     "seasonal_schedule": null,
     "seasonal_tiers": null,
     "monthly_rates": null,
-    "monthly_tiers": null,
-    "endogenous_tiering": false
+    "monthly_tiers": null
    },
    "sell": {
     "type": "flat",
@@ -442,8 +440,7 @@
     "seasonal_schedule": null,
     "seasonal_tiers": null,
     "monthly_rates": null,
-    "monthly_tiers": null,
-    "endogenous_tiering": false
+    "monthly_tiers": null
    },
    "sell": {
     "type": "flat",
@@ -655,8 +652,7 @@
     "seasonal_schedule": null,
     "seasonal_tiers": null,
     "monthly_rates": null,
-    "monthly_tiers": null,
-    "endogenous_tiering": false
+    "monthly_tiers": null
    },
    "sell": {
     "type": "flat",
@@ -812,8 +808,7 @@
     "seasonal_schedule": null,
     "seasonal_tiers": null,
     "monthly_rates": null,
-    "monthly_tiers": null,
-    "endogenous_tiering": false
+    "monthly_tiers": null
    },
    "sell": {
     "type": "flat",

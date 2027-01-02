@@ -1,13 +1,11 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at
 # https://mozilla.org/MPL/2.0/.
-"""Endogenous piecewise-linear tiered tariff Pyomo injection (Phase 17).
+"""Tiered buying prices in the solver.
 
-This module implements the v2 endogenous tiered-tariff formulation.  When a
-scenario uses a tiered buy tariff with ''endogenous_tiering=True'', the
-compiler zeros out the grid import ''variable_costs'' and the solver runner
-calls :func:'inject_tiered_cost' to add the correct PWL cost directly to the
-Pyomo objective.
+When no tier is cheaper than the one before it, the compiler leaves the price off the
+grid import and the solver runner calls :func:'inject_tiered_cost' to charge the energy
+bought each month by tier.
 
 Mathematical formulation
 ------------------------
@@ -17,8 +15,8 @@ For each month *m* and tier *i*:
 * :math:'M_m = \\sum_i x_{m,i}', where :math:'x_{m,i} \\in [0, w_i]'
 * :math:'\\text{cost}_m = \\sum_i r_i \\cdot x_{m,i}'
 
-Because rates must be non-decreasing (:func:'validate_tier_specs' enforces
-this), the LP fills cheaper lower tiers first without binary variables.
+Because rates do not fall (:func:'solver_tier_specs' checks this), the LP fills
+cheaper lower tiers first without binary variables.
 
 Supported tariff types
 ----------------------
@@ -37,12 +35,16 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 __all__ = [
+    "TIERED_TYPES",
     "TierSpec",
     "build_tier_specs",
-    "validate_tier_specs",
+    "solver_tier_specs",
     "month_hour_indices",
     "inject_tiered_cost",
 ]
+
+#: Values of ``tariff.buy.type`` whose price depends on the energy bought in the month.
+TIERED_TYPES = ("tiered", "seasonal_tiered", "monthly_tiered")
 
 _DAYS_IN_MONTH: list[int] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
@@ -77,11 +79,11 @@ class TierSpec:
     month:
         0-based month index (0 = January, ..., 11 = December).
     boundaries:
-        Upper consumption limit in kWh for each tier.  The last entry is
-        ''float('inf')'' for the unlimited top tier.
+        Upper consumption limit in kWh for each tier, rising.  The last entry is
+        ''float('inf')'': the top tier has no limit.
     rates:
         Marginal price [$/kWh] for each tier.  Must have the same length as
-        *boundaries*.  Must be non-decreasing (see :func:'validate_tier_specs').
+        *boundaries*.
     """
 
     month: int
@@ -185,36 +187,34 @@ def build_tier_specs(buy: BuyRate) -> list[TierSpec]:
             "Only 'tiered', 'seasonal_tiered', and 'monthly_tiered' are supported."
         )
 
-    return specs
+    return [_usable_tiers(spec) for spec in specs]
 
 
-def validate_tier_specs(specs: list[TierSpec]) -> None:
-    """Raise :exc:'ValueError' if any month has decreasing tier rates.
+def _usable_tiers(spec: TierSpec) -> TierSpec:
+    """Drop tiers that no use can reach, and let the last one run without limit."""
+    limits: list[float] = []
+    rates: list[float] = []
+    for limit, rate in zip(spec.boundaries, spec.rates, strict=True):
+        if limit > (limits[-1] if limits else 0.0):
+            limits.append(limit)
+            rates.append(rate)
+    if not limits:
+        rates = spec.rates[-1:] or [0.0]
+    return TierSpec(spec.month, [*limits[:-1], float("inf")], rates)
 
-    Non-decreasing rates are required for the LP endogenous formulation to be
-    correct without binary variables.  Declining-block tariffs (cheaper higher
-    tiers) must use ''endogenous_tiering=False'' (v1 pre-compute).
 
-    Parameters
-    ----------
-    specs:
-        List of :class:'TierSpec' objects to validate.
+def solver_tier_specs(buy: BuyRate) -> list[TierSpec] | None:
+    """Return the tiers of *buy* if the solver can price them, or ''None''.
 
-    Raises
-    ------
-    ValueError
-        Descriptive message including the month index and tier pair where the
-        rate decrease was detected.
+    It fills cheap tiers first, which is right only while rates do not fall from one tier
+    to the next.  For a tariff that gets cheaper with use, it gets fixed hourly prices
+    from the base load instead (see :func:'samba.tariff.resolve_tariff').
     """
-    for spec in specs:
-        for i in range(1, len(spec.rates)):
-            if spec.rates[i] < spec.rates[i - 1] - 1e-12:
-                raise ValueError(
-                    "Endogenous tiering requires non-decreasing tier rates. "
-                    f"Found decreasing rate pair at month {spec.month} tier {i}: "
-                    f"{spec.rates[i - 1]:.4f} -> {spec.rates[i]:.4f}. "
-                    "Use endogenous_tiering=False for declining-block tariffs."
-                )
+    if buy.type not in TIERED_TYPES:
+        return None
+    specs = build_tier_specs(buy)
+    falls = any(b < a - 1e-12 for s in specs for a, b in zip(s.rates, s.rates[1:], strict=False))
+    return None if falls else specs
 
 
 def inject_tiered_cost(
@@ -228,8 +228,8 @@ def inject_tiered_cost(
 
     This function is called from the solver runner **after**
     ''model = solph.Model(energy_system)'' and **before** ''model.solve()''.
-    The compiler must have zeroed the grid import ''variable_costs'' so there
-    is no double-counting.
+    The compiler leaves the price off the grid import for the same tariffs, so
+    nothing is counted twice.
 
     Added Pyomo components
     ----------------------
@@ -252,8 +252,7 @@ def inject_tiered_cost(
         ''solph.EnergySystem'' compiled by the compiler.  Used to look up
         ''"grid_import"'' and ''"ac_bus"'' node objects.
     tier_specs:
-        12 :class:'TierSpec' objects (one per month), already validated by
-        :func:'validate_tier_specs'.
+        12 :class:'TierSpec' objects (one per month) from :func:'solver_tier_specs'.
     dt_h:
         Timestep duration in hours.  ''1.0'' for an 8760-hour annual model.
     price_factor:
@@ -266,11 +265,7 @@ def inject_tiered_cost(
     ac_bus = groups.get("ac_bus")
 
     if grid_node is None or ac_bus is None:
-        log.warning(
-            "inject_tiered_cost: 'grid_import' or 'ac_bus' not found in energy_system.groups; "
-            "skipping endogenous tariff injection"
-        )
-        return
+        return  # no grid, nothing to price
 
     # ---------------------------------------------------------------
     # 1. Monthly consumption variables  M_m  [kWh]
@@ -359,7 +354,6 @@ def inject_tiered_cost(
 
     n_tier_vars = len(tier_index)
     log.info(
-        "Injected endogenous PWL tiered tariff: 12 monthly consumption vars + "
-        "%d tier decomposition vars",
+        "Injected tiered buying prices: 12 monthly consumption vars + %d tier decomposition vars",
         n_tier_vars,
     )

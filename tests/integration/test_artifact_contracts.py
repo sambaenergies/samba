@@ -20,6 +20,7 @@ import io
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from samba.run_result.contracts import EconomicsReport, KpiSummary, SizingRow
@@ -49,7 +50,9 @@ components:
   pv: { enabled: true, capacity_kw: null, capex_per_kw: 900.0 }
   grid: { enabled: true, capacity_kw: 30.0 }
 tariff:
-  buy: { type: "flat", rate_per_kwh: 0.20 }
+  buy:
+    type: "tiered"
+    tiers: [{ limit_kwh: 100, rate_per_kwh: 0.10 }, { rate_per_kwh: 0.30 }]
 objective: { type: "cost" }
 """
 
@@ -72,6 +75,11 @@ def test_real_artifacts_match_contracts(tmp_path: Path) -> None:
     # kpis.json — strict (extra="forbid"): catches added/renamed/dropped KPI fields.
     kpis = json.loads((run_dir / "kpis.json").read_text(encoding="utf-8"))
     KpiSummary.model_validate(kpis)
+
+    # tariff.parquet holds the prices that were billed, not those of the base load.
+    bought = pd.read_parquet(run_dir / "dispatch.parquet")["grid_buy"].to_numpy()
+    prices = pd.read_parquet(run_dir / "tariff.parquet")["cbuy"].to_numpy()
+    assert bought @ prices == pytest.approx(sum(kpis["monthly_grid_cost"]), abs=0.1)
 
     # economics.json — top-level contract + cashflow_annual rows.
     economics = json.loads((run_dir / "economics.json").read_text(encoding="utf-8"))

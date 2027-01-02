@@ -1,7 +1,7 @@
-# SAMBA Golden Scenario g12 — Endogenous Piecewise-Linear Tiered Tariff
+# SAMBA Golden Scenario g12 — Tiered Tariff Priced in the Solver
 #
-# PURPOSE: Verify that endogenous tiering correctly prices monthly grid
-#          imports at the right tier boundary (Phase 17 feature).
+# PURPOSE: Verify that monthly grid imports are priced at the right tier
+#          boundary, in the solver and in the bill.
 #
 # Topology: Grid (20 kW) + PV (2 kW fixed) + Battery (20 kWh fixed)
 #           + Inverter (investment), grid-tied.
@@ -18,12 +18,9 @@
 #   Summer months land in Tier 2; winter months may reach Tier 3.
 # 20 kWh battery: shifts PV generation to maximise savings.
 #
-# Key field: tariff.buy.endogenous_tiering: true
-#
 # Sanity checks encoded in test_v2_goldens.py:
 #   - monthly_grid_kwh has 12 values, each >= 0
 #   - sum(monthly_grid_kwh) ≈ total_grid_bought (within 1% rounding)
-#   - annual_electricity_cost (endogenous) ≤ annual_electricity_cost (pre-compute)
 
 schema_version: "1.1"
 
@@ -105,7 +102,6 @@ tariff:
         rate_per_kwh: 0.17
       - limit_kwh: null           # unbounded top tier
         rate_per_kwh: 0.24
-    endogenous_tiering: true      # Phase 17: LP-endogenous PWL cost model
 
 constraints:
   min_renewable_fraction: 0.0     # no RE constraint — cost driven only

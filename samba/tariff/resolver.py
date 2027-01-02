@@ -8,18 +8,17 @@ compiler.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from samba.scenario.models import BuyRate, SellRate, Tariff
+from samba.tariff.endogenous import TIERED_TYPES, build_tier_specs
 from samba.tariff.flat import calc_flat_rate
 from samba.tariff.monthly import calc_monthly_rate
-from samba.tariff.monthly_tiered import calc_monthly_tiered_rate
 from samba.tariff.seasonal import calc_seasonal_rate
-from samba.tariff.seasonal_tiered import calc_seasonal_tiered_rate
 from samba.tariff.service_charge import calc_service_charge
-from samba.tariff.tiered import calc_tiered_rate
+from samba.tariff.tiered import calc_tier_prices
 from samba.tariff.tou import calc_tou_rate
 from samba.tariff.ultra_low_tou import calc_ultra_low_tou_rate
 
@@ -59,26 +58,16 @@ def _resolve_buy(rate: BuyRate, load_kw: np.ndarray, year: int) -> np.ndarray:
         if rate.tou_schedule is None:
             raise ValueError("BuyRate.type='ul_tou' requires tou_schedule to be set.")
         return calc_ultra_low_tou_rate(rate.tou_schedule, year=year)
-    if t == "tiered":
-        if rate.tiers is None:
-            raise ValueError("BuyRate.type='tiered' requires tiers to be set.")
-        return calc_tiered_rate(rate.tiers, load_kw)
+    if t in TIERED_TYPES:
+        return calc_tier_prices(build_tier_specs(rate), load_kw)
     if t == "seasonal":
         if rate.seasonal_schedule is None:
             raise ValueError("BuyRate.type='seasonal' requires seasonal_schedule to be set.")
         return calc_seasonal_rate(rate.seasonal_schedule)
-    if t == "seasonal_tiered":
-        if rate.seasonal_tiers is None:
-            raise ValueError("BuyRate.type='seasonal_tiered' requires seasonal_tiers to be set.")
-        return calc_seasonal_tiered_rate(rate.seasonal_tiers, load_kw)
     if t == "monthly":
         if rate.monthly_rates is None:
             raise ValueError("BuyRate.type='monthly' requires monthly_rates to be set.")
         return calc_monthly_rate(rate.monthly_rates)
-    if t == "monthly_tiered":
-        if rate.monthly_tiers is None:
-            raise ValueError("BuyRate.type='monthly_tiered' requires monthly_tiers to be set.")
-        return calc_monthly_tiered_rate(rate.monthly_tiers, load_kw)
     raise ValueError(f"Unknown buy rate type: {t!r}")  # pragma: no cover
 
 
@@ -113,8 +102,8 @@ def resolve_tariff(
     tariff:
         Validated tariff model from the scenario.
     load_kw:
-        Hourly load profile [kW], shape (8760,).  Required by tiered and
-        demand-based rate types.
+        Hourly load profile [kW], shape (8760,).  Places tiered prices before the
+        solve; :func:'billed_tariff' replaces them with those of the energy bought.
     year:
         Calendar year for weekday/weekend determination in TOU rates.
 
@@ -132,3 +121,17 @@ def resolve_tariff(
         sc = np.zeros(12, dtype=np.float64)
 
     return TariffArrays(cbuy=cbuy, csell=csell, service_charge=sc)
+
+
+def billed_tariff(tariff: Tariff, arrays: TariffArrays, grid_buy: np.ndarray) -> TariffArrays:
+    """Return *arrays* with every price that depends on use taken from *grid_buy*.
+
+    Tiered prices and a service charge of type ''tiered_kwh'' depend on the energy bought
+    each month, which is only known after the solve.  *grid_buy* is the hourly import [kW].
+    """
+    charge = tariff.service_charge
+    if tariff.buy.type in TIERED_TYPES:
+        arrays = replace(arrays, cbuy=calc_tier_prices(build_tier_specs(tariff.buy), grid_buy))
+    if charge is not None and charge.type == "tiered_kwh":
+        arrays = replace(arrays, service_charge=calc_service_charge(charge, grid_buy))
+    return arrays

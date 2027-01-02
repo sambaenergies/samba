@@ -30,6 +30,7 @@ from samba.compiler.constraints import (
     inject_hard_constraints,
     inject_net_metering,
 )
+from samba.tariff.endogenous import TIERED_TYPES, inject_tiered_cost, solver_tier_specs
 
 if TYPE_CHECKING:
     from samba.scenario.models import Scenario
@@ -142,6 +143,20 @@ def time_limit_warning(gap: float) -> str:
         "The solver reached its time limit. This is the best design found so far; the "
         f"optimised cost (not NPC) could still fall by up to {gap:.1%}. Increase the time "
         "limit to search on."
+    )
+
+
+def falling_tiers_warning(scenario: Scenario) -> str | None:
+    """Tell the user when the design was made with approximate prices, or return ''None''."""
+    grid, buy = scenario.components.grid, scenario.tariff.buy
+    if grid is None or not grid.enabled or scenario.constraints.force_grid_disconnect:
+        return None
+    if buy.type not in TIERED_TYPES or solver_tier_specs(buy) is not None:
+        return None
+    return (
+        "tariff.buy gets cheaper in a higher tier. The bill is exact, but the design was "
+        "chosen with prices placed by the base load, so a cheaper design may exist, above all "
+        "with a heat pump or an EV, whose use is not in the base load."
     )
 
 
@@ -318,23 +333,18 @@ def solve(
     inject_hard_constraints(model, scenario, energy_system)
 
     # ------------------------------------------------------------------
-    # 2b. Inject endogenous PWL tiered tariff (Phase 17)
+    # 2b. Charge tiered buying prices by the energy bought each month
     # ------------------------------------------------------------------
-    _buy = scenario.tariff.buy
-    if _buy.endogenous_tiering and _buy.type in ("tiered", "seasonal_tiered", "monthly_tiered"):
-        from samba.economics.npc import grid_price_factor
-        from samba.tariff.endogenous import (  # lazy import to avoid circular deps
-            build_tier_specs,
-            inject_tiered_cost,
-            validate_tier_specs,
-        )
+    tier_specs = solver_tier_specs(scenario.tariff.buy)
+    if tier_specs is not None:
+        from samba.economics.npc import grid_price_factor  # lazy import to avoid circular deps
 
-        _specs = build_tier_specs(_buy)
-        validate_tier_specs(_specs)
         inject_tiered_cost(
-            model, energy_system, _specs, price_factor=grid_price_factor(scenario.project)
+            model, energy_system, tier_specs, price_factor=grid_price_factor(scenario.project)
         )
-        log.info("Endogenous PWL tiered tariff injected (%d months)", 12)
+    warning = falling_tiers_warning(scenario)
+    if warning is not None:
+        log.warning(warning)
 
     if scenario.tariff.nem is not None:
         inject_net_metering(model, scenario, energy_system)

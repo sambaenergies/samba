@@ -68,7 +68,9 @@ def _calc_tiered_kwh(tiers: list[TierLevel], load_kw: np.ndarray) -> np.ndarray:
         monthly_kwh = float(np.sum(load_kw[h : h + hours]))
         rate = tiers[-1].rate_per_kwh
         for tier in tiers:
-            if tier.limit_kwh is None or monthly_kwh < tier.limit_kwh:
+            # Energy at the limit is within it, as for prices.  A design often buys exactly up
+            # to a limit, so rounding in the solver must not decide the charge.
+            if tier.limit_kwh is None or monthly_kwh <= tier.limit_kwh + 1e-3:
                 rate = tier.rate_per_kwh
                 break
         result[m] = rate

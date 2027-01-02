@@ -243,6 +243,7 @@ def run_pipeline(
     from samba.run_result.reader import RunResult
     from samba.solver.extract import extract_dispatch
     from samba.solver.runner import check_unmet_demand
+    from samba.tariff import billed_tariff
 
     scenario, resolved_scenario_dir = _load_scenario(scenario_or_path, scenario_dir)
     resolved_tariff = _resolve_tariff_arrays(scenario, load_kw, tariff_arrays)
@@ -269,6 +270,7 @@ def run_pipeline(
 
     kpis, economics, sizing = compute_kpis(scenario, dispatch_result, resolved_tariff)
     check_unmet_demand(raw_results, scenario, kpis)
+    grid_buy = dispatch_result.dispatch["grid_buy"].to_numpy()
     run_dir, metadata = _write_run_artifacts(
         output_dir=output_dir,
         scenario=scenario,
@@ -279,7 +281,7 @@ def run_pipeline(
         kpis=kpis,
         economics=economics,
         sizing=sizing,
-        tariff_arrays=resolved_tariff,
+        tariff_arrays=billed_tariff(scenario.tariff, resolved_tariff, grid_buy),
     )
 
     return RunResult(

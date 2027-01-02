@@ -147,11 +147,6 @@
       "additionalProperties": false,
       "description": "Electricity purchase rate from the grid (or notional off-grid price signal).",
       "properties": {
-        "endogenous_tiering": {
-          "default": false,
-          "title": "Endogenous Tiering",
-          "type": "boolean"
-        },
         "monthly_rates": {
           "anyOf": [
             {

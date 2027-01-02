@@ -19,7 +19,24 @@ are listed for history without comparison links.
   from 50 to 41 kW and its NPC from about 138,000 to 121,000; with equal buying and
   selling prices the difference is much larger. Results change for scenarios that set
   `tariff.nem` and let SAMBA size a component. With fixed sizes, the hourly use of a
-  battery, an EV that feeds back or a diesel generator can change.
+  battery, an EV that feeds back or a diesel generator can change. Energy bought and
+  sold, and with them emissions, can change even without those, because buying and
+  selling in the same hour is now avoided.
+- Tiered buying prices now follow the energy bought from the grid each month, in sizing
+  and in the report. Both placed the tiers by the base load, before PV, batteries, heat
+  pumps and EVs, so the bill was wrong and designs missed savings. Results change for most
+  scenarios with `tiered`, `seasonal_tiered` or `monthly_tiered` prices. An hour that
+  crosses a limit now pays each rate for its part. Where a tier is cheaper than the one
+  before it, sizing still uses the old prices and the run carries a warning; its bill is
+  right.
+- A `tiered_kwh` service charge is now billed by the energy bought each month, not by the
+  base load. Sizing does not count it.
+
+### Removed
+
+- `tariff.buy.endogenous_tiering`. The solver now does what it switched on whenever it
+  can. Delete the line from scenario files; saved runs and 6.1.0 UI exports contain it.
+  `CONTRACT_VERSION` is now 3.0.
 
 ## [6.1.0] - 2026-12-30
 

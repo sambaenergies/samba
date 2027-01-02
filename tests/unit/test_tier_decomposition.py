@@ -6,7 +6,7 @@
 Covers:
 - month_hour_indices() — correct lengths and index ranges
 - build_tier_specs() for tiered, monthly_tiered, and seasonal_tiered
-- validate_tier_specs() — accepts non-decreasing, rejects declining-block
+- solver_tier_specs() — which tariffs the solver can price by the month
 """
 
 from __future__ import annotations
@@ -17,10 +17,9 @@ import pytest
 
 from samba.scenario.models import BuyRate, SeasonalTiers, TierLevel
 from samba.tariff.endogenous import (
-    TierSpec,
     build_tier_specs,
     month_hour_indices,
-    validate_tier_specs,
+    solver_tier_specs,
 )
 
 # ---------------------------------------------------------------------------
@@ -190,53 +189,88 @@ class TestBuildTierSpecsSeasonalTiered:
 
 
 # ---------------------------------------------------------------------------
-# validate_tier_specs
+# Tiers that cannot be used
 # ---------------------------------------------------------------------------
 
 
-class TestValidateTierSpecs:
-    def test_non_decreasing_rates_pass(self) -> None:
-        specs = [
-            TierSpec(month=m, boundaries=[500.0, float("inf")], rates=[0.10, 0.20])
-            for m in range(12)
-        ]
-        validate_tier_specs(specs)  # must not raise
+@pytest.mark.parametrize(
+    ("tiers", "boundaries", "rates"),
+    [
+        ([(500, 0.1), (500, 0.9), (None, 0.2)], [500.0, math.inf], [0.1, 0.2]),
+        ([(500, 0.1), (300, 0.9), (None, 0.2)], [500.0, math.inf], [0.1, 0.2]),
+        ([(None, 0.1), (300, 0.9), (None, 0.2)], [math.inf], [0.1]),
+        ([(0, 0.9), (None, 0.2)], [math.inf], [0.2]),
+        ([(300, 0.1), (500, 0.2)], [300.0, math.inf], [0.1, 0.2]),
+    ],
+    ids=["same-limit", "lower-limit", "after-unlimited", "zero-limit", "last-has-limit"],
+)
+def test_unreachable_tiers_are_dropped(
+    tiers: list[tuple[float | None, float]], boundaries: list[float], rates: list[float]
+) -> None:
+    levels = [TierLevel(limit_kwh=limit, rate_per_kwh=rate) for limit, rate in tiers]
+    spec = build_tier_specs(BuyRate(type="monthly_tiered", monthly_tiers=[levels] * 12))[0]
+    assert (spec.boundaries, spec.rates) == (boundaries, rates)
 
-    def test_equal_rates_pass(self) -> None:
-        specs = [
-            TierSpec(month=m, boundaries=[500.0, float("inf")], rates=[0.15, 0.15])
-            for m in range(12)
-        ]
-        validate_tier_specs(specs)  # must not raise
 
-    def test_single_tier_passes(self) -> None:
-        specs = [TierSpec(month=m, boundaries=[float("inf")], rates=[0.12]) for m in range(12)]
-        validate_tier_specs(specs)
+# ---------------------------------------------------------------------------
+# solver_tier_specs
+# ---------------------------------------------------------------------------
 
-    def test_declining_block_raises(self) -> None:
-        specs = [
-            TierSpec(month=m, boundaries=[500.0, 1000.0, float("inf")], rates=[0.15, 0.12, 0.10])
-            for m in range(12)
-        ]
-        with pytest.raises(ValueError, match="non-decreasing tier rates"):
-            validate_tier_specs(specs)
 
-    def test_declining_block_error_mentions_month_and_tier(self) -> None:
-        """Error message must identify the exact month and tier pair."""
-        specs = [
-            TierSpec(month=m, boundaries=[500.0, float("inf")], rates=[0.10, 0.08])
-            for m in range(12)
-        ]
-        with pytest.raises(ValueError) as exc_info:
-            validate_tier_specs(specs)
-        msg = str(exc_info.value)
-        assert "month 0" in msg
-        assert "tier 1" in msg
+def _monthly(*rates: float) -> list[TierLevel]:
+    limits = [*(500.0 * (i + 1) for i in range(len(rates) - 1)), None]
+    return [TierLevel(limit_kwh=k, rate_per_kwh=r) for k, r in zip(limits, rates, strict=True)]
 
-    def test_declining_block_error_mentions_use_v1(self) -> None:
-        specs = [
-            TierSpec(month=m, boundaries=[float("inf"), float("inf")], rates=[0.20, 0.10])
-            for m in range(12)
-        ]
-        with pytest.raises(ValueError, match="endogenous_tiering=False"):
-            validate_tier_specs(specs)
+
+class TestSolverTierSpecs:
+    @pytest.mark.parametrize("rates", [(0.1, 0.2, 0.3), (0.15, 0.15), (0.12,)])
+    def test_rates_that_do_not_fall_are_priced_by_the_solver(self, rates: tuple[float]) -> None:
+        specs = solver_tier_specs(BuyRate(type="tiered", tiers=_monthly(*rates)))
+        assert specs is not None
+        assert specs[11].rates == list(rates)
+
+    def test_one_month_with_a_falling_rate_is_enough_to_refuse(self) -> None:
+        months = [_monthly(0.1, 0.2)] * 11 + [_monthly(0.1, 0.2, 0.15)]
+        assert solver_tier_specs(BuyRate(type="monthly_tiered", monthly_tiers=months)) is None
+
+    def test_a_tariff_without_tiers_has_none(self) -> None:
+        assert solver_tier_specs(BuyRate(type="flat", rate_per_kwh=0.15)) is None
+
+
+# ---------------------------------------------------------------------------
+# Warning for tiers the solver cannot price
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rates", "grid", "warned"),
+    [
+        ((0.3, 0.1), {}, True),
+        ((0.1, 0.3), {}, False),
+        ((0.3, 0.1), {"enabled": False}, False),
+    ],
+    ids=["falling", "rising", "no-grid"],
+)
+def test_metadata_warns_about_falling_tiers(
+    rates: tuple[float, ...], grid: dict[str, bool], warned: bool
+) -> None:
+    from samba.run_result.writer import build_metadata
+    from samba.scenario.models import Scenario
+    from samba.solver import SolverConfig
+
+    scenario = Scenario.model_validate(
+        {
+            "project": {"name": "tiers", "discount_rate_nominal": 0.08},
+            "location": {"latitude": 0.0, "longitude": 0.0, "timezone": "UTC"},
+            "weather": {"source": "csv", "csv_path": "unused.csv"},
+            "load": {"source": "hourly_csv", "csv_path": "unused.csv"},
+            "components": {
+                "inverter": {"capex_per_kw": 100.0},
+                "pv": {"capex_per_kw": 1000.0},
+                "grid": {"capacity_kw": 10.0} | grid,
+            },
+            "tariff": {"buy": BuyRate(type="tiered", tiers=_monthly(*rates)).model_dump()},
+        }
+    )
+    warning = build_metadata(scenario, SolverConfig(), 0.0, run_id="run")["warning"]
+    assert (warning is not None and "cheaper in a higher tier" in warning) is warned
