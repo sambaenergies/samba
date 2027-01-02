@@ -18,8 +18,8 @@ are listed for history without comparison links.
   batteries came out far too large. The PV in `examples/commercial_demand_nem.yaml` falls
   from 50 to 41 kW and its NPC from about 138,000 to 121,000; with equal buying and
   selling prices the difference is much larger. Results change for scenarios that set
-  `tariff.nem` and let SAMBA size PV or a battery, and the hourly use of a fixed battery
-  can change.
+  `tariff.nem` and let SAMBA size a component. With fixed sizes, the hourly use of a
+  battery, an EV that feeds back or a diesel generator can change.
 
 ## [6.1.0] - 2026-12-30
 

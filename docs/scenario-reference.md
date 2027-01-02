@@ -818,7 +818,8 @@ tariff:
   nem:
     mode: "net_metering"             # or "net_billing" (intent/labelling)
     carryover: true                  # roll monthly credit forward
-    annual_excess_credit_fraction: 0.0   # 0 = forfeit leftover, 1 = full cash-out
+    annual_excess_credit_fraction: 0.0   # 0 = forfeit leftover, 1 = full cash-out;
+                                         # no effect without carryover
 ```
 
 KPI: `annual_energy_net_usd`.

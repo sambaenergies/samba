@@ -228,6 +228,11 @@ NET_METERING: dict[str, dict[str, Any]] = {
         {"grid": _GRID, "pv": _FIXED_PV, "battery": _FIXED_BATTERY},
         _RETAIL | {"nem": {"carryover": False}},
     ),
+    # Without carryover every month forfeits its credit, so nothing is left to pay out.
+    "no_carryover_nothing_paid_out": _case(
+        {"grid": _GRID, "pv": _BIG_PV},
+        _RETAIL | {"nem": {"carryover": False, "annual_excess_credit_fraction": 1.0}},
+    ),
     "half_paid_out": _case(
         {"grid": _GRID, "pv": _BIG_PV}, _RETAIL | {"nem": {"annual_excess_credit_fraction": 0.5}}
     ),
@@ -312,7 +317,12 @@ def _tie_break(kpis: dict[str, Any]) -> float:
     """Return what the solver adds to settle ties under net metering; no one pays it."""
     from samba.compiler.constraints import NEM_TIE_BREAK
 
-    return float(NEM_TIE_BREAK * (2 * kpis["total_grid_bought"] - kpis["total_grid_sold"]))
+    return float(
+        NEM_TIE_BREAK["import"] * kpis["total_grid_bought"]
+        + NEM_TIE_BREAK["export"] * kpis["total_grid_sold"]
+        + NEM_TIE_BREAK["storage"]
+        * (kpis["total_battery_discharge"] + kpis["annual_ev_discharge_kwh"])
+    )
 
 
 def _assert_reconciled(case: dict[str, Any], tmp_path: Path, built: tuple[str, ...] = ()) -> None:
@@ -423,6 +433,31 @@ def test_net_metering_exports_surplus_and_does_not_trade_in_circles(tmp_path: Pa
     ac = 25.0 * _SEASONAL_PV * 0.96  # inverter efficiency
     assert kpis["total_grid_bought"] == pytest.approx(np.maximum(_LOAD - ac, 0).sum(), rel=1e-3)
     assert kpis["total_grid_sold"] == pytest.approx(np.maximum(ac - _LOAD, 0).sum(), rel=1e-3)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("efficiency", [0.95, 1.0], ids=["default", "lossless"])
+@pytest.mark.parametrize("pv_kw", [25.0, 60.0])
+def test_net_metering_does_not_wear_out_a_battery_for_nothing(
+    pv_kw: float, efficiency: float, tmp_path: Path
+) -> None:
+    """Surplus credit is forfeited, so a battery can save a little in January at most."""
+    components = {
+        "grid": _GRID,
+        "pv": _FIXED_PV | {"capacity_kw": pv_kw},
+        "battery": _FIXED_BATTERY
+        | {"charge_efficiency": efficiency, "discharge_efficiency": efficiency},
+    }
+    _, kpis, _, _ = _solve(_case(components, _RETAIL | {"nem": {}}), tmp_path)
+    print("cycles", kpis["annual_throughput_cycles"])
+    assert kpis["annual_throughput_cycles"] < 5.0
+
+
+@skip_no_solver
+def test_net_metering_does_not_cycle_an_ev_for_nothing(tmp_path: Path) -> None:
+    case = _case({"grid": _GRID, "pv": _BIG_PV, "ev": _V2G}, _RETAIL | {"nem": {}})
+    _, kpis, _, _ = _solve(case, tmp_path)
+    assert kpis["annual_ev_discharge_kwh"] < 100.0
 
 
 @skip_no_solver
