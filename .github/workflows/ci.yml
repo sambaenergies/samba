@@ -165,7 +165,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
@@ -218,7 +218,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
@@ -254,7 +254,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
@@ -364,7 +364,7 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' > ui/src-tauri/binaries/samba-server
 
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           toolchain: stable
           cache-workspaces: ui/src-tauri
