@@ -200,6 +200,20 @@ class TestTierPrices:
         assert billed.service_charge == pytest.approx(5.0)
         assert billed.csell is arrays.csell
 
+    @pytest.mark.parametrize(
+        ("over", "charge"), [(-1e-9, 5.0), (0.0, 5.0), (1e-9, 5.0), (1.0, 9.0)]
+    )
+    def test_rounding_does_not_decide_the_service_charge(self, over: float, charge: float) -> None:
+        from samba.tariff.service_charge import calc_service_charge
+
+        config = ServiceCharge(
+            type="tiered_kwh",
+            tiers=[TierLevel(limit_kwh=500.0, rate_per_kwh=5.0), TierLevel(rate_per_kwh=9.0)],
+        )
+        energy = np.zeros(8760)
+        energy[0] = 500.0 + over
+        assert calc_service_charge(config, energy)[0] == charge
+
     def test_other_prices_stay_as_they_are(self) -> None:
         from samba.tariff import billed_tariff, resolve_tariff
 

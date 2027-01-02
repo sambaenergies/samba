@@ -155,7 +155,8 @@ def falling_tiers_warning(scenario: Scenario) -> str | None:
         return None
     return (
         "tariff.buy gets cheaper in a higher tier. The bill is exact, but the design was "
-        "chosen with prices placed by the base load, so a slightly cheaper design may exist."
+        "chosen with prices placed by the base load, so a cheaper design may exist, above all "
+        "with a heat pump or an EV, whose use is not in the base load."
     )
 
 

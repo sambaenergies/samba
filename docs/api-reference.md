@@ -45,7 +45,7 @@ Run the full SAMBA pipeline and return a `RunResult`.
 | `output_dir` | `Path \| str \| None` | Write artifact directory here. `None` = in-memory only. |
 | `config` | `SolverConfig \| None` | Solver options. Defaults to `SolverConfig()`. |
 | `pv_per_kwp` | `np.ndarray \| None` shape `(8760,)` | Normalised PV output [0–1 per kWp]. Required if scenario has PV. |
-| `tariff_arrays` | `TariffArrays \| None` | Pre-resolved tariff arrays. Derived from `scenario.tariff` when `None`. Tiered buying prices and a `tiered_kwh` service charge always come from `scenario.tariff`, because they depend on the energy bought. |
+| `tariff_arrays` | `TariffArrays \| None` | Pre-resolved tariff arrays. Derived from `scenario.tariff` when `None`. The bill always takes tiered buying prices and a `tiered_kwh` service charge from `scenario.tariff`, because they depend on the energy bought. |
 | `wind_power_kw` | `np.ndarray \| None` shape `(8760,)` | Per-turbine hourly wind power [kW]. Required if scenario has a wind turbine. |
 | `weather` | `WeatherData \| None` | Outdoor temperatures for a heat pump without a fixed COP or a degree-day thermal load. Read from `scenario.weather` when `None` and one of them needs it. |
 | `scenario_dir` | `Path \| str \| None` | Directory that relative paths in the scenario start from. Defaults to the directory of the YAML file, or to the working directory for a `Scenario` object. |

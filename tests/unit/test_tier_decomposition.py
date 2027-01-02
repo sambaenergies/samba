@@ -274,10 +274,3 @@ def test_metadata_warns_about_falling_tiers(
     )
     warning = build_metadata(scenario, SolverConfig(), 0.0, run_id="run")["warning"]
     assert (warning is not None and "cheaper in a higher tier" in warning) is warned
-
-
-@pytest.mark.parametrize("old", [True, False])
-def test_the_old_switch_is_ignored(old: bool) -> None:
-    """Every scenario saved by 6.x contains it."""
-    tiers = {"type": "tiered", "tiers": [{"rate_per_kwh": 0.1}]}
-    assert BuyRate.model_validate(tiers | {"endogenous_tiering": old}) == BuyRate(**tiers)

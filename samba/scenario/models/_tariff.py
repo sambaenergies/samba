@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
 from pydantic import (
     BaseModel,
@@ -219,14 +219,6 @@ class BuyRate(BaseModel):
     seasonal_tiers: list[SeasonalTiers] | None = None  # seasonal_tiered
     monthly_rates: list[float] | None = None  # monthly (12 values)
     monthly_tiers: list[list[TierLevel]] | None = None  # monthly_tiered (12 lists)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _ignore_endogenous_tiering(cls, data: Any) -> Any:
-        """Accept the old switch, which files saved by 6.x contain; it is always on now."""
-        if isinstance(data, dict):
-            data = {k: v for k, v in data.items() if k != "endogenous_tiering"}
-        return data
 
     @model_validator(mode="after")
     def _check_type_fields(self) -> BuyRate:

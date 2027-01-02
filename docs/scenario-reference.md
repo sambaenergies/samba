@@ -372,8 +372,10 @@ Each month starts again in the first tier. Sizing and the bill both use the ener
 from the grid that month, so a design can save money by staying out of an expensive tier.
 
 If any month has a tier that is cheaper than the one before it, sizing uses fixed hourly
-prices, with the tiers placed by the base load. The bill is still exact, but a slightly
-cheaper design may exist, and the run says so in its `warning`.
+prices, with the tiers placed by the base load. The bill is still exact, but a cheaper
+design may exist, and the run says so in its `warning`. Heat pumps and EVs add to the
+error, because their use is not in the base load: in one case with a large EV, a design
+about 5% cheaper existed.
 
 The same holds for `seasonal_tiered` and `monthly_tiered`.
 
@@ -448,7 +450,8 @@ tariff:
         rate_per_kwh: 66.29
 ```
 
-The level follows the energy bought from the grid that month. Sizing does not count it, so
+The level follows the energy bought from the grid that month; a month that buys exactly the
+limit is still within it. Sizing does not count it, so
 it cannot choose a design that reaches a lower level.
 
 ---
