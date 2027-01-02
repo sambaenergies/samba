@@ -143,7 +143,8 @@ Each `source` needs certain fields and rejects the ones it does not use. A lefto
 | `template` | `template_name`, `annual_kwh` | [Built-in building shape](#loadsource-template) |
 
 - `scale_factor` (default 1.0) multiplies the load from any source. It and `annual_kwh` must be
-  above 0, and no month in `monthly_peak` below 0.
+  above 0, and no month in `monthly_peak` below 0. At least one
+  month must be above 0.
 - `peak_month` applies to the generic sources: `"January"` (the default) peaks in
   winter and `"July"` in summer. Other months are rejected.
 - `monthly_peak` holds 12 monthly totals in **kWh**, despite its name.

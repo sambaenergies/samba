@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import textwrap
 from pathlib import Path
+from types import ModuleType
 from typing import Any, get_args
 
 import pytest
@@ -27,6 +28,8 @@ from samba.scenario.models import (
     TierLevel,
     TouPeriod,
     WindTurbine,
+    _components,
+    _scenario,
 )
 
 # ---------------------------------------------------------------------------
@@ -248,7 +251,7 @@ class TestValidationErrors:
         with pytest.raises(ValidationError, match="inverter"):
             Scenario.model_validate(d)
 
-    @pytest.mark.parametrize("rate", [4.0, 0.5, -1.0, -2.0, float("nan")])
+    @pytest.mark.parametrize("rate", [4.0, 0.5, -1.0, -2.0])
     def test_implausible_grid_escalation_rate(self, rate: float) -> None:
         from pydantic import ValidationError
 
@@ -674,13 +677,41 @@ def test_impossible_costs_and_lifetimes_are_rejected(model: type[BaseModel], nam
     [
         {"source": "generic", "scale_factor": 0.0},
         {"source": "generic_annual_total", "annual_kwh": 0.0},
-        {"source": "monthly_total", "monthly_peak": [-1.0] * 12},
+        {"source": "monthly_total", "monthly_peak": [-1.0] + [1.0] * 11},
+        {"source": "monthly_total", "monthly_peak": [0.0] * 12},
     ],
-    ids=["scale_factor", "annual_kwh", "monthly_peak"],
+    ids=["scale_factor", "annual_kwh", "one month", "every month"],
 )
 def test_impossible_load_is_rejected(load: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError, match="greater than"):
+    with pytest.raises(ValidationError, match="greater than|above 0"):
         Load.model_validate(load)
+
+
+def test_a_month_without_load_is_allowed() -> None:
+    Load.model_validate({"source": "monthly_total", "monthly_peak": [0.0] + [1.0] * 11})
+
+
+@pytest.mark.parametrize("module", [_components, _scenario], ids=["components", "scenario"])
+def test_every_model_rejects_nan_and_infinity(module: ModuleType) -> None:
+    models = [
+        value
+        for value in vars(module).values()
+        if isinstance(value, type) and issubclass(value, BaseModel) and value is not BaseModel
+    ]
+    assert models
+    assert not [m.__name__ for m in models if m.model_config.get("allow_inf_nan") is not False]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    ("section", "field"),
+    [("project", "budget"), ("project", "grid_escalation_rate"), ("objective", "emissions_weight")],
+)
+def test_money_settings_must_be_finite(section: str, field: str, value: float) -> None:
+    data = _minimal_scenario_dict()
+    data.setdefault(section, {})[field] = value
+    with pytest.raises(ValidationError, match="finite number"):
+        Scenario.model_validate(data)
 
 
 def test_error_names_the_field_in_the_file(tmp_path: Path) -> None:

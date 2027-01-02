@@ -36,7 +36,7 @@ __all__ = [
 ]
 
 #: A cost, price or emission factor.
-NonNegative = Annotated[float, Field(ge=0.0, allow_inf_nan=False)]
+NonNegative = Annotated[float, Field(ge=0.0)]
 Lifetime = Annotated[int, Field(ge=1)]
 
 
@@ -48,7 +48,7 @@ Lifetime = Annotated[int, Field(ge=1)]
 class PV(BaseModel):
     """Photovoltaic array configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
     capacity_kw: float | None = None  # None = Investment (design variable)
@@ -82,7 +82,7 @@ class PV(BaseModel):
 class KiBaMParams(BaseModel):
     """Lead-acid KiBaM kinetic parameters (used when battery.chemistry == 'kibam')."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     c_ratio: float = 0.42  # available-to-total capacity ratio
     k_rate: float = 0.58  # rate constant [h-1]
@@ -116,7 +116,7 @@ class BatteryDegradation(BaseModel):
     annual discharge throughput, so heavier cycling shortens life.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     calendar_fade_pct_yr: float = 0.0  # %/yr capacity loss from calendar ageing
     cycle_fade_pct_per_efc: float = 0.0  # % capacity loss per equivalent full cycle
@@ -140,7 +140,7 @@ class BatteryDegradation(BaseModel):
 class Battery(BaseModel):
     """Battery energy storage configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
     capacity_kwh: float | None = None  # None = Investment (design variable)
@@ -203,7 +203,9 @@ class WindTurbine(BaseModel):
     """Wind turbine configuration."""
 
     # On the model, because pydantic 2.0 does not take a function on a field
-    model_config = ConfigDict(extra="forbid", json_schema_extra=_add_turbine_examples)
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, json_schema_extra=_add_turbine_examples
+    )
 
     enabled: bool = True
     count: int = 1  # fixed unit count in v1
@@ -242,7 +244,7 @@ class WindTurbine(BaseModel):
 class DieselGenerator(BaseModel):
     """Diesel generator configuration.  Capacity is always fixed in v1."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
     capacity_kw: float  # fixed; not a design variable in v1
@@ -290,7 +292,7 @@ class DieselGenerator(BaseModel):
 class Inverter(BaseModel):
     """AC/DC inverter configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     capacity_kw: float | None = None  # None = Investment (design variable)
     capex_per_kw: NonNegative
@@ -314,7 +316,7 @@ class Inverter(BaseModel):
 class Grid(BaseModel):
     """Grid connection configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
     capacity_kw: float  # import power limit
@@ -341,7 +343,7 @@ class EV(BaseModel):
     exported; only exported energy earns the sell rate.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
 
@@ -481,7 +483,7 @@ class HeatPump(BaseModel):
         CSV (``cop_dataset_path``); see :mod:`samba.thermal.cop_dataset`.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     enabled: bool = True
 
     # Operating mode
@@ -558,7 +560,7 @@ class ThermalStorage(BaseModel):
     ``Q_loss ≈ (1.5 m²) × (40 K) / (6 m²K/W) / (200 L × 0.00116 kWh/L/K) ≈ 0.2 %/h``.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     enabled: bool = True
 
     # --- Sizing ---
@@ -713,7 +715,7 @@ class GasSupply(BaseModel):
         [gas_supply Source] --gas_bus--> [gas_boiler Converter] --heat_bus--> demand
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
     boiler_efficiency: float = 0.92  # LHV thermal efficiency, (0, 1]
@@ -743,7 +745,7 @@ class GasSupply(BaseModel):
 class Components(BaseModel):
     """Container for all system components."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     pv: PV | None = None
     battery: Battery | None = None
