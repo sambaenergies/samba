@@ -11,16 +11,17 @@ from samba.tariff.endogenous import (
     build_tier_specs,
     inject_tiered_cost,
     month_hour_indices,
-    validate_tier_specs,
+    solver_tier_specs,
 )
-from samba.tariff.resolver import TariffArrays, resolve_tariff
+from samba.tariff.resolver import TariffArrays, billed_tariff, resolve_tariff
 
 __all__ = [
     "TariffArrays",
+    "billed_tariff",
     "resolve_tariff",
     "TierSpec",
     "build_tier_specs",
-    "validate_tier_specs",
+    "solver_tier_specs",
     "month_hour_indices",
     "inject_tiered_cost",
 ]

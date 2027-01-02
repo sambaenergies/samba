@@ -79,7 +79,7 @@ def _base_scenario(**overrides: Any) -> Any:
             "inverter": {"capex_per_kw": 200.0, "capacity_kw": 50.0},
             "grid": {"capacity_kw": 20.0},
         },
-        "tariff": {"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": False}},
+        "tariff": {"buy": {"type": "tiered", "tiers": _TIERS_2}},
     }
     _deep_update(base, overrides)
     return Scenario.model_validate(base)
@@ -117,35 +117,6 @@ def _compile_solve_extract(scenario: Any) -> tuple[Any, Any, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Test 1: Schema — declining-block rejects endogenous_tiering=True
-# ---------------------------------------------------------------------------
-
-
-class TestDecliningBlockSchemaRejection:
-    def test_declining_block_tariff_endogenous_raises_at_validate(self) -> None:
-        """validate_tier_specs raises on declining-block tariffs."""
-        from samba.tariff.endogenous import TierSpec, validate_tier_specs
-
-        specs = [
-            TierSpec(
-                month=m,
-                boundaries=[500.0, 1000.0, float("inf")],
-                rates=[0.20, 0.15, 0.10],  # declining block
-            )
-            for m in range(12)
-        ]
-        with pytest.raises(ValueError, match="non-decreasing tier rates"):
-            validate_tier_specs(specs)
-
-    def test_flat_rate_endogenous_true_rejected_at_schema(self) -> None:
-        """endogenous_tiering=True on non-tiered type is rejected by BuyRate validator."""
-        with pytest.raises(ValueError, match="endogenous_tiering only applicable"):
-            _base_scenario(
-                tariff={"buy": {"type": "flat", "rate_per_kwh": 0.15, "endogenous_tiering": True}}
-            )
-
-
-# ---------------------------------------------------------------------------
 # Test 2: Grid-only endogenous solve completes
 # ---------------------------------------------------------------------------
 
@@ -159,7 +130,6 @@ class TestGridOnlyEndogenousSolve:
                 "buy": {
                     "type": "tiered",
                     "tiers": _TIERS_2,
-                    "endogenous_tiering": True,
                 }
             }
         )
@@ -169,64 +139,24 @@ class TestGridOnlyEndogenousSolve:
     @skip_no_solver
     def test_monthly_grid_kwh_is_12_values(self) -> None:
         """monthly_grid_kwh KPI must have exactly 12 entries."""
-        scenario = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
-        )
+        scenario = _base_scenario(tariff={"buy": {"type": "tiered", "tiers": _TIERS_2}})
         _, _, kpis = _compile_solve_extract(scenario)
         assert len(kpis["monthly_grid_kwh"]) == 12
 
     @skip_no_solver
     def test_monthly_grid_kwh_sums_to_annual_total(self) -> None:
         """Sum of monthly_grid_kwh must equal total_grid_bought."""
-        scenario = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
-        )
+        scenario = _base_scenario(tariff={"buy": {"type": "tiered", "tiers": _TIERS_2}})
         dr, _, kpis = _compile_solve_extract(scenario)
         assert sum(kpis["monthly_grid_kwh"]) == pytest.approx(kpis["total_grid_bought"], rel=1e-3)
 
     @skip_no_solver
     def test_monthly_grid_kwh_follows_the_calendar(self) -> None:
         """A flat 3 kW load imports 72 kWh for each day of the month."""
-        scenario = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
-        )
+        scenario = _base_scenario(tariff={"buy": {"type": "tiered", "tiers": _TIERS_2}})
         _, _, kpis = _compile_solve_extract(scenario)
         days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
         assert kpis["monthly_grid_kwh"] == pytest.approx([72.0 * d for d in days], rel=1e-4)
-
-
-# ---------------------------------------------------------------------------
-# Test 3: v1 == v2 for no-storage dispatch (grid-only, fixed load)
-# ---------------------------------------------------------------------------
-
-
-class TestV1V2Equivalence:
-    @skip_no_solver
-    def test_same_npc_no_storage(self) -> None:
-        """With no storage, v1 and v2 must give the same NPC (no circularity gap)."""
-        sc_v1 = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": False}}
-        )
-        sc_v2 = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
-        )
-        _, _, kpis_v1 = _compile_solve_extract(sc_v1)
-        _, _, kpis_v2 = _compile_solve_extract(sc_v2)
-        # Within 1% — small tolerance for floating-point LP precision
-        assert kpis_v1["npc"] == pytest.approx(kpis_v2["npc"], rel=0.01)
-
-    @skip_no_solver
-    def test_same_total_grid_bought_no_storage(self) -> None:
-        """Without storage the grid dispatch should be identical for v1 and v2."""
-        sc_v1 = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": False}}
-        )
-        sc_v2 = _base_scenario(
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}}
-        )
-        _, _, kpis_v1 = _compile_solve_extract(sc_v1)
-        _, _, kpis_v2 = _compile_solve_extract(sc_v2)
-        assert kpis_v1["total_grid_bought"] == pytest.approx(kpis_v2["total_grid_bought"], rel=0.01)
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +180,7 @@ class TestEndogenousWithBattery:
                 },
                 "grid": {"capacity_kw": 20.0},
             },
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}},
+            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2}},
         )
         dr, _, kpis = _compile_solve_extract(scenario)
         # 8 kW of PV covers every day hour, and the battery trims the night import
@@ -270,7 +200,7 @@ class TestEndogenousWithBattery:
                 },
                 "grid": {"capacity_kw": 20.0},
             },
-            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2, "endogenous_tiering": True}},
+            tariff={"buy": {"type": "tiered", "tiers": _TIERS_2}},
         )
         dr, _, kpis = _compile_solve_extract(scenario)
         # Sum of monthly must equal annual

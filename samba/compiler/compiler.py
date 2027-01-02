@@ -60,6 +60,7 @@ from samba.economics.npc import grid_price_factor
 from samba.load_profiles.ev_presence import build_presence_schedule, load_presence_csv
 from samba.load_profiles.thermal import load_thermal_loads
 from samba.tariff import TariffArrays
+from samba.tariff.endogenous import solver_tier_specs
 from samba.thermal.cop import build_cop_arrays
 
 if TYPE_CHECKING:
@@ -337,12 +338,10 @@ def _add_ac_side_components(
         log.debug("Added Diesel nodes")
 
     if comps.grid is not None and comps.grid.enabled and not constraints.force_grid_disconnect:
-        endogenous_tiering = scenario.tariff.buy.endogenous_tiering
-        cbuy_for_grid = (
-            np.zeros_like(inputs.tariff_arrays.cbuy)
-            if endogenous_tiering
-            else inputs.tariff_arrays.cbuy
-        )
+        # The solver runner charges tiers by the month instead, when it can.
+        tiers_in_solver = solver_tier_specs(scenario.tariff.buy) is not None
+        cbuy = inputs.tariff_arrays.cbuy
+        cbuy_for_grid = np.zeros_like(cbuy) if tiers_in_solver else cbuy
         # Level price escalation over the project life, as the report's NPC does.
         price_factor = grid_price_factor(scenario.project)
         nodes.extend(
@@ -355,12 +354,7 @@ def _add_ac_side_components(
                 alpha=alpha,
             )
         )
-        if endogenous_tiering:
-            log.debug(
-                "Added Grid nodes (endogenous tiered tariff -- cbuy zeroed for PWL injection)"
-            )
-        else:
-            log.debug("Added Grid nodes")
+        log.debug("Added Grid nodes")
 
     if comps.ev is not None and comps.ev.enabled:
         ev = comps.ev

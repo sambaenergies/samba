@@ -197,7 +197,6 @@ export type Name = string;
 export type ReIncentiveRate = number;
 export type Year = number;
 export type SchemaVersion = "1.0" | "1.1" | "2.0" | "3.0" | "4.0";
-export type EndogenousTiering = boolean;
 export type MonthlyRates = number[] | null;
 export type MonthlyTiers = TierLevel[][] | null;
 export type LimitKwh = number | null;
@@ -645,7 +644,6 @@ export interface Tariff {
  * Electricity purchase rate from the grid (or notional off-grid price signal).
  */
 export interface BuyRate {
-  endogenous_tiering?: EndogenousTiering;
   monthly_rates?: MonthlyRates;
   monthly_tiers?: MonthlyTiers;
   rate_per_kwh?: RatePerKwh1;

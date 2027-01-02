@@ -390,7 +390,7 @@ SAMBA supports 8 electricity rate structures. Each is a function that produces a
 
 The same rate structure system applies to sell rates and (in v2) natural gas rates.
 
-**Service charges** are monthly fixed charges, either flat or tiered based on previous year's peak monthly consumption.
+**Service charges** are monthly fixed charges, either flat or set by the energy bought from the grid that month.
 
 ---
 

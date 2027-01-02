@@ -125,44 +125,87 @@ class TestCalcTouRate:
 
 
 # ---------------------------------------------------------------------------
-# calc_tiered_rate
+# calc_tier_prices, billed_tariff
 # ---------------------------------------------------------------------------
 
+_TIERS = [
+    TierLevel(limit_kwh=100.0, rate_per_kwh=0.10),
+    TierLevel(limit_kwh=130.0, rate_per_kwh=0.30),
+    TierLevel(limit_kwh=None, rate_per_kwh=0.20),
+]
+_WINTER = SeasonalTiers(name="winter", months=[1, 2, 3, 10, 11, 12], tiers=_TIERS)
+_SUMMER = SeasonalTiers(
+    name="summer", months=[4, 5, 6, 7, 8, 9], tiers=[TierLevel(rate_per_kwh=0.5)]
+)
+_TIERED_BUYS = [
+    BuyRate(type="tiered", tiers=_TIERS),
+    BuyRate(type="seasonal_tiered", seasonal_tiers=[_WINTER, _SUMMER]),
+    BuyRate(type="monthly_tiered", monthly_tiers=[_TIERS] * 11 + [[TierLevel(rate_per_kwh=0.7)]]),
+]
 
-class TestCalcTieredRate:
-    def test_shape(self) -> None:
-        from samba.tariff.tiered import calc_tiered_rate
 
-        tiers = [
-            TierLevel(limit_kwh=500.0, rate_per_kwh=0.10),
-            TierLevel(limit_kwh=None, rate_per_kwh=0.15),
-        ]
-        arr = calc_tiered_rate(tiers, _SAMPLE_LOAD_KW)
-        assert arr.shape == (8760,)
+def _bill(kwh: float, tiers: list[TierLevel]) -> float:
+    """Price *kwh* of one month by hand."""
+    cost = used = 0.0
+    for tier in tiers:
+        limit = kwh if tier.limit_kwh is None else min(kwh, tier.limit_kwh)
+        cost += max(0.0, limit - used) * tier.rate_per_kwh
+        used = max(used, limit)
+    return cost
 
-    def test_low_usage_first_tier(self) -> None:
-        """Very low monthly usage stays in first tier for entire year."""
-        from samba.tariff.tiered import calc_tiered_rate
 
-        tiers = [
-            TierLevel(limit_kwh=10_000.0, rate_per_kwh=0.10),
-            TierLevel(limit_kwh=None, rate_per_kwh=0.20),
-        ]
-        # 0.001 kW × 8760 h = 8.76 kWh/year → always first tier
-        arr = calc_tiered_rate(tiers, np.full(8760, 0.001))
-        assert np.all(arr == pytest.approx(0.10))
+class TestTierPrices:
+    def test_an_hour_that_crosses_limits_pays_for_each_part(self) -> None:
+        from samba.tariff import build_tier_specs
+        from samba.tariff.tiered import calc_tier_prices
 
-    def test_high_usage_crosses_tier(self) -> None:
-        """Very high usage must produce some hours at second-tier rate."""
-        from samba.tariff.tiered import calc_tiered_rate
+        energy = np.zeros(8760)
+        energy[:4] = [90.0, 50.0, 10.0, 0.0]  # the second hour runs through all three tiers
+        prices = calc_tier_prices(build_tier_specs(_TIERED_BUYS[0]), energy)
+        assert prices[0] == pytest.approx(0.10)
+        assert prices[1] == pytest.approx((10 * 0.10 + 30 * 0.30 + 10 * 0.20) / 50)
+        assert prices[2:744] == pytest.approx(0.20)
+        assert prices[744] == pytest.approx(0.10)  # February starts again
 
-        tiers = [
-            TierLevel(limit_kwh=100.0, rate_per_kwh=0.10),
-            TierLevel(limit_kwh=None, rate_per_kwh=0.25),
-        ]
-        arr = calc_tiered_rate(tiers, np.full(8760, 10.0))
-        # At 10 kW, 100 kWh limit is hit in ~10 hours per month
-        assert np.any(np.isclose(arr, 0.25))
+    @pytest.mark.parametrize("buy", _TIERED_BUYS, ids=lambda buy: buy.type)
+    def test_price_times_energy_is_the_bill(self, buy: BuyRate) -> None:
+        from samba.tariff import resolve_tariff
+
+        energy = np.random.default_rng(0).random(8760) ** 4 * np.linspace(0.0, 3.0, 8760)
+        cost = energy * resolve_tariff(Tariff(buy=buy), energy).cbuy
+        start = 0
+        for month, days in enumerate([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], start=1):
+            hours = slice(start, start + 24 * days)
+            start += 24 * days
+            tiers = _TIERS
+            if buy.seasonal_tiers and month in _SUMMER.months:
+                tiers = _SUMMER.tiers
+            if buy.monthly_tiers:
+                tiers = buy.monthly_tiers[month - 1]
+            assert cost[hours].sum() == pytest.approx(_bill(energy[hours].sum(), tiers))
+
+    def test_bill_follows_the_energy_bought(self) -> None:
+        from samba.tariff import billed_tariff, resolve_tariff
+
+        charge = ServiceCharge(
+            type="tiered_kwh",
+            tiers=[TierLevel(limit_kwh=500.0, rate_per_kwh=5.0), TierLevel(rate_per_kwh=9.0)],
+        )
+        tariff = Tariff(buy=_TIERED_BUYS[0], service_charge=charge)
+        arrays = resolve_tariff(tariff, np.full(8760, 1.0))
+        assert arrays.service_charge == pytest.approx(9.0)
+
+        billed = billed_tariff(tariff, arrays, np.full(8760, 0.1))
+        assert billed.cbuy == pytest.approx(0.10)
+        assert billed.service_charge == pytest.approx(5.0)
+        assert billed.csell is arrays.csell
+
+    def test_other_prices_stay_as_they_are(self) -> None:
+        from samba.tariff import billed_tariff, resolve_tariff
+
+        tariff = Tariff(buy=BuyRate(type="flat", rate_per_kwh=0.2))
+        arrays = resolve_tariff(tariff, np.full(8760, 1.0))
+        assert billed_tariff(tariff, arrays, np.zeros(8760)) is arrays
 
 
 # ---------------------------------------------------------------------------
@@ -196,29 +239,6 @@ class TestCalcSeasonalRate:
 
 
 # ---------------------------------------------------------------------------
-# calc_seasonal_tiered_rate
-# ---------------------------------------------------------------------------
-
-
-class TestCalcSeasonalTieredRate:
-    def test_shape(self) -> None:
-        from samba.tariff.seasonal_tiered import calc_seasonal_tiered_rate
-
-        seasonal_tiers = [
-            SeasonalTiers(
-                name="all_year",
-                months=_ALL_MONTHS,
-                tiers=[
-                    TierLevel(limit_kwh=500.0, rate_per_kwh=0.10),
-                    TierLevel(limit_kwh=None, rate_per_kwh=0.18),
-                ],
-            )
-        ]
-        arr = calc_seasonal_tiered_rate(seasonal_tiers, _SAMPLE_LOAD_KW)
-        assert arr.shape == (8760,)
-
-
-# ---------------------------------------------------------------------------
 # calc_monthly_rate
 # ---------------------------------------------------------------------------
 
@@ -238,25 +258,6 @@ class TestCalcMonthlyRate:
         arr = calc_monthly_rate(rates)
         assert arr[0] == pytest.approx(0.10)  # first hour of January
         assert arr[743] == pytest.approx(0.10)  # last hour of January
-
-
-# ---------------------------------------------------------------------------
-# calc_monthly_tiered_rate
-# ---------------------------------------------------------------------------
-
-
-class TestCalcMonthlyTieredRate:
-    def test_shape(self) -> None:
-        from samba.tariff.monthly_tiered import calc_monthly_tiered_rate
-
-        month_tiers = [
-            [
-                TierLevel(limit_kwh=500.0, rate_per_kwh=0.10),
-                TierLevel(limit_kwh=None, rate_per_kwh=0.18),
-            ]
-        ] * 12
-        arr = calc_monthly_tiered_rate(month_tiers, _SAMPLE_LOAD_KW)
-        assert arr.shape == (8760,)
 
 
 # ---------------------------------------------------------------------------

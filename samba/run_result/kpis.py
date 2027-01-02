@@ -39,6 +39,7 @@ from samba.economics.emissions import (
     grid_emissions_kg,
 )
 from samba.economics.npc import real_discount_rate
+from samba.tariff import billed_tariff
 
 if TYPE_CHECKING:
     from samba.scenario.models import HeatPump, Scenario
@@ -344,7 +345,8 @@ def compute_kpis(
     dispatch_result:
         :class:'~samba.solver.extract.DispatchResult' from the solver.
     tariff_arrays:
-        :class:'~samba.tariff.resolver.TariffArrays' for the scenario.
+        :class:'~samba.tariff.resolver.TariffArrays' for the scenario.  Prices that
+        depend on use are replaced by those of the energy bought.
 
     Returns
     -------
@@ -356,6 +358,8 @@ def compute_kpis(
         * *sizing* -- DataFrame with columns ''component'', ''capacity'',
           ''unit'', ''count'', ''capital_cost''.
     """
+    grid_buy = dispatch_result.dispatch["grid_buy"].to_numpy(dtype=np.float64)
+    tariff_arrays = billed_tariff(scenario.tariff, tariff_arrays, grid_buy)
     economics = build_economics(scenario, dispatch_result, tariff_arrays)
 
     dispatch = dispatch_result.dispatch

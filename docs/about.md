@@ -34,7 +34,7 @@ per-version history.
 
 - Multi-objective optimisation (NPC + emissions; weighted-sum and epsilon-constraint Pareto)
 - EV / V2G, KiBaM battery, diesel unit commitment (min up/down, start costs)
-- Endogenous tiered tariffs solved in-model
+- Tiered tariffs solved in-model
 - Demand charges, NEM/net-billing reconciliation, battery degradation, bifacial PV, NSRDB weather fetch, load-profile templates
 - Async REST service with an optional SQLite-persistent job store + Docker image
 

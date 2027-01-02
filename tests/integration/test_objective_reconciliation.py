@@ -54,9 +54,19 @@ _TIERED: dict[str, Any] = {
             {"limit_kwh": 1000.0, "rate_per_kwh": 0.20},
             {"limit_kwh": None, "rate_per_kwh": 0.40},
         ],
-        "endogenous_tiering": True,
     },
     "sell": {"type": "flat", "rate_per_kwh": 0.05},
+}
+# Nothing is paid for exports, so PV is sized by the tiers alone.
+_TIERED_NO_SALES = _TIERED | {"sell": {"type": "flat", "rate_per_kwh": 0.0}}
+_FALLING = _TIERED | {
+    "buy": {
+        "type": "tiered",
+        "tiers": [
+            {"limit_kwh": 1000.0, "rate_per_kwh": 0.30},
+            {"limit_kwh": None, "rate_per_kwh": 0.10},
+        ],
+    }
 }
 _GRID = {"capacity_kw": 100.0, "export_allowed": True, "export_capacity_kw": 50.0}
 _FIXED_PV = {"capacity_kw": 15.0, "capex_per_kw": 0.0}
@@ -192,6 +202,19 @@ RECONCILED: dict[str, dict[str, Any]] = {
             "demand_charge": {"rate_per_kw_month": 12.0},
         },
     ),
+    "tiers": _case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED),
+    "tiers_sized_with_demand_charge": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV,
+            "battery": _SIZED_BATTERY | {"capex_per_kwh": 500.0},
+            "inverter": _SIZED_INVERTER,
+        },
+        _TIERED_NO_SALES | {"demand_charge": {"rate_per_kw_month": 3.0}},
+        {"grid_escalation_rate": 0.04},
+    ),
+    "tiers_heat_pump": _case({"grid": _GRID, "pv": _FIXED_PV, "heat_pump": _HEAT_PUMP}, _TIERED),
+    "tiers_vehicle_to_grid": _case({"grid": _GRID, "pv": _FIXED_PV, "ev": _V2G}, _TIERED),
     "disabled_components": _case(
         {
             "grid": _GRID,
@@ -251,12 +274,16 @@ NET_METERING: dict[str, dict[str, Any]] = {
         },
         _RETAIL | {"nem": {}, "demand_charge": {"rate_per_kw_month": 12.0}},
     ),
+    "tiers": _case(
+        {"grid": _GRID, "pv": _SIZED_PV, "battery": _FIXED_BATTERY},
+        _RETAIL | {"buy": _TIERED["buy"], "nem": {}},
+    ),
 }
 
 KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
-    "endogenous_tiers": (
-        "the bill uses tiers from the base load, not from the solved imports",
-        _case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED),
+    "falling_tiers": (
+        "the solver places tiers that get cheaper by the base load; the bill is exact",
+        _case({"grid": _GRID, "pv": _FIXED_PV}, _FALLING),
     ),
 }
 
@@ -474,13 +501,34 @@ def test_net_metering_keeps_the_carbon_price_off_the_bill(tmp_path: Path) -> Non
 
 
 @skip_no_solver
-def test_net_metering_bills_endogenous_tiers(tmp_path: Path) -> None:
+def test_net_metering_still_lets_a_battery_save_money(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Using surplus PV at night saves 0.4 cents per kWh; the tie-break must not outweigh it."""
+    components = {
+        "grid": _GRID,
+        "pv": _FIXED_PV | {"capacity_kw": 10.0},
+        "battery": _FIXED_BATTERY,
+    }
+    prices = _FLAT | {"buy": {"type": "flat", "rate_per_kwh": 0.06}}
+    monkeypatch.setitem(globals(), "_PV", _SEASONAL_PV)  # the same sun with and without
+    _, plain, _, _ = _solve(_case(components, prices), tmp_path)
+    _, kpis, _, _ = _solve(_case(components, prices | {"nem": {}}), tmp_path)
+    assert kpis["total_battery_discharge"] > 1000.0
+    # Every month has a bill to pay, so net metering changes nothing here.
+    assert kpis["total_battery_discharge"] == pytest.approx(
+        plain["total_battery_discharge"], rel=1e-3
+    )
+
+
+@skip_no_solver
+def test_net_metering_bills_tiers(tmp_path: Path) -> None:
     """Tiers that all cost the same must give the flat bill."""
     tiers = [
         {"limit_kwh": 500.0, "rate_per_kwh": 0.20},
         {"limit_kwh": None, "rate_per_kwh": 0.20},
     ]
-    tiered = {"buy": {"type": "tiered", "tiers": tiers, "endogenous_tiering": True}}
+    tiered = {"buy": {"type": "tiered", "tiers": tiers}}
     components = {"grid": _GRID, "pv": _FIXED_PV}
     flat, *_ = _solve(_case(components, _RETAIL | {"nem": {}}), tmp_path)
     same, *_ = _solve(_case(components, _RETAIL | tiered | {"nem": {}}), tmp_path)
@@ -528,9 +576,35 @@ def test_mixed_lifetimes_reconcile(tmp_path: Path) -> None:
 
 
 @skip_no_solver
+def test_tiers_bill_the_energy_bought(tmp_path: Path) -> None:
+    """Price the monthly imports by hand."""
+    _, kpis, _, _ = _solve(_case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED), tmp_path)
+    for kwh, cost in zip(kpis["monthly_grid_kwh"], kpis["monthly_grid_cost"], strict=True):
+        tiers = [(0.10, 0.0), (0.10, 500.0), (0.20, 1000.0)]  # extra rate above each limit
+        assert cost == pytest.approx(sum(r * max(0.0, kwh - limit) for r, limit in tiers), abs=0.05)
+
+
+@skip_no_solver
+def test_tiers_size_pv_to_stay_out_of_the_expensive_one(tmp_path: Path) -> None:
+    """Energy below the limit is too cheap to replace, so PV stops where the limit is met."""
+    tiers = [
+        {"limit_kwh": 2400.0, "rate_per_kwh": 0.02},
+        {"limit_kwh": None, "rate_per_kwh": 0.40},
+    ]
+    tariff = _TIERED_NO_SALES | {"buy": {"type": "tiered", "tiers": tiers}}
+    _, kpis, best, sizing = _solve(_case({"grid": _GRID, "pv": _SIZED_PV}, tariff), tmp_path)
+    assert max(kpis["monthly_grid_kwh"]) == pytest.approx(2400.0, abs=0.1)
+
+    kw = float(sizing.set_index("component").loc["pv", "capacity"])
+    for other in (0.9 * kw, 1.1 * kw):
+        pv = _SIZED_PV | {"capacity_kw": other}
+        _, _, economics, _ = _solve(_case({"grid": _GRID, "pv": pv}, tariff), tmp_path)
+        assert economics["npc"] > best["npc"]
+
+
+@skip_no_solver
 def test_tier_prices_escalate(tmp_path: Path) -> None:
-    # The report does not match the tiers even at a flat price (#132), so compare the
-    # solver's cost with itself: buying the same energy must cost k times as much.
+    # Buying the same energy must cost k times as much.
     flat, *_ = _solve(_case({"grid": _GRID}, _TIERED), tmp_path)
     rising, *_ = _solve(_case({"grid": _GRID}, _TIERED, {"grid_escalation_rate": 0.04}), tmp_path)
     discount = 1.02 / 1.08  # one year at 8% nominal and 2% inflation

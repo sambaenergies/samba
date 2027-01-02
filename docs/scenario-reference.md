@@ -36,7 +36,7 @@ may leave it out (it defaults to `"1.1"`), but cannot name an unknown one.
 |---|---|
 | `"1.0"` | v1 core: PV, Battery, Wind, DG, Grid, Inverter |
 | `"1.1"` | Backwards-compatible alias for `"1.0"` |
-| `"2.0"` | v2: multi-objective, DG economics, EV, KiBaM, endogenous tiering |
+| `"2.0"` | v2: multi-objective, DG economics, EV, KiBaM |
 | `"3.0"` | v3: heat pump, thermal storage, gas supply, thermal loads |
 | `"4.0"` | v4: demand charges, NEM, epsilon-constraint Pareto, battery degradation, bifacial PV, NSRDB fetch, load templates |
 
@@ -368,6 +368,15 @@ tariff:
         rate_per_kwh: 0.1175
 ```
 
+Each month starts again in the first tier. Sizing and the bill both use the energy bought
+from the grid that month, so a design can save money by staying out of an expensive tier.
+
+If any month has a tier that is cheaper than the one before it, sizing uses fixed hourly
+prices, with the tiers placed by the base load. The bill is still exact, but a slightly
+cheaper design may exist, and the run says so in its `warning`.
+
+The same holds for `seasonal_tiered` and `monthly_tiered`.
+
 #### Monthly rates
 
 ```yaml
@@ -429,15 +438,18 @@ Tiered service charge:
 ```yaml
 tariff:
   service_charge:
-    type: "tiered"
+    type: "tiered_kwh"
     tiers:
       - limit_kwh: 800
-        monthly_charge: 34.29
+        rate_per_kwh: 34.29   # $/month, not per kWh
       - limit_kwh: 1500
-        monthly_charge: 46.54
+        rate_per_kwh: 46.54
       - limit_kwh: null
-        monthly_charge: 66.29
+        rate_per_kwh: 66.29
 ```
+
+The level follows the energy bought from the grid that month. Sizing does not count it, so
+it cannot choose a design that reaches a lower level.
 
 ---
 
@@ -557,27 +569,6 @@ EV KPIs added to `kpis.json`:
 - `annual_ev_discharge_kwh` — total V2G discharge, used on site or exported (0 if V2G disabled)
 - `ev_v2g_revenue` — yearly income from the exported part of the discharge, in scenario
   currency ([definition](developer/results-contract.md#v2g-revenue))
-
-### `tariff.buy.endogenous_tiering`
-
-```yaml
-tariff:
-  buy:
-    type: "tiered"
-    endogenous_tiering: true    # enforce tier limits inside LP (v2)
-    tiers:
-      - limit_kwh: 500
-        rate_per_kwh: 0.10
-      - limit_kwh: 1000
-        rate_per_kwh: 0.17
-      - limit_kwh: null         # no limit = top tier
-        rate_per_kwh: 0.24
-```
-
-When `endogenous_tiering: true` the LP adds auxiliary variables and constraints to
-correctly penalise each consumed kWh in its marginal tier. Without this flag, tiered
-rates are applied post-hoc to the dispatch, which over/underestimates costs when the
-battery shifts consumption across tier boundaries.
 
 ---
 
