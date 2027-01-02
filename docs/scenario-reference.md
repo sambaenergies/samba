@@ -809,12 +809,17 @@ Annual net-metering / net-billing reconciliation. Each month's net bill
 `annual_excess_credit_fraction`. The export valuation is whatever you set in
 `tariff.sell` (retail for net-metering, a lower rate for net-billing).
 
+Sizing and dispatch use the same bills, so PV is not sized for credit that is
+forfeited. Demand and service charges are billed separately: credit does not
+reduce them.
+
 ```yaml
 tariff:
   nem:
     mode: "net_metering"             # or "net_billing" (intent/labelling)
     carryover: true                  # roll monthly credit forward
-    annual_excess_credit_fraction: 0.0   # 0 = forfeit leftover, 1 = full cash-out
+    annual_excess_credit_fraction: 0.0   # 0 = forfeit leftover, 1 = full cash-out;
+                                         # no effect without carryover
 ```
 
 KPI: `annual_energy_net_usd`.

@@ -25,7 +25,11 @@ from typing import TYPE_CHECKING, Any
 import oemof.solph as solph
 import pyomo.environ as pyo
 
-from samba.compiler.constraints import fixed_purchases, inject_hard_constraints
+from samba.compiler.constraints import (
+    fixed_purchases,
+    inject_hard_constraints,
+    inject_net_metering,
+)
 
 if TYPE_CHECKING:
     from samba.scenario.models import Scenario
@@ -331,6 +335,9 @@ def solve(
             model, energy_system, _specs, price_factor=grid_price_factor(scenario.project)
         )
         log.info("Endogenous PWL tiered tariff injected (%d months)", 12)
+
+    if scenario.tariff.nem is not None:
+        inject_net_metering(model, scenario, energy_system)
 
     # ------------------------------------------------------------------
     # 2c. Detect MILP mode.  oemof registers NonConvexFlowBlock on every model,

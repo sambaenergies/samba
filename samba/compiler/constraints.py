@@ -46,7 +46,17 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ConstraintViolationError", "fixed_purchases", "inject_hard_constraints"]
+__all__ = [
+    "ConstraintViolationError",
+    "fixed_purchases",
+    "inject_hard_constraints",
+    "inject_net_metering",
+]
+
+#: Weights [$/kWh] that settle ties under net metering.  Exporting pays a little, importing
+#: costs more than that, and discharging a battery or an EV costs more than either, so
+#: neither trading in a circle nor cycling storage is done for its own sake.
+NEM_TIE_BREAK = {"export": -1e-5, "import": 2e-5, "storage": 3e-5}
 
 
 # ---------------------------------------------------------------------------
@@ -283,6 +293,100 @@ def _inject_demand_charge(
     rate = dc.rate_per_kw_month * grid_price_factor(scenario.project)
     model.objective.expr += rate * pyo.quicksum(peak_var[m] for m in range(12))
     log.info("Injected demand charge: %.2f $/kW-month (LP peak-shaving)", dc.rate_per_kw_month)
+
+
+def inject_net_metering(
+    model: solph.Model,
+    scenario: Scenario,
+    energy_system: solph.EnergySystem,
+) -> None:
+    """Bill grid energy by the month when ``tariff.nem`` is set, as the report does.
+
+    Constraint
+    ----------
+    .. math::
+
+       b_m - k_m = B_m - S_m - k_{m-1}, \\qquad b_m, k_m \\geq 0
+
+    where :math:`B_m` and :math:`S_m` are the energy bought and sold in month *m* [$],
+    :math:`b_m` is the bill and :math:`k_m` the credit left over.  :math:`k_{m-1}` is 0
+    in January and without ``nem.carryover``.  The objective then pays
+    :math:`\\sum_m b_m - \\phi k_{12}`, with :math:`\\phi` =
+    ``nem.annual_excess_credit_fraction``, in place of :math:`\\sum_m (B_m - S_m)`.
+    Without carryover no credit reaches the year end, so :math:`\\phi` is 0.
+    This is :func:`samba.tariff.demand.nem_annual_grid_cost`.  Credit is never worth more
+    than a lower bill, so the solver gains nothing by raising both.
+
+    Some choices do not change the bill.  ``NEM_TIE_BREAK`` settles them: energy is not
+    bought and sold in the same hour at one price, surplus that earns nothing is exported
+    and not dumped, and a battery or an EV is not cycled when that saves nothing.
+
+    Call this after :func:`samba.tariff.endogenous.inject_tiered_cost`, whose monthly
+    cost is part of :math:`B_m`.
+    """
+    import pyomo.environ as pyo
+
+    from samba.economics.emissions import calc_grid_co2_var_cost
+    from samba.tariff.demand import hour_month_index
+
+    nem = scenario.tariff.nem
+    grid = scenario.components.grid
+    groups = energy_system.groups
+    grid_import, grid_export = groups.get("grid_import"), groups.get("grid_export")
+    if nem is None or grid is None or grid_import is None:
+        return
+    ac_bus = groups["ac_bus"]
+
+    # The flow costs hold the prices, levelled for escalation.  The carbon price on
+    # imports is not part of the bill.
+    buy = grid_import.outputs[ac_bus].variable_costs
+    carbon = calc_grid_co2_var_cost(
+        grid.emission_factor_kg_per_kwh, scenario.objective.emissions_weight
+    )
+    sell = grid_export.inputs[ac_bus].variable_costs if grid_export is not None else None
+    tier_cost = model.component("samba_tier_cost")
+    months = hour_month_index()
+    hours: list[list[int]] = [[] for _ in range(12)]
+    for t in model.TIMESTEPS:
+        hours[months[t]].append(t)
+
+    def _net_rule(m: Any, k: int) -> Any:
+        net = pyo.quicksum((buy[t] - carbon) * m.flow[grid_import, ac_bus, t] for t in hours[k])
+        if sell is not None:  # a negative cost
+            net += pyo.quicksum(sell[t] * m.flow[ac_bus, grid_export, t] for t in hours[k])
+        if tier_cost is not None:
+            net += tier_cost[k]
+        return m.samba_nem_net[k] == net
+
+    def _bill_rule(m: Any, k: int) -> Any:
+        carried = m.samba_nem_credit[k - 1] if nem.carryover and k > 0 else 0.0
+        return m.samba_nem_bill[k] - m.samba_nem_credit[k] == m.samba_nem_net[k] - carried
+
+    model.add_component("samba_nem_net", pyo.Var(range(12)))
+    model.add_component("samba_nem_bill", pyo.Var(range(12), domain=pyo.NonNegativeReals))
+    model.add_component("samba_nem_credit", pyo.Var(range(12), domain=pyo.NonNegativeReals))
+    model.add_component("samba_nem_net_def", pyo.Constraint(range(12), rule=_net_rule))
+    model.add_component("samba_nem_bill_def", pyo.Constraint(range(12), rule=_bill_rule))
+
+    paid_out = nem.annual_excess_credit_fraction if nem.carryover else 0.0
+    model.objective.expr += (
+        pyo.quicksum(model.samba_nem_bill[k] - model.samba_nem_net[k] for k in range(12))
+        - paid_out * model.samba_nem_credit[11]
+    )
+    if grid_export is not None:
+        ties = [
+            (NEM_TIE_BREAK["import"], grid_import, ac_bus),
+            (NEM_TIE_BREAK["export"], ac_bus, grid_export),
+            (NEM_TIE_BREAK["storage"], groups.get("battery"), groups.get("dc_bus")),
+            (NEM_TIE_BREAK["storage"], groups.get("ev_v2g"), ac_bus),
+        ]
+        model.objective.expr += pyo.quicksum(
+            weight * model.flow[source, target, t]
+            for weight, source, target in ties
+            if source is not None
+            for t in model.TIMESTEPS
+        )
+    log.info("Injected monthly net metering bills")
 
 
 def _inject_max_emissions(

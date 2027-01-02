@@ -38,6 +38,8 @@ _LIFETIME = 20
 _HOUR = np.arange(_N) % 24
 _LOAD = np.where((_HOUR >= 17) & (_HOUR < 22), 8.0, 3.0)
 _PV = np.clip(np.sin((_HOUR - 6) / 12 * np.pi), 0.0, None)
+# Strong in summer and weak in winter, so net metering credit is carried over.
+_SEASONAL_PV = _PV * (0.7 - 0.3 * np.cos(np.arange(_N) / _N * 2 * np.pi))
 _HEAT = np.full(_N, 2.0)
 
 _FLAT: dict[str, Any] = {
@@ -217,11 +219,41 @@ ESCALATING: dict[str, dict[str, Any]] = {
     "sized_components": RECONCILED["sized_pv_battery_inverter"],
 }
 
-KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
-    "net_metering": (
-        "monthly floors and forfeited credit are applied only after the solve",
-        _case({"grid": _GRID, "pv": _FIXED_PV | {"capacity_kw": 60.0}}, _FLAT | {"nem": {}}),
+# 60 kW of PV earns more credit than the site can use; 15 kW earns some to carry over.
+_BIG_PV = _FIXED_PV | {"capacity_kw": 60.0}
+_RETAIL = _FLAT | {"sell": _FLAT["buy"]}
+NET_METERING: dict[str, dict[str, Any]] = {
+    "credit_forfeited": _case({"grid": _GRID, "pv": _BIG_PV}, _FLAT | {"nem": {}}),
+    "no_carryover": _case(
+        {"grid": _GRID, "pv": _FIXED_PV, "battery": _FIXED_BATTERY},
+        _RETAIL | {"nem": {"carryover": False}},
     ),
+    # Without carryover every month forfeits its credit, so nothing is left to pay out.
+    "no_carryover_nothing_paid_out": _case(
+        {"grid": _GRID, "pv": _BIG_PV},
+        _RETAIL | {"nem": {"carryover": False, "annual_excess_credit_fraction": 1.0}},
+    ),
+    "half_paid_out": _case(
+        {"grid": _GRID, "pv": _BIG_PV}, _RETAIL | {"nem": {"annual_excess_credit_fraction": 0.5}}
+    ),
+    "all_paid_out": _case(
+        {"grid": _GRID, "pv": _BIG_PV}, _RETAIL | {"nem": {"annual_excess_credit_fraction": 1.0}}
+    ),
+    "escalation": _case(
+        {"grid": _GRID, "pv": _SIZED_PV}, _RETAIL | {"nem": {}}, {"grid_escalation_rate": 0.04}
+    ),
+    "sized_with_demand_charge": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV,
+            "battery": _SIZED_BATTERY,
+            "inverter": _SIZED_INVERTER,
+        },
+        _RETAIL | {"nem": {}, "demand_charge": {"rate_per_kw_month": 12.0}},
+    ),
+}
+
+KNOWN_MISMATCHES: dict[str, tuple[str, dict[str, Any]]] = {
     "endogenous_tiers": (
         "the bill uses tiers from the base load, not from the solved imports",
         _case({"grid": _GRID, "pv": _FIXED_PV}, _TIERED),
@@ -262,6 +294,7 @@ def _solve(
             "components": {"inverter": {"capacity_kw": 50.0, "capex_per_kw": 0.0}}
             | case["components"],
             "tariff": case["tariff"],
+            "objective": case.get("objective", {}),
         }
     )
     tariff = resolve_tariff(scenario.tariff, _LOAD, year=2023)
@@ -271,7 +304,7 @@ def _solve(
             load_kw=_LOAD,
             tariff_arrays=tariff,
             weather=stub_weather(),
-            pv_per_kwp=_PV,
+            pv_per_kwp=_SEASONAL_PV if "nem" in case["tariff"] else _PV,
             wind_power_kw=np.full(_N, 5.0),
         )
     )
@@ -280,10 +313,24 @@ def _solve(
     return float(results.solver.objective), kpis, economics, sizing
 
 
+def _tie_break(kpis: dict[str, Any]) -> float:
+    """Return what the solver adds to settle ties under net metering; no one pays it."""
+    from samba.compiler.constraints import NEM_TIE_BREAK
+
+    return float(
+        NEM_TIE_BREAK["import"] * kpis["total_grid_bought"]
+        + NEM_TIE_BREAK["export"] * kpis["total_grid_sold"]
+        + NEM_TIE_BREAK["storage"]
+        * (kpis["total_battery_discharge"] + kpis["annual_ev_discharge_kwh"])
+    )
+
+
 def _assert_reconciled(case: dict[str, Any], tmp_path: Path, built: tuple[str, ...] = ()) -> None:
     from samba.compiler.annualize import crf, real_discount_rate
 
-    objective, _, economics, sizing = _solve(case, tmp_path)
+    objective, kpis, economics, sizing = _solve(case, tmp_path)
+    if "nem" in case["tariff"]:
+        objective -= _tie_break(kpis)
     assert set(built) <= set(sizing["component"])
     years = case["project"].get("lifetime_years", _LIFETIME)
     reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), years)
@@ -354,6 +401,90 @@ def test_wind_fleet_running_costs_are_counted_once(tmp_path: Path) -> None:
 @pytest.mark.parametrize("name", RECONCILED)
 def test_reported_cost_equals_objective(name: str, tmp_path: Path) -> None:
     _assert_reconciled(RECONCILED[name], tmp_path)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("name", NET_METERING)
+def test_net_metering_reconciles(name: str, tmp_path: Path) -> None:
+    _assert_reconciled(NET_METERING[name], tmp_path)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("carryover", [True, False])
+def test_net_metering_sizes_pv_for_the_lowest_reported_cost(
+    carryover: bool, tmp_path: Path
+) -> None:
+    tariff = _RETAIL | {"nem": {"carryover": carryover}}
+    _, _, best, sizing = _solve(_case({"grid": _GRID, "pv": _SIZED_PV}, tariff), tmp_path)
+    kw = float(sizing.set_index("component").loc["pv", "capacity"])
+
+    assert 5.0 < kw < 40.0  # without the monthly floor, PV grows until exports are full
+    for other in (0.9 * kw, 1.1 * kw):
+        pv = _SIZED_PV | {"capacity_kw": other}
+        _, _, economics, _ = _solve(_case({"grid": _GRID, "pv": pv}, tariff), tmp_path)
+        assert economics["npc"] > best["npc"]
+
+
+@skip_no_solver
+def test_net_metering_exports_surplus_and_does_not_trade_in_circles(tmp_path: Path) -> None:
+    """Neither changes the bill, so only the tie-break keeps the energy figures right."""
+    pv = _FIXED_PV | {"capacity_kw": 25.0}
+    _, kpis, _, _ = _solve(_case({"grid": _GRID, "pv": pv}, _RETAIL | {"nem": {}}), tmp_path)
+    ac = 25.0 * _SEASONAL_PV * 0.96  # inverter efficiency
+    assert kpis["total_grid_bought"] == pytest.approx(np.maximum(_LOAD - ac, 0).sum(), rel=1e-3)
+    assert kpis["total_grid_sold"] == pytest.approx(np.maximum(ac - _LOAD, 0).sum(), rel=1e-3)
+
+
+@skip_no_solver
+@pytest.mark.parametrize("efficiency", [0.95, 1.0], ids=["default", "lossless"])
+@pytest.mark.parametrize("pv_kw", [25.0, 60.0])
+def test_net_metering_does_not_wear_out_a_battery_for_nothing(
+    pv_kw: float, efficiency: float, tmp_path: Path
+) -> None:
+    """Surplus credit is forfeited, so a battery can save a little in January at most."""
+    components = {
+        "grid": _GRID,
+        "pv": _FIXED_PV | {"capacity_kw": pv_kw},
+        "battery": _FIXED_BATTERY
+        | {"charge_efficiency": efficiency, "discharge_efficiency": efficiency},
+    }
+    _, kpis, _, _ = _solve(_case(components, _RETAIL | {"nem": {}}), tmp_path)
+    print("cycles", kpis["annual_throughput_cycles"])
+    assert kpis["annual_throughput_cycles"] < 5.0
+
+
+@skip_no_solver
+def test_net_metering_does_not_cycle_an_ev_for_nothing(tmp_path: Path) -> None:
+    case = _case({"grid": _GRID, "pv": _BIG_PV, "ev": _V2G}, _RETAIL | {"nem": {}})
+    _, kpis, _, _ = _solve(case, tmp_path)
+    assert kpis["annual_ev_discharge_kwh"] < 100.0
+
+
+@skip_no_solver
+def test_net_metering_keeps_the_carbon_price_off_the_bill(tmp_path: Path) -> None:
+    from samba.compiler.annualize import crf, real_discount_rate
+
+    grid = _GRID | {"emission_factor_kg_per_kwh": 0.5}
+    case = _case({"grid": grid, "pv": _BIG_PV}, _RETAIL | {"nem": {}})
+    case["objective"] = {"type": "cost_and_emissions", "emissions_weight": 0.2}
+    objective, kpis, economics, _ = _solve(case, tmp_path)
+    bill = economics["npc"] * crf(real_discount_rate(0.08, 0.02), _LIFETIME)
+    carbon = 0.2 * 0.5 * kpis["total_grid_bought"]
+    assert objective - _tie_break(kpis) == pytest.approx(bill + carbon, rel=1e-5, abs=0.01)
+
+
+@skip_no_solver
+def test_net_metering_bills_endogenous_tiers(tmp_path: Path) -> None:
+    """Tiers that all cost the same must give the flat bill."""
+    tiers = [
+        {"limit_kwh": 500.0, "rate_per_kwh": 0.20},
+        {"limit_kwh": None, "rate_per_kwh": 0.20},
+    ]
+    tiered = {"buy": {"type": "tiered", "tiers": tiers, "endogenous_tiering": True}}
+    components = {"grid": _GRID, "pv": _FIXED_PV}
+    flat, *_ = _solve(_case(components, _RETAIL | {"nem": {}}), tmp_path)
+    same, *_ = _solve(_case(components, _RETAIL | tiered | {"nem": {}}), tmp_path)
+    assert same == pytest.approx(flat, rel=1e-6)
 
 
 @skip_no_solver
