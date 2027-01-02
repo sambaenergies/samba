@@ -175,7 +175,7 @@ function createDefaultDraft(): ScenarioDraft {
       min_renewable_fraction: 0.0,
       max_annual_diesel_l: null,
       max_battery_cycles_yr: null,
-      max_lpsp: 0.05,
+      max_lpsp: 0,
       force_grid_disconnect: false,
     },
     objective: {

@@ -20,7 +20,7 @@ Node label conventions (set by builders in ``samba.compiler.builders``):
     - ``"grid_import"``        -- Grid import source (-> AC bus)
     - ``"grid_export"``        -- Grid export sink (<- AC bus)
     - ``"load"``               -- Load sink (<- AC bus)
-    - ``"unmet_load"``         -- Unmet-load penalty source (-> AC bus)
+    - ``"unmet_load"``         -- Unmet-load source (-> AC bus)
     - ``"dc_dump"``            -- DC curtailment sink (<- DC bus)
     - ``"ac_dump"``            -- AC curtailment sink (<- AC bus)
     - ``"ev_charger"``         -- EV charger Converter (AC bus -> ev_charge_bus, presence-gated)
@@ -29,9 +29,9 @@ Node label conventions (set by builders in ``samba.compiler.builders``):
     - ``"ev_charge_bus"``      -- internal EV bus between charger and battery
     - ``"ev_bus"``             -- internal EV bus fed by the battery only
     - ``"ev_travel"``          -- travel depletion Sink (<- ev_bus)
-    - ``"heat_unmet"``         -- thermal unmet-demand penalty source (-> heat_bus)
+    - ``"heat_unmet"``         -- thermal unmet-demand source (-> heat_bus)
     - ``"heat_load"``          -- thermal load sink (<- heat_bus)
-    - ``"cool_unmet"``         -- thermal unmet-demand penalty source (-> cool_bus)
+    - ``"cool_unmet"``         -- thermal unmet-demand source (-> cool_bus)
     - ``"cool_load"``          -- thermal load sink (<- cool_bus)
 """
 

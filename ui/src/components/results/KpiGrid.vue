@@ -41,6 +41,7 @@ const cards = computed(() => {
       value: pct(k?.renewable_fraction_with_sales),
     },
     { label: "LPSP", unit: "%", value: pct(k?.lpsp) },
+    { label: "Longest shortfall", unit: "h", value: num(k?.longest_unmet_load_hours) },
     { label: "CO₂", unit: "kg/yr", value: num(k?.total_emissions_kg) },
     { label: "PV", unit: "kW", value: sizeOf("pv") },
     { label: "Battery", unit: "kWh", value: sizeOf("battery_energy") },

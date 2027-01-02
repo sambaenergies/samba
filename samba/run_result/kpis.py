@@ -113,12 +113,19 @@ def _renewable_share(non_renewable_kwh: float, delivered_kwh: float) -> float:
     return max(0.0, 1.0 - non_renewable_kwh / delivered_kwh)
 
 
+def _longest_run(hours: np.ndarray) -> int:
+    """Return the most hours in a row that are true."""
+    ends = np.flatnonzero(~np.concatenate([[False], hours, [False]]))
+    return int(np.diff(ends).max()) - 1
+
+
 def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> dict[str, float]:
     """Return core electrical and EV energy statistics from dispatch."""
     total_demand = _electricity_demand_kwh(dispatch)
     total_unmet_load = float(dispatch["unmet_load"].sum())
     total_load_served = total_demand - total_unmet_load
     lpsp = total_unmet_load / total_demand if total_demand > 0.0 else 0.0
+    short = dispatch["unmet_load"].to_numpy() > 0.01 * dispatch["eload"].to_numpy()
 
     total_pv_generation = float(dispatch["pv_gen"].sum())
     total_wt_generation = float(dispatch["wt_gen"].sum())
@@ -142,6 +149,8 @@ def _energy_statistics(dispatch: pd.DataFrame, tariff_arrays: TariffArrays) -> d
         "total_load_served": total_load_served,
         "total_unmet_load": total_unmet_load,
         "lpsp": lpsp,
+        "unmet_load_hours": int(short.sum()),
+        "longest_unmet_load_hours": _longest_run(short),
         "total_pv_generation": total_pv_generation,
         "total_wt_generation": total_wt_generation,
         "total_dg_generation": total_dg_generation,
@@ -514,6 +523,8 @@ def compute_kpis(
         "total_load_served": round(total_load_served, 4),
         "total_unmet_load": round(total_unmet_load, 4),
         "lpsp": round(lpsp, 6),
+        "unmet_load_hours": int(energy_stats["unmet_load_hours"]),
+        "longest_unmet_load_hours": int(energy_stats["longest_unmet_load_hours"]),
         "renewable_fraction": round(renewable_fraction, 6),
         "renewable_fraction_with_sales": round(renewable_fraction_with_sales, 6),
         "total_pv_generation": round(total_pv_generation, 4),

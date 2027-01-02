@@ -398,6 +398,7 @@
         "max_annual_diesel_l": {
           "anyOf": [
             {
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -410,6 +411,7 @@
         "max_battery_cycles_yr": {
           "anyOf": [
             {
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -1728,7 +1730,7 @@
     },
     "ThermalLoad": {
       "additionalProperties": false,
-      "description": "Thermal load profile configuration.\n\nSupports two loading strategies:\n\n* ``\"csv\"`` -- supply hourly kW_th arrays directly as CSV files.\n* ``\"degree_day\"`` -- derive heating/cooling demand from outdoor temperature\n  using a per-degree heat-loss model parameterised by ``building_ua_kw_per_k``.\n\nDistribution efficiency\n-----------------------\n``distribution_efficiency`` accounts for losses in the pipe/duct system\nbetween the heat pump (or boiler) output and the point of demand.  The\nthermal demand seen by the supply component equals\n``raw_demand / distribution_efficiency``.\n\nThermal LPSP\n-----------\nUnmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` penalty\nsources.  ``scenario.constraints.thermal_lpsp_max`` caps it only when\n``min_renewable_fraction`` is set.",
+      "description": "Thermal load profile configuration.\n\nSupports two loading strategies:\n\n* ``\"csv\"`` -- supply hourly kW_th arrays directly as CSV files.\n* ``\"degree_day\"`` -- derive heating/cooling demand from outdoor temperature\n  using a per-degree heat-loss model parameterised by ``building_ua_kw_per_k``.\n\nDistribution efficiency\n-----------------------\n``distribution_efficiency`` accounts for losses in the pipe/duct system\nbetween the heat pump (or boiler) output and the point of demand.  The\nthermal demand seen by the supply component equals\n``raw_demand / distribution_efficiency``.\n\nThermal LPSP\n-----------\nUnmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` sources,\nup to ``scenario.constraints.thermal_lpsp_max`` of the demand.",
       "properties": {
         "building_ua_cool_kw_per_k": {
           "anyOf": [

@@ -51,7 +51,6 @@ __all__ = [
     "SolverNotFoundError",
     "SolverTimeLimitError",
     "check_budget",
-    "check_unmet_demand",
     "solve",
 ]
 
@@ -174,28 +173,6 @@ def _check_gap(gap: float | None) -> None:
     raise SolverTimeLimitError(_NOT_USABLE.format(problem))
 
 
-def check_unmet_demand(results: Any, scenario: Scenario, kpis: dict[str, Any]) -> None:
-    """Raise :class:'SolverTimeLimitError' if a timed-out design leaves too much demand unmet.
-
-    The limits are ''max_lpsp'' and ''thermal_lpsp_max'', on the basis of the KPIs.
-    Does nothing when the solve finished in time.
-    """
-    if "time" not in str(results.solver.termination_condition).lower():
-        return
-    limits = scenario.constraints
-    problems = [
-        f"{kpi} is {kpis[kpi]:.2%}, above {field} ({limit:.2%})"
-        for kpi, field, limit in (
-            ("lpsp", "max_lpsp", limits.max_lpsp),
-            ("thermal_lpsp_heating", "thermal_lpsp_max", limits.thermal_lpsp_max),
-            ("thermal_lpsp_cooling", "thermal_lpsp_max", limits.thermal_lpsp_max),
-        )
-        if kpis[kpi] > limit + 1e-5  # KPIs are rounded to six decimals
-    ]
-    if problems:
-        raise SolverTimeLimitError(_NOT_USABLE.format("; ".join(problems)))
-
-
 def _is_not_replacement(record: logging.LogRecord) -> bool:
     """Drop Pyomo's "modelling error" warning about oemof's non-convex flow block.
 
@@ -216,11 +193,26 @@ def _infeasible_message(scenario: Scenario) -> str:
     grid = scenario.components.grid
     found: list[str] = []
     hints = ["allow more generation or storage"]
+    if scenario.load.thermal is not None:
+        found.append(f"constraints.thermal_lpsp_max = {limits.thermal_lpsp_max:g}")
+        hints.append("raise thermal_lpsp_max to accept some unmet heating or cooling")
+        pump, gas = scenario.components.heat_pump, scenario.components.gas_supply
+        modes = {pump.mode} if pump is not None and pump.enabled else set()
+        if not modes & {"cooling_only", "both"}:
+            hints.append(
+                "nothing here can cool, so remove any cooling demand "
+                "(degree_day loads have it above cooling_setpoint_c) or let a heat pump cool"
+            )
+        if not modes & {"heating_only", "both"} and not (gas is not None and gas.enabled):
+            hints.append("nothing here can heat, so remove any heating demand or add a heat source")
+    if limits.max_annual_diesel_l is not None:
+        found.append(f"constraints.max_annual_diesel_l = {limits.max_annual_diesel_l:g}")
+        hints.append("raise the diesel limit")
+    if limits.max_battery_cycles_yr is not None:
+        found.append(f"constraints.max_battery_cycles_yr = {limits.max_battery_cycles_yr:g}")
+        hints.append("raise the battery cycle limit")
     if limits.min_renewable_fraction > 0.0:
         found.append(f"constraints.min_renewable_fraction = {limits.min_renewable_fraction:g}")
-        if scenario.load.thermal is not None:
-            found.append(f"constraints.thermal_lpsp_max = {limits.thermal_lpsp_max:g}")
-            hints.append("raise thermal_lpsp_max to accept some unmet heating or cooling")
         hints.append("lower the renewable target (sold and dumped energy do not count towards it)")
     if scenario.project.budget is not None:
         found.append(f"project.budget = {scenario.project.budget:g}")
@@ -276,8 +268,8 @@ def solve(
        termination condition ourselves.
     4. Raises a typed exception for infeasible, not-found, or time-limit
        outcomes.
-    5. Returns the ''solph.Results'' that ''model.solve()'' produced.  After a
-       time-out, :func:'check_unmet_demand' tells if the design meets the demand.
+    5. Returns the ''solph.Results'' that ''model.solve()'' produced.  The
+       design meets every limit, also after a time-out.
 
     Parameters
     ----------

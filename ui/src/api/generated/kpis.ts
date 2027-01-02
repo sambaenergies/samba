@@ -32,6 +32,7 @@ export type InitialInvestment = number;
 export type KpiContractVersion = string;
 export type Lcoe = number;
 export type Lem = number;
+export type LongestUnmetLoadHours = number;
 export type Lpsp = number;
 export type MeanCopCooling = number;
 export type MeanCopHeating = number;
@@ -63,6 +64,7 @@ export type TotalReplacementCost = number;
 export type TotalSalvage = number;
 export type TotalUnmetLoad = number;
 export type TotalWtGeneration = number;
+export type UnmetLoadHours = number;
 
 /**
  * Mirrors ``kpis.json`` (the dict from :func:`samba.run_result.kpis.compute_kpis`).
@@ -101,6 +103,7 @@ export interface KpiSummary {
   kpi_contract_version: KpiContractVersion;
   lcoe: Lcoe;
   lem: Lem;
+  longest_unmet_load_hours: LongestUnmetLoadHours;
   lpsp: Lpsp;
   mean_cop_cooling: MeanCopCooling;
   mean_cop_heating: MeanCopHeating;
@@ -132,4 +135,5 @@ export interface KpiSummary {
   total_salvage: TotalSalvage;
   total_unmet_load: TotalUnmetLoad;
   total_wt_generation: TotalWtGeneration;
+  unmet_load_hours: UnmetLoadHours;
 }

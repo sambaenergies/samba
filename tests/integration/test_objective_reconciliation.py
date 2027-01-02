@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from samba.compiler.constraints import UNSERVED_TIE_BREAK
+
 pytestmark = pytest.mark.integration
 
 skip_no_solver = pytest.mark.skipif(
@@ -215,6 +217,12 @@ RECONCILED: dict[str, dict[str, Any]] = {
     ),
     "tiers_heat_pump": _case({"grid": _GRID, "pv": _FIXED_PV, "heat_pump": _HEAT_PUMP}, _TIERED),
     "tiers_vehicle_to_grid": _case({"grid": _GRID, "pv": _FIXED_PV, "ev": _V2G}, _TIERED),
+    "unserved_load": _case(
+        {"pv": _SIZED_PV, "battery": _SIZED_BATTERY, "inverter": _SIZED_INVERTER}
+    )
+    | {"constraints": {"max_lpsp": 0.05}},
+    "unserved_heat": _case({"grid": _GRID, "heat_pump": _HEAT_PUMP})
+    | {"constraints": {"thermal_lpsp_max": 0.05}},
     "disabled_components": _case(
         {
             "grid": _GRID,
@@ -322,6 +330,7 @@ def _solve(
             | case["components"],
             "tariff": case["tariff"],
             "objective": case.get("objective", {}),
+            "constraints": case.get("constraints", {}),
         }
     )
     tariff = resolve_tariff(scenario.tariff, _LOAD, year=2023)
@@ -358,6 +367,8 @@ def _assert_reconciled(case: dict[str, Any], tmp_path: Path, built: tuple[str, .
     objective, kpis, economics, sizing = _solve(case, tmp_path)
     if "nem" in case["tariff"]:
         objective -= _tie_break(kpis)
+    heat = kpis["thermal_lpsp_heating"] * kpis["annual_heating_demand_kwh_th"]
+    objective -= UNSERVED_TIE_BREAK * (kpis["total_unmet_load"] + heat)
     assert set(built) <= set(sizing["component"])
     years = case["project"].get("lifetime_years", _LIFETIME)
     reported = economics["npc"] * crf(real_discount_rate(0.08, 0.02), years)

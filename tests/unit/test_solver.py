@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -280,37 +280,6 @@ class TestOutOfTime:
 
         with pytest.raises(SolverTimeLimitError, match=f"{reason}.*Increase the time limit"):
             self._solve(monkeypatch, gap=gap)
-
-    @staticmethod
-    def _check(termination: str = "maxTimeLimit", **unmet: float) -> None:
-        from types import SimpleNamespace
-
-        from samba.solver.runner import check_unmet_demand
-
-        results = SimpleNamespace(solver=SimpleNamespace(termination_condition=termination))
-        limits = SimpleNamespace(max_lpsp=0.05, thermal_lpsp_max=0.02)
-        kpis = {"lpsp": 0.0, "thermal_lpsp_heating": 0.0, "thermal_lpsp_cooling": 0.0} | unmet
-        check_unmet_demand(results, cast("Any", SimpleNamespace(constraints=limits)), kpis)
-
-    def test_allowed_unmet_demand_is_accepted(self) -> None:
-        self._check(lpsp=0.05, thermal_lpsp_heating=0.02, thermal_lpsp_cooling=0.02)
-
-    @pytest.mark.parametrize(
-        ("kpi", "value", "reason"),
-        [
-            ("lpsp", 0.051, "lpsp is 5.10%"),
-            ("thermal_lpsp_heating", 0.021, "heating is 2.10%"),
-            ("thermal_lpsp_cooling", 0.021, "cooling is 2.10%"),
-        ],
-    )
-    def test_too_much_unmet_demand_is_an_error(self, kpi: str, value: float, reason: str) -> None:
-        from samba.solver.runner import SolverTimeLimitError
-
-        with pytest.raises(SolverTimeLimitError, match=f"{reason}.*Increase the time limit"):
-            self._check(**{kpi: value})
-
-    def test_finished_solve_is_not_checked_for_unmet_demand(self) -> None:
-        self._check("optimal", lpsp=0.5)
 
     @pytest.mark.parametrize(
         ("status", "extra"),

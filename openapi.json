@@ -385,6 +385,10 @@
             "title": "Lem",
             "type": "number"
           },
+          "longest_unmet_load_hours": {
+            "title": "Longest Unmet Load Hours",
+            "type": "integer"
+          },
           "lpsp": {
             "title": "Lpsp",
             "type": "number"
@@ -517,6 +521,10 @@
           "total_wt_generation": {
             "title": "Total Wt Generation",
             "type": "number"
+          },
+          "unmet_load_hours": {
+            "title": "Unmet Load Hours",
+            "type": "integer"
           }
         },
         "required": [
@@ -534,6 +542,8 @@
           "total_load_served",
           "total_unmet_load",
           "lpsp",
+          "unmet_load_hours",
+          "longest_unmet_load_hours",
           "renewable_fraction",
           "renewable_fraction_with_sales",
           "total_pv_generation",

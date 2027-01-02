@@ -212,8 +212,8 @@ constraints:
   # Maximum annual equivalent full cycles for the battery (null = unconstrained)
   max_battery_cycles_yr: null        # float > 0, or null
 
-  # Loss of Power Supply Probability ceiling (0 = no unmet demand allowed)
-  max_lpsp: 0.05                     # float in [0, 1]
+  # Share of the base load that may go unserved to save money (0 = serve everything)
+  max_lpsp: 0.0                      # float in [0, 1]
 
   # If true, treat as off-grid even when a grid component is defined (useful for sensitivity)
   force_grid_disconnect: false       # bool

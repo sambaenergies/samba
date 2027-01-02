@@ -7,7 +7,7 @@ Replaces the zero-demand placeholder Sinks added in Phase 19 with real
 demand Sinks driven by the :class:`~samba.load_profiles.thermal.ThermalLoads`
 profile computed by :func:`~samba.load_profiles.thermal.load_thermal_loads`.
 
-The penalty Sources (``heat_unmet`` / ``cool_unmet``) are **always** kept by
+The unmet-demand Sources (``heat_unmet`` / ``cool_unmet``) are **always** kept by
 the compiler; this builder only produces real-demand Sink nodes.
 """
 

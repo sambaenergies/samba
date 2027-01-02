@@ -29,6 +29,8 @@ Version history
     ''renewable_fraction'' is the share of the electricity used on site that is not
     from grid or diesel.  It was the renewable share of supply, with sold and dumped
     energy included.  ''renewable_fraction_with_sales'' is new.
+''"3.1"''
+    Additive: ''unmet_load_hours'' and ''longest_unmet_load_hours''.
 """
 
 from __future__ import annotations
@@ -37,4 +39,4 @@ __all__ = ["KPI_CONTRACT_VERSION"]
 
 #: Bumped whenever the ''kpis.json'' schema changes (minor = additive, major = a
 #: field is removed or redefined).
-KPI_CONTRACT_VERSION: str = "3.0"
+KPI_CONTRACT_VERSION: str = "3.1"

@@ -14,7 +14,7 @@ import logging
 import zoneinfo
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from samba.scenario.models._components import Components
 from samba.scenario.models._tariff import BuyRate, SellRate, Tariff, check_coverage_at
@@ -192,9 +192,8 @@ class ThermalLoad(BaseModel):
 
     Thermal LPSP
     -----------
-    Unmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` penalty
-    sources.  ``scenario.constraints.thermal_lpsp_max`` caps it only when
-    ``min_renewable_fraction`` is set.
+    Unmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` sources,
+    up to ``scenario.constraints.thermal_lpsp_max`` of the demand.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -360,9 +359,9 @@ class Constraints(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     min_renewable_fraction: float = 0.0  # 0-1; share of electricity used on site, sales excluded
-    max_annual_diesel_l: float | None = None  # absolute annual diesel consumption ceiling (L)
-    max_battery_cycles_yr: float | None = None  # maximum annual equivalent full cycles
-    max_lpsp: float = 0.0  # Loss of Power Supply Probability (0-1); 0 = no unmet demand
+    max_annual_diesel_l: float | None = Field(default=None, ge=0.0)  # no-load fuel included
+    max_battery_cycles_yr: float | None = Field(default=None, ge=0.0)  # discharge / capacity
+    max_lpsp: float = 0.0  # share of the base load that may go unserved (0-1)
     force_grid_disconnect: bool = False  # simulate off-grid even when grid component present
     thermal_lpsp_max: float = 0.0  # max fraction of thermal demand that may go unmet [0, 1]
     # v4: hard cap on annual CO2 (epsilon-constraint). With a diesel generator the solve

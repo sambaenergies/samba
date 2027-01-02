@@ -577,9 +577,8 @@ export interface Load {
  *
  * Thermal LPSP
  * -----------
- * Unmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` penalty
- * sources.  ``scenario.constraints.thermal_lpsp_max`` caps it only when
- * ``min_renewable_fraction`` is set.
+ * Unmet thermal demand is drawn from the ``heat_unmet`` / ``cool_unmet`` sources,
+ * up to ``scenario.constraints.thermal_lpsp_max`` of the demand.
  */
 export interface ThermalLoad {
   building_ua_cool_kw_per_k?: BuildingUaCoolKwPerK;

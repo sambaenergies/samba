@@ -354,6 +354,8 @@ _KPI_KEYS = {
     "total_load_served",
     "total_unmet_load",
     "lpsp",
+    "unmet_load_hours",
+    "longest_unmet_load_hours",
     "renewable_fraction",
     "renewable_fraction_with_sales",
     "total_pv_generation",
@@ -648,6 +650,14 @@ class TestEnergyTotals:
 
         assert kpis["total_emissions_kg"] == pytest.approx((2 * 0.4 + 5 * 0.2) * 8760)
         assert kpis["lem"] == pytest.approx((2 * 0.4 + 5 * 0.2) / 2, abs=1e-6)
+
+    def test_hours_with_unmet_load_are_counted(self) -> None:
+        unmet = np.zeros(8760)
+        unmet[[0, 1, 2, 10, 8756, 8757, 8758, 8759]] = 1.0
+        unmet[20] = 0.001  # below 1% of the load
+        kpis = self._run(4.0, unmet_load=unmet)
+        assert kpis["unmet_load_hours"] == 8
+        assert kpis["longest_unmet_load_hours"] == 4
 
     def test_thermal_lpsp_is_unmet_over_demand(self) -> None:
         kpis = self._run(

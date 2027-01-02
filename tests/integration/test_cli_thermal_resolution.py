@@ -48,7 +48,7 @@ components:
   grid: { enabled: true, capacity_kw: 30.0 }
   heat_pump:
     enabled: true
-    mode: "heating_only"
+    mode: "both"
     sizing: "catalog_auto"
     cop_source: "catalog"
     capex: 4000.0
