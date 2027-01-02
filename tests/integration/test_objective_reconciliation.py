@@ -217,6 +217,21 @@ RECONCILED: dict[str, dict[str, Any]] = {
     ),
     "tiers_heat_pump": _case({"grid": _GRID, "pv": _FIXED_PV, "heat_pump": _HEAT_PUMP}, _TIERED),
     "tiers_vehicle_to_grid": _case({"grid": _GRID, "pv": _FIXED_PV, "ev": _V2G}, _TIERED),
+    # Every hour sells for more than it costs, or only the first tier does.
+    "selling_pays_more": _case(
+        {
+            "grid": _GRID,
+            "pv": _SIZED_PV,
+            "battery": _SIZED_BATTERY,
+            "inverter": _SIZED_INVERTER,
+        },
+        _FLAT | {"sell": {"type": "flat", "rate_per_kwh": 0.25}},
+        {"grid_escalation_rate": 0.02},
+    ),
+    "selling_pays_more_than_first_tier": _case(
+        {"grid": _GRID, "pv": _FIXED_PV, "ev": _V2G},
+        _TIERED | {"sell": {"type": "flat", "rate_per_kwh": 0.15}},
+    ),
     "unserved_load": _case(
         {"pv": _SIZED_PV, "battery": _SIZED_BATTERY, "inverter": _SIZED_INVERTER}
     )
