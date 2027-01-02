@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from samba.scenario.models._components import Components
+from samba.scenario.models._components import Components, NonNegative
 from samba.scenario.models._tariff import BuyRate, SellRate, Tariff, check_coverage_at
 
 log = logging.getLogger(__name__)
@@ -261,9 +261,11 @@ class Load(BaseModel):
     csv_path: str | None = None  # required by the CSV sources
     template_name: LoadTemplate | None = None  # required when source='template'
     daily_profile: list[float] | None = None  # not used by any source
-    monthly_peak: list[float] | None = None  # 12 monthly totals [kWh], despite the name
-    scale_factor: float = 1.0
-    annual_kwh: float | None = None  # target annual energy [kWh]
+    monthly_peak: list[NonNegative] | None = None  # 12 monthly totals [kWh], despite the name
+    scale_factor: float = Field(default=1.0, gt=0.0, allow_inf_nan=False)
+    annual_kwh: float | None = Field(
+        default=None, gt=0.0, allow_inf_nan=False
+    )  # target annual energy [kWh]
     peak_month: str = "January"  # generic sources: "July" = summer peak, "January" = winter peak
     # Thermal load configuration (Phase 19+)
     thermal: ThermalLoad | None = None

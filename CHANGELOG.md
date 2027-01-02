@@ -37,6 +37,10 @@ are listed for history without comparison links.
   heating or cooling demand that no component can serve, such as the cooling demand of
   `degree_day` loads with a `heating_only` heat pump. Negative diesel and battery limits
   are rejected.
+- Costs, prices and emission factors below 0, lifetimes below 1 year and
+  values in `monthly_peak` below 0 are now errors, and so are a `scale_factor` or
+  `annual_kwh` of 0 or less. They gave wrong results, such as a negative NPC, or an
+  internal error.
 
 ### Changed
 

@@ -142,7 +142,8 @@ Each `source` needs certain fields and rejects the ones it does not use. A lefto
 | `generic_annual`, `generic` | — | Generic shape averaging 1 kW (8760 kWh a year) |
 | `template` | `template_name`, `annual_kwh` | [Built-in building shape](#loadsource-template) |
 
-- `scale_factor` (default 1.0) multiplies the load from any source.
+- `scale_factor` (default 1.0) multiplies the load from any source. It and `annual_kwh` must be
+  above 0, and no month in `monthly_peak` below 0.
 - `peak_month` applies to the generic sources: `"January"` (the default) peaks in
   winter and `"July"` in summer. Other months are rejected.
 - `monthly_peak` holds 12 monthly totals in **kWh**, despite its name.
@@ -197,7 +198,8 @@ load:
 
 ## `components`
 
-All sub-sections are optional. Omit a component to exclude it from the scenario.
+All sub-sections are optional. Omit a component to exclude it from the scenario. Costs,
+prices and emission factors must be 0 or more, and lifetimes at least 1 year.
 
 ### `pv`
 

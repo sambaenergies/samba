@@ -35,6 +35,10 @@ __all__ = [
     "Components",
 ]
 
+#: A cost, price or emission factor.
+NonNegative = Annotated[float, Field(ge=0.0, allow_inf_nan=False)]
+Lifetime = Annotated[int, Field(ge=1)]
+
 
 # ---------------------------------------------------------------------------
 # PV
@@ -48,9 +52,9 @@ class PV(BaseModel):
 
     enabled: bool = True
     capacity_kw: float | None = None  # None = Investment (design variable)
-    capex_per_kw: float
-    opex_per_kw_yr: float = 0.0
-    lifetime_years: int = 25
+    capex_per_kw: NonNegative
+    opex_per_kw_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 25
     derating_factor: float = 0.9  # 0-1; accounts for soiling, mismatch, wiring losses
     tilt_deg: float = 20.0  # 0-90 degrees
     azimuth_deg: float = 180.0  # 0-360 degrees
@@ -144,9 +148,9 @@ class Battery(BaseModel):
     chemistry: Literal["li_ion", "kibam"] = "li_ion"
     kibam: KiBaMParams | None = None  # required (and auto-populated) when chemistry="kibam"
     degradation: BatteryDegradation | None = None  # v4: capacity-fade replacement model
-    capex_per_kwh: float
-    opex_per_kwh_yr: float = 0.0
-    lifetime_years: int = 10
+    capex_per_kwh: NonNegative
+    opex_per_kwh_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 10
     soc_min: float = 0.2  # 0-1
     soc_max: float = 1.0  # 0-1
     soc_initial: float = 0.5  # 0-1
@@ -206,9 +210,9 @@ class WindTurbine(BaseModel):
     # looked up in the power-curve table, samba/compiler/builders/wind.py
     turbine_model: str
     hub_height_m: float = 50.0
-    capex_per_unit: float
-    opex_per_unit_yr: float = 0.0
-    lifetime_years: int = 20
+    capex_per_unit: NonNegative
+    opex_per_unit_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 20
 
     @model_validator(mode="after")
     def _check_turbines(self) -> WindTurbine:
@@ -242,20 +246,20 @@ class DieselGenerator(BaseModel):
 
     enabled: bool = True
     capacity_kw: float  # fixed; not a design variable in v1
-    capex_per_kw: float
-    opex_per_kw_yr: float = 0.0
-    lifetime_years: int = 15
-    fuel_price_per_l: float
+    capex_per_kw: NonNegative
+    opex_per_kw_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 15
+    fuel_price_per_l: NonNegative
     fuel_lhv_kwh_per_l: float = 9.9  # Lower Heating Value of diesel
-    slope_l_per_kwh: float = 0.246  # fuel-curve slope
-    intercept_l_per_kw_hr: float = 0.084  # no-load fuel per kW of rated capacity
+    slope_l_per_kwh: NonNegative = 0.246  # fuel-curve slope
+    intercept_l_per_kw_hr: NonNegative = 0.084  # no-load fuel per kW of rated capacity
     min_load_fraction: float = 0.0  # 0-1; minimum stable generation level
-    co2_per_liter_kg: float = 2.63  # CO2-equivalent emission factor (kg per litre)
+    co2_per_liter_kg: NonNegative = 2.63  # CO2-equivalent emission factor (kg per litre)
 
     # Unit-commitment fields (MILP) -- default 0 means inactive
     min_up_hours: int = 0  # minimum consecutive ON hours once started
     min_down_hours: int = 0  # minimum consecutive OFF hours once stopped
-    startup_cost: float = 0.0  # one-time cost per start event [$]
+    startup_cost: NonNegative = 0.0  # one-time cost per start event [$]
 
     @field_validator("min_up_hours")
     @classmethod
@@ -269,13 +273,6 @@ class DieselGenerator(BaseModel):
     def _val_min_down(cls, v: int) -> int:
         if v < 0:
             raise ValueError("diesel_generator.min_down_hours must be >= 0")
-        return v
-
-    @field_validator("startup_cost")
-    @classmethod
-    def _val_startup_cost(cls, v: float) -> float:
-        if v < 0.0:
-            raise ValueError("diesel_generator.startup_cost must be >= 0")
         return v
 
     @model_validator(mode="after")
@@ -296,9 +293,9 @@ class Inverter(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     capacity_kw: float | None = None  # None = Investment (design variable)
-    capex_per_kw: float
-    opex_per_kw_yr: float = 0.0
-    lifetime_years: int = 10
+    capex_per_kw: NonNegative
+    opex_per_kw_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 10
     efficiency: float = 0.96  # 0-1
 
     @field_validator("efficiency")
@@ -323,18 +320,11 @@ class Grid(BaseModel):
     capacity_kw: float  # import power limit
     export_allowed: bool = False
     export_capacity_kw: float = 0.0  # export power limit; relevant only if export_allowed
-    capex: float = 0.0  # connection / infrastructure cost
-    opex_yr: float = 0.0  # annual grid connection fee
-    emission_factor_kg_per_kwh: float = (
+    capex: NonNegative = 0.0  # connection / infrastructure cost
+    opex_yr: NonNegative = 0.0  # annual grid connection fee
+    emission_factor_kg_per_kwh: NonNegative = (
         0.0  # grid CO2 intensity (kg per kWh imported); 0 = no grid emissions
     )
-
-    @field_validator("emission_factor_kg_per_kwh")
-    @classmethod
-    def _grid_ef(cls, v: float) -> float:
-        if v < 0.0:
-            raise ValueError("grid.emission_factor_kg_per_kwh must be >= 0")
-        return v
 
 
 # ---------------------------------------------------------------------------
@@ -377,10 +367,10 @@ class EV(BaseModel):
     presence_csv_path: str | None = None  # required if presence_source="csv"
 
     # Economics (charger hardware, not vehicle cost)
-    capex: float = 0.0  # [$] smart-charger hardware capital cost
-    opex_per_year: float = 0.0  # [$/yr] annual O&M
-    lifetime_years: int = 10
-    replacement_cost: float = 0.0  # [$/kWh] battery replacement per kWh
+    capex: NonNegative = 0.0  # [$] smart-charger hardware capital cost
+    opex_per_year: NonNegative = 0.0  # [$/yr] annual O&M
+    lifetime_years: Lifetime = 10
+    replacement_cost: NonNegative = 0.0  # [$/kWh] battery replacement per kWh
     lifetime_kwh: float = 200_000.0  # [kWh] lifetime throughput for wear accounting
 
     @model_validator(mode="after")
@@ -518,9 +508,9 @@ class HeatPump(BaseModel):
     standby_power_kw: float = 0.0  # always-on draw (controls, fans) [kW]
 
     # Economics
-    capex: float = 0.0  # $/installed unit (whole system)
-    opex_per_year: float = 0.0
-    lifetime_years: int = 15
+    capex: NonNegative = 0.0  # $/installed unit (whole system)
+    opex_per_year: NonNegative = 0.0
+    lifetime_years: Lifetime = 15
 
     @model_validator(mode="after")
     def _validate_fixed_cop(self) -> HeatPump:
@@ -593,9 +583,9 @@ class ThermalStorage(BaseModel):
     cooling_capacity_max_kwh_th: float = 100.0  # investment upper bound
 
     # --- Economics ---
-    capex_per_kwh_th: float = 15.0  # $/kWh_th installed
-    opex_per_kwh_th_yr: float = 0.0
-    lifetime_years: int = 20
+    capex_per_kwh_th: NonNegative = 15.0  # $/kWh_th installed
+    opex_per_kwh_th_yr: NonNegative = 0.0
+    lifetime_years: Lifetime = 20
 
     @model_validator(mode="after")
     def _validate(self) -> ThermalStorage:
@@ -729,10 +719,10 @@ class GasSupply(BaseModel):
     boiler_efficiency: float = 0.92  # LHV thermal efficiency, (0, 1]
     max_output_kw_th: float | None = None  # peak thermal output; None = unconstrained
     tariff: GasTariff = GasTariff(rate_type="flat", flat_rate=0.04)
-    capex: float = 2000.0  # $/unit total installed cost
-    opex_per_year: float = 100.0  # $/year fixed O&M
-    lifetime_years: int = 20
-    co2_per_kwh_th: float = 0.205  # kg CO2/kWh_th (natural gas combustion, LHV)
+    capex: NonNegative = 2000.0  # $/unit total installed cost
+    opex_per_year: NonNegative = 100.0  # $/year fixed O&M
+    lifetime_years: Lifetime = 20
+    co2_per_kwh_th: NonNegative = 0.205  # kg CO2/kWh_th (natural gas combustion, LHV)
 
     @model_validator(mode="after")
     def _validate_gas_supply(self) -> GasSupply:
@@ -742,14 +732,6 @@ class GasSupply(BaseModel):
             raise ValueError("GasSupply: boiler_efficiency must be in (0, 1]")
         if self.max_output_kw_th is not None and self.max_output_kw_th <= 0:
             raise ValueError("GasSupply: max_output_kw_th must be > 0 when specified")
-        if self.capex < 0:
-            raise ValueError("GasSupply: capex must be >= 0")
-        if self.opex_per_year < 0:
-            raise ValueError("GasSupply: opex_per_year must be >= 0")
-        if self.lifetime_years <= 0:
-            raise ValueError("GasSupply: lifetime_years must be > 0")
-        if self.co2_per_kwh_th < 0:
-            raise ValueError("GasSupply: co2_per_kwh_th must be >= 0")
         return self
 
 
