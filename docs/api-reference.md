@@ -163,15 +163,10 @@ When a MILP runs out of time, HiGHS returns the best design found so far.
 `RunResult.metadata` (`metadata.json`) then has `status: "time_limit"`, a `warning`
 text and the remaining `optimality_gap`: 0.03 means
 that the optimised cost could still fall by up to 3%. That cost is a yearly one and
-includes any carbon price and penalties for unmet demand, so NPC can change by more
-or less.
+includes any carbon price, so NPC can change by more or less.
 
-`SolverTimeLimitError` is raised when the design is not usable:
-
-- its gap is above 20% or unknown;
-- unmet demand is above `max_lpsp` or `thermal_lpsp_max`.
-
-It is also raised when no design was found, for an LP, and with CBC or GLPK.
+`SolverTimeLimitError` is raised when the gap is above 20% or unknown. It is also raised
+when no design was found, for an LP, and with CBC or GLPK.
 
 ### Solve time
 

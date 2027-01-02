@@ -321,7 +321,7 @@ Fixed demand sink. The load profile is a pre-processed 8760-element array in kWh
 9. Generic load profile (unscaled)
 10. Daily load profile CSV (365 values, expanded)
 
-**oemof mapping:** `solph.components.Sink` on AC bus with `fix` (normalized hourly demand) and `nominal_value = peak_load`. Unmet load is modeled via a shortage `Source` with high variable cost.
+**oemof mapping:** `solph.components.Sink` on AC bus with `fix` (normalized hourly demand) and `nominal_value = peak_load`. Unmet load is modeled via a shortage `Source`, limited by `constraints.max_lpsp`.
 
 ---
 

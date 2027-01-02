@@ -359,8 +359,8 @@ $$
 
 and analogously for cooling.
 
-`constraints.thermal_lpsp_max` is a hard limit when `min_renewable_fraction` is set. Without it
-the limit has no effect (#129):
+`constraints.thermal_lpsp_max` is a hard limit on each. The optimiser uses it where it saves
+money:
 
 ```yaml
 constraints:

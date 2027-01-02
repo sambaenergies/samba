@@ -65,6 +65,8 @@ fall (`null` when the solver does not report it). It does not apply to NPC.
   "renewable_fraction": 0.642,
   "renewable_fraction_with_sales": 0.731,
   "lpsp": 0.0,
+  "unmet_load_hours": 0,
+  "longest_unmet_load_hours": 0,
   "total_pv_generation": 11240.5,
   "dg_fuel_consumption_liters": 0.0,
   "grid_annual_bought_kwh": 3210.4,
@@ -84,6 +86,8 @@ Energy is in kWh per year on the AC bus, emissions in kg per year:
 | `total_unmet_load` | electricity demand that was not supplied |
 | `total_load_served` | electricity demand − `total_unmet_load` |
 | `lpsp` | `total_unmet_load` / electricity demand |
+| `unmet_load_hours` | hours in which more than 1% of the base load was not supplied |
+| `longest_unmet_load_hours` | the most such hours in a row |
 | `lcoe` | `npc` × `crf` / `total_load_served` |
 | `total_emissions_kg` | CO₂ from grid imports, diesel and gas |
 | `lem` | `total_emissions_kg` / `total_load_served` |

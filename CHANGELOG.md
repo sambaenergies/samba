@@ -31,12 +31,32 @@ are listed for history without comparison links.
   right.
 - A `tiered_kwh` service charge is now billed by the energy bought each month, not by the
   base load. Sizing does not count it.
+- `max_lpsp`, `thermal_lpsp_max`, `max_annual_diesel_l` and `max_battery_cycles_yr` are now
+  hard limits. They were ignored, except the first two together with
+  `min_renewable_fraction`. A run that cannot meet them stops with an error. This includes
+  heating or cooling demand that no component can serve, such as the cooling demand of
+  `degree_day` loads with a `heating_only` heat pump. Negative diesel and battery limits
+  are rejected.
+
+### Changed
+
+- `max_lpsp` and `thermal_lpsp_max` are allowances: the optimiser leaves demand unserved, up
+  to the limit, where this saves money. It used to avoid that at almost any cost, so a limit
+  above 0 did not make a design cheaper. Off-grid designs with `max_lpsp` above 0 get
+  smaller, mostly their batteries.
+- `base_scenario.yaml` and new scenarios in the UI start with `max_lpsp` at 0 instead of
+  0.05, so that leaving load unserved is a choice.
+
+### Added
+
+- KPIs `unmet_load_hours` and `longest_unmet_load_hours` (KPI contract 3.1). They are
+  empty for jobs the service stored before.
 
 ### Removed
 
 - `tariff.buy.endogenous_tiering`. The solver now does what it switched on whenever it
   can. Delete the line from scenario files; saved runs and 6.1.0 UI exports contain it.
-  `CONTRACT_VERSION` is now 3.0.
+  `CONTRACT_VERSION` is now 4.0, for this and the new KPIs. 3.0 was never released.
 
 ## [6.1.0] - 2026-12-30
 

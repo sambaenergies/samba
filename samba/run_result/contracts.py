@@ -57,6 +57,8 @@ class KpiSummary(BaseModel):
     total_load_served: float
     total_unmet_load: float
     lpsp: float
+    unmet_load_hours: int | None = None  # None in runs from before contract 3.1
+    longest_unmet_load_hours: int | None = None
     renewable_fraction: float
     renewable_fraction_with_sales: float
     total_pv_generation: float

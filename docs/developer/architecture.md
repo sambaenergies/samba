@@ -76,7 +76,7 @@ Rules:
 - add DC-side components
 - add AC-side components
 - add thermal domain, heat pump, storage, gas supply
-- add unmet/dump penalties
+- add unmet-demand sources and dump sinks
 
 Each stage is a focused helper with narrow inputs.
 

@@ -402,6 +402,8 @@ export interface components {
             lcoe: number;
             /** Lem */
             lem: number;
+            /** Longest Unmet Load Hours */
+            longest_unmet_load_hours?: number | null;
             /** Lpsp */
             lpsp: number;
             /** Mean Cop Cooling */
@@ -464,6 +466,8 @@ export interface components {
             total_unmet_load: number;
             /** Total Wt Generation */
             total_wt_generation: number;
+            /** Unmet Load Hours */
+            unmet_load_hours?: number | null;
         };
         /**
          * SizingRow

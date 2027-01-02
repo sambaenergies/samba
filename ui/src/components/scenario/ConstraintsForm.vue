@@ -12,7 +12,7 @@ const scenario = useScenarioStore();
 
     <div v-if="scenario.draft.constraints" class="grid grid-cols-2 gap-3">
       <div>
-        <label class="mb-1 block text-sm font-medium" for="constraint-lpsp">Max LPSP (0-1)</label>
+        <label class="mb-1 block text-sm font-medium" for="constraint-lpsp">Load that may go unserved (0-1)</label>
         <input
           id="constraint-lpsp"
           v-model.number="scenario.draft.constraints.max_lpsp"

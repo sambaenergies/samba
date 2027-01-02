@@ -7,7 +7,7 @@ Replaces the zero-demand placeholder Sinks added in Phase 19 with real
 demand Sinks driven by the :class:`~samba.load_profiles.thermal.ThermalLoads`
 profile computed by :func:`~samba.load_profiles.thermal.load_thermal_loads`.
 
-The penalty Sources (``heat_unmet`` / ``cool_unmet``) are **always** kept by
+The unmet-demand Sources (``heat_unmet`` / ``cool_unmet``) are **always** kept by
 the compiler; this builder only produces real-demand Sink nodes.
 """
 
@@ -65,8 +65,15 @@ class ThermalLoadBuilder:
         Raises
         ------
         ValueError
-            If cooling demand is non-zero but no cooling bus is configured.
+            If heating or cooling demand is non-zero but its bus is not configured.
         """
+        if thermal_loads.heating.sum() > 0.0 and not bus_set.thermal.has_heating:
+            raise ValueError(
+                "ThermalLoadBuilder: heating demand is non-zero "
+                f"(annual_heating_kwh_th={thermal_loads.annual_heating_kwh_th:.1f}) but no "
+                "component can heat.  Enable a heat pump or gas supply, or remove the "
+                "thermal load."
+            )
         # Validate cross-constraint: cooling demand with no cooling bus.
         if thermal_loads.cooling.sum() > 0.0 and not bus_set.thermal.has_cooling:
             _cool_kwh = thermal_loads.annual_cooling_kwh_th

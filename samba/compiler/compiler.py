@@ -23,11 +23,11 @@ Electrical::
 
 Thermal (added when heat_pump or gas_supply enabled)::
 
-    [heat_unmet penalty source] --+
+    [heat_unmet source]         --+
                                   +-- heat_bus --[heat_load sink]
     [HeatPump / GasBoiler] -------+
 
-    [cool_unmet penalty source] --+
+    [cool_unmet source]         --+
                                   +-- cool_bus --[cool_load sink]
     [HeatPump (cooling mode)] ----+
 
@@ -56,6 +56,7 @@ from samba.compiler.builders.thermal_load import ThermalLoadBuilder
 from samba.compiler.builders.thermal_storage import ThermalStorageBuilder
 from samba.compiler.builders.wind import WindBuilder
 from samba.compiler.buses import build_buses
+from samba.compiler.constraints import UNSERVED_TIE_BREAK
 from samba.economics.npc import grid_price_factor
 from samba.load_profiles.ev_presence import build_presence_schedule, load_presence_csv
 from samba.load_profiles.thermal import load_thermal_loads
@@ -390,20 +391,19 @@ def _add_thermal_domain(
 ) -> None:
     """Add thermal unmet/load nodes."""
     scenario = inputs.scenario
-    thermal_penalty = 1e6
 
     if bus_set.thermal.has_heating:
         nodes.append(
             solph.components.Source(
                 label="heat_unmet",
-                outputs={bus_set.thermal.heating: solph.Flow(variable_costs=thermal_penalty)},
+                outputs={bus_set.thermal.heating: solph.Flow(variable_costs=UNSERVED_TIE_BREAK)},
             )
         )
     if bus_set.thermal.has_cooling:
         nodes.append(
             solph.components.Source(
                 label="cool_unmet",
-                outputs={bus_set.thermal.cooling: solph.Flow(variable_costs=thermal_penalty)},
+                outputs={bus_set.thermal.cooling: solph.Flow(variable_costs=UNSERVED_TIE_BREAK)},
             )
         )
 
@@ -553,14 +553,13 @@ def _add_load_unmet_and_dump(
     log.debug("Added Load sink (peak=%.2f kW)", peak_load)
 
     if constraints.max_lpsp > 0.0:
-        penalty_cost = 1e4
         nodes.append(
             solph.components.Source(
                 label="unmet_load",
-                outputs={bus_set.ac: solph.Flow(variable_costs=penalty_cost)},
+                outputs={bus_set.ac: solph.Flow(variable_costs=UNSERVED_TIE_BREAK)},
             )
         )
-        log.debug("Added unmet_load penalty source (max_lpsp=%.4f)", constraints.max_lpsp)
+        log.debug("Added unmet_load source (max_lpsp=%.4f)", constraints.max_lpsp)
 
     if bus_set.dc is not None:
         nodes.append(

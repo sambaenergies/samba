@@ -98,20 +98,11 @@ def test_real_time_out_returns_a_design_and_its_gap(
 
 
 @pytest.mark.parametrize(
-    ("grid_kw", "max_lpsp", "error"),
-    [
-        pytest.param(10.0, 0.0, None, id="usable"),
-        # 1 of 4 kW is missing in half the hours: 0.5 of 3 kW on average
-        pytest.param(3.0, 0.05, "lpsp is 16.67%, above max_lpsp", id="too_much_unserved"),
-        pytest.param(3.0, 0.20, None, id="allowed_unserved"),
-    ],
+    ("grid_kw", "max_lpsp"),
+    [pytest.param(10.0, 0.0, id="all_served"), pytest.param(3.0, 0.20, id="some_unserved")],
 )
-def test_run_checks_the_design_found_in_time(
-    grid_kw: float,
-    max_lpsp: float,
-    error: str | None,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+def test_run_accepts_the_design_found_in_time(
+    grid_kw: float, max_lpsp: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The solve finishes; its outcome is then relabelled as a time-out."""
     import samba
@@ -126,11 +117,5 @@ def test_run_checks_the_design_found_in_time(
         return results
 
     monkeypatch.setattr(runner, "solve", out_of_time)
-    scenario = _scenario(grid_kw, max_lpsp)
-    if error is None:
-        result = samba.run(scenario, load_kw=_LOAD, output_dir=tmp_path)
-        assert "3.0%" in result.metadata["warning"]
-    else:
-        with pytest.raises(runner.SolverTimeLimitError, match=error):
-            samba.run(scenario, load_kw=_LOAD, output_dir=tmp_path)
-        assert not list(tmp_path.iterdir())
+    result = samba.run(_scenario(grid_kw, max_lpsp), load_kw=_LOAD, output_dir=tmp_path)
+    assert "3.0%" in result.metadata["warning"]

@@ -460,16 +460,27 @@ it cannot choose a design that reaches a lower level.
 
 ```yaml
 constraints:
-  max_lpsp: 0.0001              # Loss of Power Supply Probability; fraction [0-1]
+  max_lpsp: 0.0                 # Share of the base load that may go unserved; fraction [0-1]
   min_renewable_fraction: 0.50  # Minimum share of on-site use met by renewables; fraction [0-1]
   max_annual_diesel_l: null     # Max annual diesel [L]; null = unconstrained
   max_battery_cycles_yr: null   # Max battery cycles/yr; null = unconstrained
   force_grid_disconnect: false  # true = treat grid as absent even if grid component present
 ```
 
-`min_renewable_fraction`, `force_grid_disconnect`, `max_total_emissions_kg` and
-`project.budget` are hard limits in the optimisation. `max_annual_diesel_l` and
-`max_battery_cycles_yr` are not enforced yet.
+All of these are hard limits in the optimisation, together with `project.budget`. A run
+that cannot meet them stops with an error that lists the limits that are set.
+
+`max_lpsp` is an allowance. The optimiser leaves that share of the base load unserved
+where this saves money, which can make an off-grid system much cheaper. Off grid, the
+unserved hours come together in the worst weather: in one case, 0.05 meant 500 hours in the
+year and up to 41 in a row. With a grid connection that exports, load can also go unserved
+so that more PV is sold. Check `unmet_load_hours` and `longest_unmet_load_hours` in the
+results. They count hours in which more than 1% of the load is unserved. At 0, the default,
+all load is served.
+
+`max_annual_diesel_l` counts the fuel a generator uses just by running.
+`max_battery_cycles_yr` limits the energy discharged in a year, divided by the capacity. It
+does not apply to an EV.
 
 `min_renewable_fraction` limits the reported
 [`renewable_fraction`](developer/results-contract.md#renewable-fraction): the share of the
@@ -478,11 +489,8 @@ surplus PV does not help to meet it. PV alone covers only daytime use, so a targ
 above that share needs storage; without it the solve stops with an error that lists
 the limits that are set.
 
-Leaving demand unserved does not help either. With `min_renewable_fraction` set, unmet
-load is held to `max_lpsp` of the base load, and unmet heating and cooling to
-[`thermal_lpsp_max`](#constraintsthermal_lpsp_max-v3) of their demand. Without it,
-`max_lpsp` and `thermal_lpsp_max` are not enforced (#129): unmet demand is only made very
-expensive. A design found when [time ran out](api-reference.md#time-limit) must meet them too.
+Leaving demand unserved does not help either, beyond `max_lpsp` and
+[`thermal_lpsp_max`](#constraintsthermal_lpsp_max-v3).
 
 ---
 
@@ -527,7 +535,7 @@ battery:
 The `kibam` chemistry partitions stored energy into an *available* tank (Q1) and a
 *bound* tank (Q2). Charge/discharge rates are limited by `c_rate_charge`. The LP
 relaxation may produce O(10) timestep Q1 violations near low SOC — a post-validation
-warning is emitted, but LPSP remains 0.
+warning is emitted, but LPSP does not include them.
 
 ### `diesel_generator` — v2 economics fields
 
@@ -747,10 +755,12 @@ constraints:
   thermal_lpsp_max: 0.0      # 0.0 = all demand must be met; 0.05 = up to 5% shed
 ```
 
-Enforced only together with `min_renewable_fraction`: unmet heating and cooling are then
-each held to this fraction of their yearly demand. Without a renewable limit it has no
-effect (#129). Unmet demand is still possible, at a very high cost in the optimisation, so
-check `thermal_lpsp_heating` and `thermal_lpsp_cooling` in the results.
+Unmet heating and cooling are each held to this fraction of their yearly demand. Like
+[`max_lpsp`](#constraints) it is an allowance, which the optimiser uses where it saves money.
+
+A heat pump with `mode: heating_only` serves no cooling, and `degree_day` loads have cooling
+demand in every hour above `cooling_setpoint_c`. Use `mode: both`, or raise the setpoint if
+the building is not cooled.
 
 ---
 

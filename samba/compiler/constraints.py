@@ -10,7 +10,7 @@ This module is called from Phase 5's ''solve()'' function **after**
 Constraint mapping
 ------------------
 Every field in :class:'~samba.scenario.models.Constraints' maps to a hard
-model constraint here, except as noted:
+model constraint:
 
 +--------------------------------+---------------------------------------+--------+
 | Schema field                   | Implementation                        | Phase  |
@@ -21,14 +21,13 @@ model constraint here, except as noted:
 +--------------------------------+---------------------------------------+--------+
 | ''budget''                     | Pyomo ''Constraint'' on invest vars   | 4/5    |
 +--------------------------------+---------------------------------------+--------+
-| ''max_lpsp''                   | Pyomo ''Constraint'', only together   | 5      |
-|                                | with ''min_renewable_fraction''       |        |
+| ''max_lpsp''                   | Pyomo ''Constraint'' on model         | 5      |
 +--------------------------------+---------------------------------------+--------+
-| ''thermal_lpsp_max''           | As ''max_lpsp''                       | 5      |
+| ''thermal_lpsp_max''           | Pyomo ''Constraint'' on model         | 5      |
 +--------------------------------+---------------------------------------+--------+
-| ''max_annual_diesel_l''        | Not enforced yet                      | -      |
+| ''max_annual_diesel_l''        | Pyomo ''Constraint'' on model         | 5      |
 +--------------------------------+---------------------------------------+--------+
-| ''max_battery_cycles_yr''      | Not enforced yet                      | -      |
+| ''max_battery_cycles_yr''      | Pyomo ''Constraint'' on model         | 5      |
 +--------------------------------+---------------------------------------+--------+
 """
 
@@ -47,6 +46,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 __all__ = [
+    "UNSERVED_TIE_BREAK",
     "ConstraintViolationError",
     "fixed_purchases",
     "inject_hard_constraints",
@@ -57,6 +57,10 @@ __all__ = [
 #: costs more than that, and discharging a battery or an EV costs more than either, so
 #: neither trading in a circle nor cycling storage is done for its own sake.
 NEM_TIE_BREAK = {"export": -1e-5, "import": 2e-5, "storage": 3e-5}
+
+#: Price of unserved demand [$/kWh].  It only settles ties, so that demand is not left
+#: unserved while free energy is dumped.  How much may go unserved is set by the limits.
+UNSERVED_TIE_BREAK = 1e-4
 
 
 # ---------------------------------------------------------------------------
@@ -111,7 +115,6 @@ def inject_hard_constraints(
     """Add hard Pyomo constraints to *model* before calling ''model.solve()''.
 
     ''force_grid_disconnect'' is applied when the system is compiled, not here.
-    ''max_lpsp'' and ''thermal_lpsp_max'' are added only with ''min_renewable_fraction'' (#129).
 
     Parameters
     ----------
@@ -131,6 +134,12 @@ def inject_hard_constraints(
     ''(source_node, target_node, period, timestep)''.
     """
     constraints = scenario.constraints
+
+    _limit_unserved_demand(model, scenario, energy_system)
+    if constraints.max_annual_diesel_l is not None:
+        _limit_diesel_fuel(model, scenario, energy_system)
+    if constraints.max_battery_cycles_yr is not None:
+        _limit_battery_cycles(model, scenario, energy_system)
 
     if constraints.min_renewable_fraction > 0.0:
         _inject_min_renewable_fraction(model, scenario, energy_system)
@@ -153,6 +162,89 @@ def inject_hard_constraints(
 # ---------------------------------------------------------------------------
 # Individual constraint builders
 # ---------------------------------------------------------------------------
+
+
+def _limit_unserved_demand(
+    model: solph.Model,
+    scenario: Scenario,
+    energy_system: solph.EnergySystem,
+) -> None:
+    """Hold unserved demand to ``max_lpsp`` and ``thermal_lpsp_max``.
+
+    Each limits the yearly unserved energy to a share of the base load, or of the heating
+    or cooling demand.  Within an hour no more can go unserved than is asked for.  Without
+    that, the unmet-demand source could feed the grid or a storage tank.
+    """
+    import pyomo.environ as pyo
+
+    limits = scenario.constraints
+    groups = energy_system.groups
+    for unmet, bus, load, allowed in (
+        ("unmet_load", "ac_bus", "load", limits.max_lpsp),
+        ("heat_unmet", "heat_bus", "heat_load", limits.thermal_lpsp_max),
+        ("cool_unmet", "cool_bus", "cool_load", limits.thermal_lpsp_max),
+    ):
+        source, node, sink = (groups.get(label) for label in (unmet, bus, load))
+        if source is None or node is None or sink is None:
+            continue
+        flow = sink.inputs[node]
+        demand = [flow.fix[t] * flow.nominal_capacity[t] for t in model.TIMESTEPS]
+        for t in model.TIMESTEPS:
+            model.flow[source, node, t].setub(demand[t])
+        unserved = pyo.quicksum(model.flow[source, node, t] for t in model.TIMESTEPS)
+        cap = pyo.Constraint(expr=unserved <= allowed * sum(demand))
+        model.add_component(f"samba_max_{unmet}", cap)
+
+
+def _diesel_fuel_l(model: Any, scenario: Scenario, energy_system: solph.EnergySystem) -> Any:
+    """Return the diesel burned in the year [L], no-load fuel included."""
+    import pyomo.environ as pyo
+
+    dg = scenario.components.diesel_generator
+    diesel = energy_system.groups.get("diesel_generator")
+    if dg is None or diesel is None:
+        return 0.0
+    key = (diesel, energy_system.groups["ac_bus"])
+    fuel = dg.slope_l_per_kwh * pyo.quicksum(model.flow[(*key, t)] for t in model.TIMESTEPS)
+    if dg.intercept_l_per_kw_hr > 0.0:
+        running = model.NonConvexFlowBlock.status
+        hours = pyo.quicksum(running[(*key, t)] for t in model.TIMESTEPS)
+        fuel += dg.intercept_l_per_kw_hr * dg.capacity_kw * hours
+    return fuel
+
+
+def _limit_diesel_fuel(
+    model: solph.Model,
+    scenario: Scenario,
+    energy_system: solph.EnergySystem,
+) -> None:
+    """Hold ``dg_fuel_consumption_liters`` to ``max_annual_diesel_l``."""
+    import pyomo.environ as pyo
+
+    if energy_system.groups.get("diesel_generator") is not None:
+        fuel = _diesel_fuel_l(model, scenario, energy_system)
+        cap = pyo.Constraint(expr=fuel <= scenario.constraints.max_annual_diesel_l)
+        model.add_component("samba_max_diesel", cap)
+
+
+def _limit_battery_cycles(
+    model: solph.Model,
+    scenario: Scenario,
+    energy_system: solph.EnergySystem,
+) -> None:
+    """Hold ``annual_throughput_cycles`` (discharge / capacity) to ``max_battery_cycles_yr``."""
+    import pyomo.environ as pyo
+
+    config, cycles = scenario.components.battery, scenario.constraints.max_battery_cycles_yr
+    battery, dc_bus = (energy_system.groups.get(label) for label in ("battery", "dc_bus"))
+    if config is None or cycles is None or battery is None or dc_bus is None:
+        return
+    capacity = config.capacity_kwh
+    if capacity is None:
+        capacity = model.GenericInvestmentStorageBlock.invest[battery, 0]
+    discharge = pyo.quicksum(model.flow[battery, dc_bus, t] for t in model.TIMESTEPS)
+    cap = pyo.Constraint(expr=discharge <= cycles * capacity)
+    model.add_component("samba_max_battery_cycles", cap)
 
 
 def _inject_min_renewable_fraction(
@@ -184,14 +276,11 @@ def _inject_min_renewable_fraction(
     - Losing it in a thermal storage tank.  Heat pump electricity is therefore reduced
       by the tank's losses, valued at the lowest COP of the year so that losing heat
       never pays.
-    - Leaving demand unserved.  Unmet electricity is held to ``max_lpsp`` of the base
-      load, and unmet heating and cooling to ``thermal_lpsp_max`` of their demand.
-      These loads are fixed, so the solver cannot raise the allowance.
+    - Leaving demand unserved, beyond ``max_lpsp`` and ``thermal_lpsp_max``.
     """
     import pyomo.environ as pyo
 
-    limits = scenario.constraints
-    frac = limits.min_renewable_fraction
+    frac = scenario.constraints.min_renewable_fraction
     groups = energy_system.groups  # dict label -> Node
     ac_bus = groups.get("ac_bus")
 
@@ -225,14 +314,6 @@ def _inject_min_renewable_fraction(
         "samba_min_renewable_fraction",
         pyo.Constraint(rule=_renewable_fraction_rule),
     )
-    for unmet, bus, load, allowed in (
-        ("unmet_load", "ac_bus", "load", limits.max_lpsp),
-        ("heat_unmet", "heat_bus", "heat_load", limits.thermal_lpsp_max),
-        ("cool_unmet", "cool_bus", "cool_load", limits.thermal_lpsp_max),
-    ):
-        if groups.get(unmet) is not None:
-            cap = _total(model, unmet, bus) <= allowed * _total(model, bus, load)
-            model.add_component(f"samba_min_renewable_fraction_{unmet}", pyo.Constraint(expr=cap))
     log.info("Injected min_renewable_fraction constraint (>= %.1f%%)", frac * 100)
 
 
@@ -432,12 +513,9 @@ def _inject_max_emissions(
     if grid_import is not None and comps.grid is not None:
         grid_factor = float(comps.grid.emission_factor_kg_per_kwh)
 
-    dg_factor = 0.0
-    no_load_kg_per_h = 0.0
+    kg_per_l = 0.0
     if diesel is not None and comps.diesel_generator is not None:
-        dg = comps.diesel_generator
-        dg_factor = float(dg.slope_l_per_kwh) * float(dg.co2_per_liter_kg)
-        no_load_kg_per_h = dg.intercept_l_per_kw_hr * dg.capacity_kw * dg.co2_per_liter_kg
+        kg_per_l = float(comps.diesel_generator.co2_per_liter_kg)
 
     gas_source = groups.get("gas_supply")
     gas_bus = groups.get("gas_bus")
@@ -445,7 +523,7 @@ def _inject_max_emissions(
     if gas_source is not None and comps.gas_supply is not None:
         gas_factor = float(comps.gas_supply.co2_per_kwh_th)
 
-    if ac_bus is None or (grid_factor == dg_factor == no_load_kg_per_h == gas_factor == 0.0):
+    if ac_bus is None or (grid_factor == kg_per_l == gas_factor == 0.0):
         log.warning("Cannot inject max_total_emissions_kg: no emitting source found; skipping")
         return
 
@@ -454,11 +532,8 @@ def _inject_max_emissions(
         terms = []
         if grid_import is not None and grid_factor > 0.0:
             terms.append(grid_factor * pyo.quicksum(m.flow[grid_import, ac_bus, t] for t in T))
-        if diesel is not None and dg_factor > 0.0:
-            terms.append(dg_factor * pyo.quicksum(m.flow[diesel, ac_bus, t] for t in T))
-        if no_load_kg_per_h > 0.0:
-            running = m.NonConvexFlowBlock.status
-            terms.append(no_load_kg_per_h * pyo.quicksum(running[diesel, ac_bus, t] for t in T))
+        if kg_per_l > 0.0:
+            terms.append(kg_per_l * _diesel_fuel_l(m, scenario, energy_system))
         if gas_factor > 0.0:
             terms.append(gas_factor * pyo.quicksum(m.flow[gas_source, gas_bus, t] for t in T))
         return pyo.quicksum(terms) <= epsilon

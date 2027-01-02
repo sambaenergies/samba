@@ -142,8 +142,8 @@ def test_unmet_load_is_held_to_max_lpsp(tmp_path: Path) -> None:
     # a share of 1 - 0.45 / 0.95 = 0.526, the most that a max_lpsp of 0.05 can give.
     components = {"grid": _GRID, "pv": _PV_CHEAP}
     kpis = _run(components, tmp_path, target=0.525, max_lpsp=0.05).kpis
-    assert kpis["renewable_fraction"] == pytest.approx(0.525, abs=1e-4)
-    assert 0.04 < kpis["lpsp"] <= 0.05
+    assert kpis["renewable_fraction"] == pytest.approx(1 - 0.45 / 0.95, abs=1e-4)
+    assert kpis["lpsp"] == pytest.approx(0.05, abs=1e-5)
     with pytest.raises(InfeasibleError):
         _run(components, tmp_path, target=0.53, max_lpsp=0.05)
 
