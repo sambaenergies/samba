@@ -63,7 +63,7 @@ per-version history.
 
 | Capability | Status / caveat |
 |---|---|
-| NEM reconciliation | `tariff.nem` models monthly `$0`-floored bills with export-credit carryover and year-end settlement. Without it, grid cost is the full bilateral present-value cashflow (`bought × cbuy − sold × csell + service`, all × PWF), which shows a higher NPC for net-exporting systems than a NEM-floored utility would bill. |
+| NEM reconciliation | `tariff.nem` models monthly `$0`-floored bills with export-credit carryover and year-end settlement, in sizing and in the report. Credit is settled on December 31; a tariff that settles on another date forfeits a different amount. Without `nem`, grid cost is the full bilateral present-value cashflow (`bought × cbuy − sold × csell + service`, all × PWF), which shows a higher NPC for net-exporting systems than a NEM-floored utility would bill. |
 | Demand charges | `tariff.demand_charge` models `$/kW-month` on the monthly peak grid import inside the LP (the solver shaves peaks). |
 | Tiered rates | Endogenous tiering (`endogenous_tiering: true`) enforces monthly consumption against tier limits inside the LP. The non-endogenous path pre-computes a per-hour rate array held constant through the solve (an approximation). |
 | Grid tax / surcharges | No separate system tax or per-kWh surcharge field; fold these into an effective `buy` rate if needed. |
@@ -79,7 +79,7 @@ per-version history.
 | Battery degradation in sizing | With `battery.degradation`, the report replaces the battery when it has faded. The optimiser sizes it with `lifetime_years`, because the fade depends on the solved use. |
 | LCOE on heated sites | LCOE divides the whole NPC, thermal equipment and gas included, by the electricity served. With a gas boiler it is not a price of electricity; compare NPC. |
 | Real cashflows | Cashflows use the real discount rate. `grid_escalation_rate` is the rise in grid prices above inflation, not a nominal rate; [convert market forecasts first](scenario-reference.md#grid-price-escalation). |
-| Grid price escalation | One rate covers buying prices, selling prices and demand charges. The optimiser uses their average level over the project life, so it does not plan for different dispatch in early and late years. With `tariff.nem` or endogenous tiers its bill still differs from the reported one, with or without escalation. Diesel and gas prices do not escalate. |
+| Grid price escalation | One rate covers buying prices, selling prices and demand charges. The optimiser uses their average level over the project life, so it does not plan for different dispatch in early and late years. With endogenous tiers its bill still differs from the reported one, with or without escalation. Diesel and gas prices do not escalate. |
 
 ---
 

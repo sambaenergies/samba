@@ -239,6 +239,7 @@ def inject_tiered_cost(
     * ''samba_tier_kwh'' -- ''Var((m,i), NonNegativeReals)''
     * ''samba_tier_ub'' -- upper-bound constraints (tier widths)
     * ''samba_tier_sum'' -- partition constraints (sum of x[m,i] == M_m)
+    * ''samba_tier_cost'' -- ''Expression(range(12))'', the cost of each month [$]
     * Augments the active ''Objective'' with
       :math:'\\sum_{m,i} r_{m,i} \\cdot x_{m,i}'.
 
@@ -334,11 +335,13 @@ def inject_tiered_cost(
     # ---------------------------------------------------------------
     # 6. Augment Pyomo objective with tiered grid cost
     # ---------------------------------------------------------------
-    tiered_cost_expr = price_factor * pyo.quicksum(
-        tier_specs[m].rates[i] * tier_var[m, i]
-        for m in range(12)
-        for i in range(len(tier_specs[m].rates))
-    )
+    def _tier_cost(_m: Any, m: int) -> Any:
+        return price_factor * pyo.quicksum(
+            rate * tier_var[m, i] for i, rate in enumerate(tier_specs[m].rates)
+        )
+
+    model.add_component("samba_tier_cost", pyo.Expression(range(12), rule=_tier_cost))
+    tiered_cost_expr = pyo.quicksum(model.component("samba_tier_cost")[m] for m in range(12))
 
     # Find the active Objective and augment it
     active_obj: Any = None

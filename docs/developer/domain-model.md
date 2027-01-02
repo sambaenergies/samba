@@ -298,7 +298,7 @@ The grid is modeled as an infinite source/sink with:
 - **Grid buy:** `solph.components.Source` → AC bus, with `variable_costs = Cbuy(t)` and `nominal_value = Pbuy_max`.
 - **Grid sell:** AC bus → `solph.components.Sink`, with `variable_costs = -Csell(t)` (negative = revenue) and `nominal_value = Psell_max`.
 
-**NEM handling:** Net energy metering with annual credit reconciliation is modeled as a post-processing step on the optimization results (constraint that net annual grid cost ≥ 0), or as an annual balancing constraint in the oemof model.
+**NEM handling:** with `tariff.nem`, each month has a bill and a carried credit, neither below zero, and the objective pays the bills instead of bought minus sold (`inject_net_metering`). The report applies the same rules to the solved dispatch (`nem_annual_grid_cost`).
 
 ---
 

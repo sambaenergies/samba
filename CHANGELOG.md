@@ -10,6 +10,17 @@ are listed for history without comparison links.
 
 ## [Unreleased]
 
+### Fixed
+
+- Sizing now bills `tariff.nem` by the month, as the report already did: no bill goes
+  below $0, and credit left at year end is worth only
+  `annual_excess_credit_fraction`. It used to count every export as income, so PV and
+  batteries came out far too large. The PV in `examples/commercial_demand_nem.yaml` falls
+  from 50 to 41 kW and its NPC from about 138,000 to 121,000; with equal buying and
+  selling prices the difference is much larger. Results change for scenarios that set
+  `tariff.nem` and let SAMBA size PV or a battery, and the hourly use of a fixed battery
+  can change.
+
 ## [6.1.0] - 2026-12-30
 
 ### Changed
