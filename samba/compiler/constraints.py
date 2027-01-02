@@ -49,7 +49,9 @@ __all__ = [
     "UNSERVED_TIE_BREAK",
     "ConstraintViolationError",
     "fixed_purchases",
+    "fix_grid_direction",
     "inject_hard_constraints",
+    "limit_resale",
     "inject_net_metering",
 ]
 
@@ -468,6 +470,75 @@ def inject_net_metering(
             for t in model.TIMESTEPS
         )
     log.info("Injected monthly net metering bills")
+
+
+def limit_resale(
+    model: Any, energy_system: solph.EnergySystem, tier_prices: list[float] | None
+) -> list[int]:
+    """Cap exports in the hours when power sells for what it costs or more, and return them.
+
+    One meter only sees the difference between what a site buys and sells in an hour.  The
+    model has two flows, and could buy power only to sell it straight back.  In these hours
+    exports are held to what the site itself supplies:
+
+    .. math::
+
+        P_{export}[t] \\leq \\sum_{s \\notin \\{grid, unmet\\}} P_s[t]
+
+    This still lets a site sell all its PV and buy its whole load in one hour, so
+    :func:`fix_grid_direction` has to follow.
+
+    *tier_prices* holds the lowest tier price of each month, already levelled, where
+    :func:`samba.tariff.endogenous.inject_tiered_cost` has taken the price off the import flow.
+    """
+    import pyomo.environ as pyo
+
+    from samba.tariff.demand import hour_month_index
+
+    groups = energy_system.groups
+    grid_import, grid_export = groups.get("grid_import"), groups.get("grid_export")
+    if grid_import is None or grid_export is None:
+        return []
+    ac_bus = groups["ac_bus"]
+    buy = grid_import.outputs[ac_bus].variable_costs
+    sell = grid_export.inputs[ac_bus].variable_costs  # a negative cost
+    months = hour_month_index()
+    hours = [
+        t
+        for t in model.TIMESTEPS
+        if -sell[t] >= buy[t] + (tier_prices[months[t]] if tier_prices else 0.0) - 1e-9
+    ]
+    if not hours:
+        return []
+
+    own = [node for node in ac_bus.inputs if node.label not in ("grid_import", "unmet_load")]
+
+    def _rule(m: Any, t: int) -> Any:
+        supply = pyo.quicksum(m.flow[node, ac_bus, t] for node in own)
+        return m.flow[ac_bus, grid_export, t] - supply <= 0.0
+
+    model.add_component("samba_resale", pyo.Constraint(hours, rule=_rule))
+    log.info("Power sells for what it costs or more in %d hours", len(hours))
+    return hours
+
+
+def fix_grid_direction(model: Any, energy_system: solph.EnergySystem, hours: list[int]) -> bool:
+    """Let each of *hours* only buy or only sell, as its net flow in the solved *model* does.
+
+    Returns ``False``, and changes nothing, if no hour does both.
+
+    The model stays feasible.  Taking the same amount off both flows of an hour keeps the
+    balance, and no limit gets harder to meet when less is bought and sold.
+    """
+    groups = energy_system.groups
+    ac_bus = groups["ac_bus"]
+    bought = [model.flow[groups["grid_import"], ac_bus, t] for t in hours]
+    sold = [model.flow[ac_bus, groups["grid_export"], t] for t in hours]
+    if not any(min(b.value, s.value) > 1e-6 for b, s in zip(bought, sold, strict=True)):
+        return False
+    for b, s in zip(bought, sold, strict=True):
+        (s if b.value > s.value else b).setub(0.0)
+    return True
 
 
 def _inject_max_emissions(

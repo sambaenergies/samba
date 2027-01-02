@@ -26,9 +26,11 @@ import oemof.solph as solph
 import pyomo.environ as pyo
 
 from samba.compiler.constraints import (
+    fix_grid_direction,
     fixed_purchases,
     inject_hard_constraints,
     inject_net_metering,
+    limit_resale,
 )
 from samba.tariff.endogenous import TIERED_TYPES, inject_tiered_cost, solver_tier_specs
 
@@ -270,7 +272,9 @@ def solve(
        termination condition ourselves.
     4. Raises a typed exception for infeasible, not-found, or time-limit
        outcomes.
-    5. Returns the ''solph.Results'' that ''model.solve()'' produced.  The
+    5. Solves again if the site buys and resells power in the same hour, with
+       each such hour held to buying or selling.
+    6. Returns the ''solph.Results'' that ''model.solve()'' produced.  The
        design meets every limit, also after a time-out.
 
     Parameters
@@ -313,7 +317,6 @@ def solve(
     # 1. Build Pyomo model
     # ------------------------------------------------------------------
     log.info("Building solph.Model ...")
-    t0 = time.perf_counter()
     pyomo_log = logging.getLogger("pyomo.core")
     pyomo_log.addFilter(_is_not_replacement)
     try:
@@ -330,12 +333,13 @@ def solve(
     # 2b. Charge tiered buying prices by the energy bought each month
     # ------------------------------------------------------------------
     tier_specs = solver_tier_specs(scenario.tariff.buy)
+    tier_prices = None
     if tier_specs is not None:
         from samba.economics.npc import grid_price_factor  # lazy import to avoid circular deps
 
-        inject_tiered_cost(
-            model, energy_system, tier_specs, price_factor=grid_price_factor(scenario.project)
-        )
+        factor = grid_price_factor(scenario.project)
+        inject_tiered_cost(model, energy_system, tier_specs, price_factor=factor)
+        tier_prices = [factor * spec.rates[0] for spec in tier_specs]
     warning = falling_tiers_warning(scenario)
     if warning is not None:
         log.warning(warning)
@@ -344,7 +348,22 @@ def solve(
         inject_net_metering(model, scenario, energy_system)
 
     # ------------------------------------------------------------------
-    # 2c. Detect MILP mode.  oemof registers NonConvexFlowBlock on every model,
+    # 3. Solve, twice where power sells for more than it costs
+    # ------------------------------------------------------------------
+    resale_hours = limit_resale(model, energy_system, tier_prices)
+    results = _run(model, scenario, config)
+    if resale_hours and fix_grid_direction(model, energy_system, resale_hours):
+        log.info("Solving again with each hour either buying or selling")
+        results = _run(model, scenario, config)
+    return results
+
+
+def _run(model: Any, scenario: Scenario, config: SolverConfig) -> Any:
+    """Solve *model* and raise a typed exception unless it gives a usable design."""
+    t0 = time.perf_counter()
+
+    # ------------------------------------------------------------------
+    # 1. Detect MILP mode.  oemof registers NonConvexFlowBlock on every model,
     # so look for integer or binary variables instead.
     # ------------------------------------------------------------------
     is_milp = any(not var.is_continuous() for var in model.component_data_objects(pyo.Var))
@@ -356,7 +375,7 @@ def solve(
         effective_mip_gap = config.milp_mip_gap
 
     # ------------------------------------------------------------------
-    # 3. Solve (allow_nonoptimal=True so we inspect the condition ourselves)
+    # 2. Solve (allow_nonoptimal=True so we inspect the condition ourselves)
     # ------------------------------------------------------------------
     log.info(
         "Solving with solver=%r  time_limit=%ds  mip_gap=%.3f  milp=%s ...",
@@ -448,7 +467,7 @@ def solve(
         raise SolverError(f"Solver raised an unexpected error: {exc}") from exc
 
     # ------------------------------------------------------------------
-    # 4. Inspect termination condition
+    # 3. Inspect termination condition
     # ------------------------------------------------------------------
     tc = str(results.solver.termination_condition).lower()
     status = str(results.solver.status).lower()
@@ -479,7 +498,4 @@ def solve(
             "Check solver output for details."
         )
 
-    # ------------------------------------------------------------------
-    # 5. Return Results object
-    # ------------------------------------------------------------------
     return results

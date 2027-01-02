@@ -176,6 +176,9 @@ wind, PV, a battery and a generator together, it can use the whole 20-minute lim
 stop at a gap of 2 to 4%. A Pareto sweep solves one model per point, so allow hours for
 `--method epsilon` with a generator.
 
+Where power sells for more than it costs in some hours, the model can be solved twice. The
+time limit applies to each solve, and `optimality_gap` is that of the second.
+
 ---
 
 ## `RunResult`

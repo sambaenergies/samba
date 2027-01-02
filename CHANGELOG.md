@@ -37,6 +37,10 @@ are listed for history without comparison links.
   heating or cooling demand that no component can serve, such as the cooling demand of
   `degree_day` loads with a `heating_only` heat pump. Negative diesel and battery limits
   are rejected.
+- The solver no longer buys grid power and sells it in the same hour, which one meter cannot
+  do. It did so where the selling price was above the buying price, up to the grid limits, so
+  NPC was too low and energy bought, sold and emissions too high. Results change for
+  scenarios with such hours. They can be solved twice and take longer.
 - Component costs, fuel prices and emission factors below 0, lifetimes below 1 year and
   values in `monthly_peak` below 0 are now errors. So are a `scale_factor` or
   `annual_kwh` of 0 or less, a `monthly_peak` of only zeros, and `.nan` or `.inf` in any

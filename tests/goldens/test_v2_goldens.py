@@ -9,7 +9,7 @@ and verifies **semantic invariants** that go beyond simple KPI-tolerance checks:
 * g07 — Multi-objective: emissions_weight=50 → near-zero diesel usage
 * g08 — DG economics: PV and battery carry the load; the DG is a seldom-used backup
 * g09 — EV smart charge (no V2G): EV charges, zero V2G revenue
-* g10 — EV V2G enabled: positive V2G revenue, negative NPC (profit scenario)
+* g10 — EV V2G enabled: positive V2G revenue, no grid power resold in the hour it is bought
 * g11 — KiBaM battery: correct chemistry sizing, off-grid feasibility
 * g12 — Endogenous tiered tariff: monthly grid sums are consistent
 
@@ -216,7 +216,7 @@ def test_g09_ev_smart_charge_kpis_and_invariants() -> None:
 @pytest.mark.benchmark
 @pytest.mark.slow
 def test_g10_ev_v2g_kpis_and_invariants() -> None:
-    """g10: V2G enabled — significant V2G revenue, negative NPC, EV discharges."""
+    """g10: V2G enabled — significant V2G revenue, EV discharges, no same-hour resale."""
     scenario_dir = _scenario_dir("g10_ev_v2g")
     scenario = load_golden_scenario(scenario_dir)
     reference = load_reference(scenario_dir)
@@ -243,9 +243,8 @@ def test_g10_ev_v2g_kpis_and_invariants() -> None:
     assert ev_dis_v2g > 10000, (
         f"g10: EV must discharge substantial energy for V2G; got {ev_dis_v2g:.1f} kWh"
     )
-    assert kpis["npc"] < 0, (
-        f"g10: export income should outweigh costs → NPC < 0; got npc={kpis['npc']:.2f}"
-    )
+    resold = result.dispatch[["grid_buy", "grid_sell"]].min(axis=1).sum()
+    assert resold < 1.0, f"g10: {resold:.1f} kWh bought and sold in the same hour"
     # V2G revenue must strictly exceed no-V2G case (g09 ev_v2g_revenue == 0)
     assert kpis["ev_v2g_revenue"] > 0, (
         f"g10: ev_v2g_revenue must be positive; got {kpis['ev_v2g_revenue']:.2f}"

@@ -63,6 +63,7 @@ per-version history.
 
 | Capability | Status / caveat |
 |---|---|
+| One grid meter | A site buys or sells in an hour, never both. A feed-in tariff with a separate meter for PV cannot be modelled: PV always covers the site's own use first. Where selling pays more than buying, the solver fixes the direction of those hours after a first solve, so the design can cost slightly more than the best one: $0 to $1,300 more over 25 years in nine test cases. |
 | NEM reconciliation | `tariff.nem` models monthly `$0`-floored bills with export-credit carryover and year-end settlement, in sizing and in the report. Credit is settled on December 31; a tariff that settles on another date forfeits a different amount. Without `nem`, grid cost is the full bilateral present-value cashflow (`bought × cbuy − sold × csell + service`, all × PWF), which shows a higher NPC for net-exporting systems than a NEM-floored utility would bill. |
 | Demand charges | `tariff.demand_charge` models `$/kW-month` on the monthly peak grid import inside the LP (the solver shaves peaks). |
 | Tiered rates | Sizing and the bill both price the energy bought each month by tier. If a tier is cheaper than the one before it, sizing uses fixed hourly prices placed by the base load instead: the bill stays exact, but a cheaper design may exist, above all with a heat pump or an EV. The run then carries a warning. |
