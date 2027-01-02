@@ -56,7 +56,7 @@ are listed for history without comparison links.
 
 - `tariff.buy.endogenous_tiering`. The solver now does what it switched on whenever it
   can. Delete the line from scenario files; saved runs and 6.1.0 UI exports contain it.
-  `CONTRACT_VERSION` is now 3.0.
+  `CONTRACT_VERSION` is now 4.0, for this and the new KPIs. 3.0 was never released.
 
 ## [6.1.0] - 2026-12-30
 
