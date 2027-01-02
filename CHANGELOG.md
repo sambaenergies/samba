@@ -35,7 +35,8 @@ are listed for history without comparison links.
   hard limits. They were ignored, except the first two together with
   `min_renewable_fraction`. A run that cannot meet them stops with an error. This includes
   heating or cooling demand that no component can serve, such as the cooling demand of
-  `degree_day` loads with a `heating_only` heat pump.
+  `degree_day` loads with a `heating_only` heat pump. Negative diesel and battery limits
+  are rejected.
 
 ### Changed
 
@@ -48,7 +49,8 @@ are listed for history without comparison links.
 
 ### Added
 
-- KPIs `unmet_load_hours` and `longest_unmet_load_hours` (KPI contract 3.1).
+- KPIs `unmet_load_hours` and `longest_unmet_load_hours` (KPI contract 3.1). The service does not
+  show the KPIs of jobs stored by earlier versions.
 
 ### Removed
 

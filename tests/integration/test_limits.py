@@ -73,8 +73,8 @@ def test_unserved_load_is_used_up_to_the_limit_to_save_money(tmp_path: Path) -> 
     assert some.kpis["unmet_load_hours"] == short.sum() > 0
 
 
-def test_unserved_load_cannot_be_sold(tmp_path: Path) -> None:
-    """PV fills the export limit by day. At night only unserved energy could be sold."""
+def test_the_unmet_load_source_cannot_feed_the_grid(tmp_path: Path) -> None:
+    """PV fills the export limit by day. At night only that source could export."""
     grid = _GRID | {"export_allowed": True, "export_capacity_kw": 4.0}
     result = _run({"grid": grid, "pv": _FREE_PV}, tmp_path, sell=0.20, max_lpsp=0.90)
     unmet = result.dispatch["unmet_load"].to_numpy()
@@ -130,9 +130,15 @@ def test_battery_limit_holds_the_reported_cycles(battery: dict[str, Any], tmp_pa
 
 def test_demand_that_nothing_can_serve_is_named(tmp_path: Path) -> None:
     pump = _HEAT_PUMP | {"mode": "cooling_only", "cooling_capacity_kw": 6.0}
-    with pytest.raises(InfeasibleError, match="nothing here can heat") as error:
+    with pytest.raises(InfeasibleError, match="if there is heating demand") as error:
         _run({"grid": _GRID, "heat_pump": pump}, tmp_path)
-    assert "nothing here can cool" not in str(error.value)
+    assert "if there is cooling demand" not in str(error.value)
+
+
+def test_heating_demand_without_a_heat_source_is_an_error(tmp_path: Path) -> None:
+    pump = _HEAT_PUMP | {"enabled": False}
+    with pytest.raises(ValueError, match="no component can heat"):
+        _run({"grid": _GRID, "heat_pump": pump}, tmp_path)
 
 
 _DIESEL_ONLY = {

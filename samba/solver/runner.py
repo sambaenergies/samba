@@ -193,22 +193,24 @@ def _infeasible_message(scenario: Scenario) -> str:
     grid = scenario.components.grid
     found: list[str] = []
     hints = ["allow more generation or storage"]
-    if scenario.load.thermal is not None:
+    parts = scenario.components
+    thermal, pump, gas = scenario.load.thermal, parts.heat_pump, parts.gas_supply
+    if thermal is not None and thermal.enabled:
         found.append(f"constraints.thermal_lpsp_max = {limits.thermal_lpsp_max:g}")
         hints.append("raise thermal_lpsp_max to accept some unmet heating or cooling")
-        pump, gas = scenario.components.heat_pump, scenario.components.gas_supply
-        modes = {pump.mode} if pump is not None and pump.enabled else set()
-        if not modes & {"cooling_only", "both"}:
+        mode = pump.mode if pump is not None and pump.enabled else None
+        if mode == "heating_only":
             hints.append(
-                "nothing here can cool, so remove any cooling demand "
-                "(degree_day loads have it above cooling_setpoint_c) or let a heat pump cool"
+                "if there is cooling demand (degree_day loads have it above "
+                "cooling_setpoint_c), let the heat pump cool, because nothing else can"
             )
-        if not modes & {"heating_only", "both"} and not (gas is not None and gas.enabled):
-            hints.append("nothing here can heat, so remove any heating demand or add a heat source")
-    if limits.max_annual_diesel_l is not None:
+        if mode == "cooling_only" and not (gas is not None and gas.enabled):
+            hints.append("if there is heating demand, add a heat source, because there is none")
+    diesel, battery = parts.diesel_generator, parts.battery
+    if limits.max_annual_diesel_l is not None and diesel is not None and diesel.enabled:
         found.append(f"constraints.max_annual_diesel_l = {limits.max_annual_diesel_l:g}")
         hints.append("raise the diesel limit")
-    if limits.max_battery_cycles_yr is not None:
+    if limits.max_battery_cycles_yr is not None and battery is not None and battery.enabled:
         found.append(f"constraints.max_battery_cycles_yr = {limits.max_battery_cycles_yr:g}")
         hints.append("raise the battery cycle limit")
     if limits.min_renewable_fraction > 0.0:

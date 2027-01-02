@@ -172,8 +172,8 @@ def _limit_unserved_demand(
     """Hold unserved demand to ``max_lpsp`` and ``thermal_lpsp_max``.
 
     Each limits the yearly unserved energy to a share of the base load, or of the heating
-    or cooling demand.  Within an hour no more can go unserved than is asked for, so that
-    unserved energy cannot be sold or stored.
+    or cooling demand.  Within an hour no more can go unserved than is asked for.  Without
+    that, the unmet-demand source could feed the grid or a storage tank.
     """
     import pyomo.environ as pyo
 

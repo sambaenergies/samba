@@ -4,7 +4,7 @@
   "source": "samba_milp",
   "samba_version": "6.1.0+unreleased",
   "run_date": "2027-01-02",
-  "notes": "Since no-load fuel is part of the optimisation (#131), PV and a battery carry the load and the generator is a backup. Checked by hand: 7870 L/yr less fuel at 1.281 USD/L over 25 years at 2.45% real saves 187k; 5.3 kW more PV, 11.1 kWh of battery with two replacements and their O&M cost about 52k. The difference is the change in NPC, 227.9k to 93.1k. Leaving 0.1% of the load unserved (max_lpsp, #129) then lowered NPC to 92.2k to 92.5k. The solve stops within 2% of the lowest cost.",
+  "notes": "Since no-load fuel is part of the optimisation (#131), PV and a battery carry the load and the generator is a backup. Checked by hand: 7870 L/yr less fuel at 1.281 USD/L over 25 years at 2.45% real saves 187k; 5.3 kW more PV, 11.1 kWh of battery with two replacements and their O&M cost about 52k. The difference is the change in NPC, 227.9k to 93.1k. Leaving 0.1% of the load unserved (max_lpsp, #129) then gave 92.2k to 92.7k. The solve stops within 2% of the lowest cost.",
   "kpis": {
     "npc": 92471.58,
     "lcoe": 0.95051,

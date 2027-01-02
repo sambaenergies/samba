@@ -471,10 +471,12 @@ All of these are hard limits in the optimisation, together with `project.budget`
 that cannot meet them stops with an error that lists the limits that are set.
 
 `max_lpsp` is an allowance. The optimiser leaves that share of the base load unserved
-where this saves money, which can make an off-grid system much cheaper. The unserved hours
-come together in the worst weather: in one off-grid case, 0.05 meant 500 hours in the year
-and up to 41 in a row. Check `unmet_load_hours` and `longest_unmet_load_hours` in the
-results. At 0, the default, all load is served.
+where this saves money, which can make an off-grid system much cheaper. Off grid, the
+unserved hours come together in the worst weather: in one case, 0.05 meant 500 hours in the
+year and up to 41 in a row. With a grid connection that exports, load can also go unserved
+so that more PV is sold. Check `unmet_load_hours` and `longest_unmet_load_hours` in the
+results. They count hours in which more than 1% of the load is unserved. At 0, the default,
+all load is served.
 
 `max_annual_diesel_l` counts the fuel a generator uses just by running.
 `max_battery_cycles_yr` limits the energy discharged in a year, divided by the capacity. It
@@ -533,7 +535,7 @@ battery:
 The `kibam` chemistry partitions stored energy into an *available* tank (Q1) and a
 *bound* tank (Q2). Charge/discharge rates are limited by `c_rate_charge`. The LP
 relaxation may produce O(10) timestep Q1 violations near low SOC — a post-validation
-warning is emitted, but LPSP remains 0.
+warning is emitted, but LPSP does not include them.
 
 ### `diesel_generator` — v2 economics fields
 
