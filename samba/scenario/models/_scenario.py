@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from samba.scenario.models._components import Components
+from samba.scenario.models._components import Components, NonNegative
 from samba.scenario.models._tariff import BuyRate, SellRate, Tariff, check_coverage_at
 
 log = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ _LOAD_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
 class Project(BaseModel):
     """Top-level project / economic parameters."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name: str
     year: int = 2025  # calendar year of simulation (for tariff escalation)
@@ -109,7 +109,7 @@ class Project(BaseModel):
 class Location(BaseModel):
     """Geographic location of the site."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     latitude: float  # -90 to 90
     longitude: float  # -180 to 180
@@ -155,7 +155,7 @@ class Weather(BaseModel):
       ``NREL_API_KEY`` environment variable).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     source: Literal["csv", "nsrdb"]
     csv_path: str | None = None  # required when source="csv"
@@ -196,7 +196,7 @@ class ThermalLoad(BaseModel):
     up to ``scenario.constraints.thermal_lpsp_max`` of the demand.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     enabled: bool = True
     source: Literal["csv", "degree_day"] = "csv"
 
@@ -243,7 +243,7 @@ class ThermalLoad(BaseModel):
 class Load(BaseModel):
     """Electrical load profile configuration."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     source: Literal[
         "hourly_csv",  # 8 760-row CSV, one kW value per hour
@@ -261,9 +261,9 @@ class Load(BaseModel):
     csv_path: str | None = None  # required by the CSV sources
     template_name: LoadTemplate | None = None  # required when source='template'
     daily_profile: list[float] | None = None  # not used by any source
-    monthly_peak: list[float] | None = None  # 12 monthly totals [kWh], despite the name
-    scale_factor: float = 1.0
-    annual_kwh: float | None = None  # target annual energy [kWh]
+    monthly_peak: list[NonNegative] | None = None  # 12 monthly totals [kWh], despite the name
+    scale_factor: float = Field(default=1.0, gt=0.0)
+    annual_kwh: float | None = Field(default=None, gt=0.0)  # target annual energy [kWh]
     peak_month: str = "January"  # generic sources: "July" = summer peak, "January" = winter peak
     # Thermal load configuration (Phase 19+)
     thermal: ThermalLoad | None = None
@@ -280,6 +280,8 @@ class Load(BaseModel):
     def _monthly_len(cls, v: list[float] | None) -> list[float] | None:
         if v is not None and len(v) != 12:
             raise ValueError(f"monthly_peak must have exactly 12 elements, got {len(v)}")
+        if v is not None and sum(v) == 0.0:
+            raise ValueError("monthly_peak must be above 0 in at least one month")
         return v
 
     @field_validator("peak_month")
@@ -356,7 +358,7 @@ class Constraints(BaseModel):
     Violations cause the solver to reject candidate solutions outright.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     min_renewable_fraction: float = 0.0  # 0-1; share of electricity used on site, sales excluded
     max_annual_diesel_l: float | None = Field(default=None, ge=0.0)  # no-load fuel included
@@ -395,7 +397,7 @@ class Objective(BaseModel):
     Pareto front.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     type: Literal["cost", "cost_and_emissions"] = "cost"
     emissions_weight: float = 0.0  # $/kg CO2; only used when type='cost_and_emissions'
@@ -416,7 +418,7 @@ class Objective(BaseModel):
 class Scenario(BaseModel):
     """Root model for a SAMBA scenario file."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     # Optional in Python; scenario files and API requests must state it (see parse_scenario)
     schema_version: SchemaVersion = "1.1"

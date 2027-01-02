@@ -27,6 +27,7 @@
           "title": "Capacity Kwh"
         },
         "capex_per_kwh": {
+          "minimum": 0.0,
           "title": "Capex Per Kwh",
           "type": "number"
         },
@@ -78,11 +79,13 @@
         },
         "lifetime_years": {
           "default": 10,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
         "opex_per_kwh_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Kwh Yr",
           "type": "number"
         },
@@ -491,11 +494,13 @@
           "type": "number"
         },
         "capex_per_kw": {
+          "minimum": 0.0,
           "title": "Capex Per Kw",
           "type": "number"
         },
         "co2_per_liter_kg": {
           "default": 2.63,
+          "minimum": 0.0,
           "title": "Co2 Per Liter Kg",
           "type": "number"
         },
@@ -510,16 +515,19 @@
           "type": "number"
         },
         "fuel_price_per_l": {
+          "minimum": 0.0,
           "title": "Fuel Price Per L",
           "type": "number"
         },
         "intercept_l_per_kw_hr": {
           "default": 0.084,
+          "minimum": 0.0,
           "title": "Intercept L Per Kw Hr",
           "type": "number"
         },
         "lifetime_years": {
           "default": 15,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -540,16 +548,19 @@
         },
         "opex_per_kw_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Kw Yr",
           "type": "number"
         },
         "slope_l_per_kwh": {
           "default": 0.246,
+          "minimum": 0.0,
           "title": "Slope L Per Kwh",
           "type": "number"
         },
         "startup_cost": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Startup Cost",
           "type": "number"
         }
@@ -577,6 +588,7 @@
         },
         "capex": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Capex",
           "type": "number"
         },
@@ -607,6 +619,7 @@
         },
         "lifetime_years": {
           "default": 10,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -621,6 +634,7 @@
         },
         "opex_per_year": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Year",
           "type": "number"
         },
@@ -647,6 +661,7 @@
         },
         "replacement_cost": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Replacement Cost",
           "type": "number"
         },
@@ -732,11 +747,13 @@
         },
         "capex": {
           "default": 2000.0,
+          "minimum": 0.0,
           "title": "Capex",
           "type": "number"
         },
         "co2_per_kwh_th": {
           "default": 0.205,
+          "minimum": 0.0,
           "title": "Co2 Per Kwh Th",
           "type": "number"
         },
@@ -747,6 +764,7 @@
         },
         "lifetime_years": {
           "default": 20,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -764,6 +782,7 @@
         },
         "opex_per_year": {
           "default": 100.0,
+          "minimum": 0.0,
           "title": "Opex Per Year",
           "type": "number"
         },
@@ -897,11 +916,13 @@
         },
         "capex": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Capex",
           "type": "number"
         },
         "emission_factor_kg_per_kwh": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Emission Factor Kg Per Kwh",
           "type": "number"
         },
@@ -922,6 +943,7 @@
         },
         "opex_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Yr",
           "type": "number"
         }
@@ -943,6 +965,7 @@
         },
         "capex": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Capex",
           "type": "number"
         },
@@ -1033,6 +1056,7 @@
         },
         "lifetime_years": {
           "default": 15,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -1060,6 +1084,7 @@
         },
         "opex_per_year": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Year",
           "type": "number"
         },
@@ -1098,6 +1123,7 @@
           "title": "Capacity Kw"
         },
         "capex_per_kw": {
+          "minimum": 0.0,
           "title": "Capex Per Kw",
           "type": "number"
         },
@@ -1108,11 +1134,13 @@
         },
         "lifetime_years": {
           "default": 10,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
         "opex_per_kw_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Kw Yr",
           "type": "number"
         }
@@ -1163,6 +1191,7 @@
         "annual_kwh": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0.0,
               "type": "number"
             },
             {
@@ -1203,6 +1232,7 @@
           "anyOf": [
             {
               "items": {
+                "minimum": 0.0,
                 "type": "number"
               },
               "type": "array"
@@ -1221,6 +1251,7 @@
         },
         "scale_factor": {
           "default": 1.0,
+          "exclusiveMinimum": 0.0,
           "title": "Scale Factor",
           "type": "number"
         },
@@ -1382,6 +1413,7 @@
           "title": "Capacity Kw"
         },
         "capex_per_kw": {
+          "minimum": 0.0,
           "title": "Capex Per Kw",
           "type": "number"
         },
@@ -1397,6 +1429,7 @@
         },
         "lifetime_years": {
           "default": 25,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -1416,6 +1449,7 @@
         },
         "opex_per_kw_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Kw Yr",
           "type": "number"
         },
@@ -1841,6 +1875,7 @@
         },
         "capex_per_kwh_th": {
           "default": 15.0,
+          "minimum": 0.0,
           "title": "Capex Per Kwh Th",
           "type": "number"
         },
@@ -1897,6 +1932,7 @@
         },
         "lifetime_years": {
           "default": 20,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
@@ -1907,6 +1943,7 @@
         },
         "opex_per_kwh_th_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Kwh Th Yr",
           "type": "number"
         },
@@ -2084,6 +2121,7 @@
       "description": "Wind turbine configuration.",
       "properties": {
         "capex_per_unit": {
+          "minimum": 0.0,
           "title": "Capex Per Unit",
           "type": "number"
         },
@@ -2104,11 +2142,13 @@
         },
         "lifetime_years": {
           "default": 20,
+          "minimum": 1,
           "title": "Lifetime Years",
           "type": "integer"
         },
         "opex_per_unit_yr": {
           "default": 0.0,
+          "minimum": 0.0,
           "title": "Opex Per Unit Yr",
           "type": "number"
         },

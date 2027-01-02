@@ -5,10 +5,12 @@ from __future__ import annotations
 import re
 import textwrap
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+from typing import Any, get_args
 
 import pytest
 import yaml
+from pydantic import BaseModel, ValidationError
 
 from samba.scenario import ScenarioValidationError, dump_scenario, load_scenario
 from samba.scenario.models import (
@@ -26,6 +28,8 @@ from samba.scenario.models import (
     TierLevel,
     TouPeriod,
     WindTurbine,
+    _components,
+    _scenario,
 )
 
 # ---------------------------------------------------------------------------
@@ -247,7 +251,7 @@ class TestValidationErrors:
         with pytest.raises(ValidationError, match="inverter"):
             Scenario.model_validate(d)
 
-    @pytest.mark.parametrize("rate", [4.0, 0.5, -1.0, -2.0, float("nan")])
+    @pytest.mark.parametrize("rate", [4.0, 0.5, -1.0, -2.0])
     def test_implausible_grid_escalation_rate(self, rate: float) -> None:
         from pydantic import ValidationError
 
@@ -637,3 +641,83 @@ class TestLoader:
         )
         with pytest.raises(ValueError):
             load_scenario(invalid)
+
+
+# ---------------------------------------------------------------------------
+# Impossible values
+# ---------------------------------------------------------------------------
+
+_MONEY = re.compile(
+    r"^(capex|opex|lifetime_years$|fuel_price|replacement_cost|startup_cost|co2_|emission_factor|slope_|intercept_)"
+)
+_COSTS_AND_LIFETIMES = [
+    (model, name)
+    for part in Components.model_fields.values()
+    for model in [next(t for t in (*get_args(part.annotation), part.annotation) if t)]
+    for name in model.model_fields
+    if _MONEY.match(name)
+]
+
+
+def test_every_component_has_checked_costs() -> None:
+    assert len({model for model, _ in _COSTS_AND_LIFETIMES}) == len(Components.model_fields)
+
+
+@pytest.mark.parametrize(("model", "name"), _COSTS_AND_LIFETIMES)
+def test_impossible_costs_and_lifetimes_are_rejected(model: type[BaseModel], name: str) -> None:
+    bad = [0, -1] if name == "lifetime_years" else [-0.01, float("nan"), float("inf")]
+    for value in bad:
+        with pytest.raises(ValidationError) as error:
+            model.model_validate({name: value})
+        assert (name,) in [e["loc"] for e in error.value.errors()], value
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        {"source": "generic", "scale_factor": 0.0},
+        {"source": "generic_annual_total", "annual_kwh": 0.0},
+        {"source": "monthly_total", "monthly_peak": [-1.0] + [1.0] * 11},
+        {"source": "monthly_total", "monthly_peak": [0.0] * 12},
+    ],
+    ids=["scale_factor", "annual_kwh", "one month", "every month"],
+)
+def test_impossible_load_is_rejected(load: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError, match="greater than|above 0"):
+        Load.model_validate(load)
+
+
+def test_a_month_without_load_is_allowed() -> None:
+    Load.model_validate({"source": "monthly_total", "monthly_peak": [0.0] + [1.0] * 11})
+
+
+@pytest.mark.parametrize("module", [_components, _scenario], ids=["components", "scenario"])
+def test_every_model_rejects_nan_and_infinity(module: ModuleType) -> None:
+    models = [
+        value
+        for value in vars(module).values()
+        if isinstance(value, type) and issubclass(value, BaseModel) and value is not BaseModel
+    ]
+    assert models
+    assert not [m.__name__ for m in models if m.model_config.get("allow_inf_nan") is not False]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    ("section", "field"),
+    [("project", "budget"), ("project", "grid_escalation_rate"), ("objective", "emissions_weight")],
+)
+def test_money_settings_must_be_finite(section: str, field: str, value: float) -> None:
+    data = _minimal_scenario_dict()
+    data.setdefault(section, {})[field] = value
+    with pytest.raises(ValidationError, match="finite number"):
+        Scenario.model_validate(data)
+
+
+def test_error_names_the_field_in_the_file(tmp_path: Path) -> None:
+    data = _minimal_scenario_dict()
+    data["components"]["pv"]["capex_per_kw"] = -500.0
+    path = tmp_path / "scenario.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ScenarioValidationError, match=r"(?s)pv.*capex_per_kw.*greater than"):
+        load_scenario(path)
