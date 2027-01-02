@@ -39,7 +39,7 @@ from samba_service.jobs import Job, JobStatus, store
 def _valid_kpis() -> dict[str, Any]:
     """A fully-populated ``KpiSummary``-valid dict (type-appropriate zeros).
 
-    ``KpiSummary`` has ~50 all-required fields with ``extra="forbid"``, so a job
+    ``KpiSummary`` has ~50 mostly required fields with ``extra="forbid"``, so a job
     response only keeps its ``kpis`` if every field is present and no extra keys
     appear. Built by introspection so it stays correct as the contract evolves.
     """
@@ -48,7 +48,7 @@ def _valid_kpis() -> dict[str, Any]:
         ann = field.annotation
         if ann is str:
             out[name] = KPI_CONTRACT_VERSION if name == "kpi_contract_version" else ""
-        elif ann is int:
+        elif ann is int or ann == int | None:
             out[name] = 0
         elif ann is float:
             out[name] = 0.0
@@ -57,6 +57,16 @@ def _valid_kpis() -> dict[str, Any]:
         else:  # pragma: no cover - guards against a future field of an untyped shape
             raise AssertionError(f"_valid_kpis: unhandled annotation {ann!r} for field {name!r}")
     return out
+
+
+def test_kpis_stored_before_the_outage_hours_were_added_still_load() -> None:
+    from samba_service.app import _coerce_kpis
+
+    added = {"unmet_load_hours", "longest_unmet_load_hours"}
+    old = {name: value for name, value in _valid_kpis().items() if name not in added}
+    kpis = _coerce_kpis("run", old | {"kpi_contract_version": "3.0"})
+    assert kpis is not None
+    assert kpis.unmet_load_hours is None
 
 
 _VALID_SIZING = [

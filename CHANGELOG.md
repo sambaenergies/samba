@@ -49,8 +49,8 @@ are listed for history without comparison links.
 
 ### Added
 
-- KPIs `unmet_load_hours` and `longest_unmet_load_hours` (KPI contract 3.1). The service does not
-  show the KPIs of jobs stored by earlier versions.
+- KPIs `unmet_load_hours` and `longest_unmet_load_hours` (KPI contract 3.1). They are
+  empty for jobs the service stored before.
 
 ### Removed
 

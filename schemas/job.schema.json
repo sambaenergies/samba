@@ -128,8 +128,16 @@
           "type": "number"
         },
         "longest_unmet_load_hours": {
-          "title": "Longest Unmet Load Hours",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longest Unmet Load Hours"
         },
         "lpsp": {
           "title": "Lpsp",
@@ -265,8 +273,16 @@
           "type": "number"
         },
         "unmet_load_hours": {
-          "title": "Unmet Load Hours",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unmet Load Hours"
         }
       },
       "required": [
@@ -284,8 +300,6 @@
         "total_load_served",
         "total_unmet_load",
         "lpsp",
-        "unmet_load_hours",
-        "longest_unmet_load_hours",
         "renewable_fraction",
         "renewable_fraction_with_sales",
         "total_pv_generation",
